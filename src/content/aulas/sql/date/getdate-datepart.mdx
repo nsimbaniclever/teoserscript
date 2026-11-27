@@ -1,0 +1,366 @@
+---
+title: "GETDATE, DATEPART, YEAR, MONTH, DAY — O carimbo de data do recebimento"
+subtitle: "Registrar a hora e ler a etiqueta por partes"
+tags: [MySQL, SQL Server, PostgreSQL, SQL, Funções, Data e Hora]
+refs:
+  - https://dev.mysql.com/doc/refman/8.0/en/date-and-time-functions.html
+  - https://learn.microsoft.com/en-us/sql/t-sql/functions/getdate-transact-sql
+  - https://www.postgresql.org/docs/current/functions-datetime.html
+---
+
+# <center>GETDATE, DATEPART, YEAR, MONTH, DAY</center>
+
+&emsp;&emsp;&emsp;O fiscal do armazém tem um segundo item no cinto: o **carimbo de data**. Toda caixa que entra recebe a hora do recebimento — e toda etiqueta tem a data legível por partes: o ano, o mês, o dia. Duas perguntas, duas famílias de função: **"que horas são agora?"** e **"que partes tem essa data?"**.
+
+| Pergunta | Função | Metáfora |
+|---|---|---|
+| que horas são agora? | `***NOW***`, `***GETDATE***`, `***SYSDATETIME***` | o carimbo batendo no momento do recebimento |
+| que ano tem essa data? | `***YEAR***`, `***EXTRACT***`, `***DATEPART***` | ler o campo do ano na etiqueta |
+| que mês / dia tem essa data? | `***MONTH***`, `***DAY***` | ler o campo do mês, do dia |
+| partes avançadas | `***DATEPART***`, `***EXTRACT***` | a lupa que lê qualquer campo |
+
+&emsp;&emsp;&emsp;E o projeto da aula — o par clássico do dia a dia: **registrar a hora da entrada** (o carimbo no INSERT) e **agrupar vendas por mês** (a etiqueta lida por partes no GROUP BY).
+
+---
+
+## MySQL
+
+&emsp;&emsp;&emsp;A doca MySQL batiza a hora com `***NOW***()` — e tem o carimbo fragmentado: data só, hora só, e até o relógio verdadeiro de dentro da execução.
+
+### Exemplo 1: o carimbo — NOW e as variantes
+
+```sql
+-- A hora completa: data e hora
+***SELECT*** ***NOW***() ***AS*** agora;
+
+-- Os carimbos separados
+***SELECT*** ***CURDATE***() ***AS*** so_data,
+       ***CURTIME***() ***AS*** so_hora,
+       ***UTC_TIMESTAMP***() ***AS*** hora_utc;
+
+-- O carimbo de alta precisão: 6 dígitos de microssegundo
+***SELECT*** ***NOW***(6) ***AS*** agora_preciso;
+```
+
+<details>
+<summary>📋 Saída simulada (mysql CLI)</summary>
+
+```text
+mysql> SELECT NOW() AS agora, CURDATE() AS so_data,
+    ->        CURTIME() AS so_hora, NOW(6) AS agora_preciso;
++---------------------+------------+----------+----------------------------+
+| agora               | so_data    | so_hora  | agora_preciso              |
++---------------------+------------+----------+----------------------------+
+| 2026-11-25 14:31:02 | 2026-11-25 | 14:31:02 | 2026-11-25 14:31:02.451297 |
++---------------------+------------+----------+----------------------------+
+1 row in set (0.00 sec)
+
+O NOW() é o carimbo padrão. O NOW(6) é o carimbo fino:
+os microssegundos aparecem. E o UTC_TIMESTAMP mostra a
+hora universal — quando a prancheta tem leitores no mundo todo.
+```
+
+</details>
+
+### Exemplo 2: registrar a data de criação
+
+```sql
+-- O carimbo no INSERT: a caixa entra com a hora gravada
+***INSERT INTO*** Livros (Livro, Autor, Valor, CadastradoEm)
+***VALUES*** ('A Casa Marrom', 'Hermes Macedo', 60.00, ***NOW***());
+
+-- A forma dos profissionais: o DEFAULT faz o carimbo bater sozinho
+***CREATE TABLE*** Livros (
+    IdLivro ***INT*** ***AUTO_INCREMENT*** ***PRIMARY KEY***,
+    Livro ***VARCHAR***(100),
+    Valor ***DECIMAL***(10,2),
+    CadastradoEm ***DATETIME*** ***DEFAULT CURRENT_TIMESTAMP***
+);
+```
+
+### Exemplo 3: ler a etiqueta por partes — YEAR, MONTH, DAY
+
+```sql
+-- A família direta: uma função por campo
+***SELECT*** Livro, CadastradoEm,
+       ***YEAR***(CadastradoEm)   ***AS*** ano,
+       ***MONTH***(CadastradoEm)  ***AS*** mes,
+       ***DAY***(CadastradoEm)    ***AS*** dia
+***FROM*** Livros;
+
+-- O padrão SQL equivalente: o EXTRACT
+***SELECT*** ***EXTRACT***(***YEAR*** ***FROM*** CadastradoEm) ***AS*** ano,
+       ***EXTRACT***(***MONTH*** ***FROM*** CadastradoEm) ***AS*** mes
+***FROM*** Livros;
+```
+
+### Exemplo 4: o projeto da aula — agrupar vendas por mês
+
+```sql
+-- Vendas por mês: a etiqueta lida no GROUP BY
+***SELECT***
+    ***YEAR***(DataVenda)  ***AS*** ano,
+    ***MONTH***(DataVenda) ***AS*** mes,
+    ***COUNT***(*) ***AS*** vendas,
+    ***SUM***(Valor)      ***AS*** total
+***FROM*** Vendas
+***GROUP BY*** ***YEAR***(DataVenda), ***MONTH***(DataVenda)
+***ORDER BY*** ano, mes;
+```
+
+&emsp;&emsp;&emsp;**O que a aula ensinou para o MySQL:** o `***NOW***()` é o carimbo do **comando** — dentro de uma consulta com mil linhas, todas as mil recebem **a mesma hora**. O `***SYSDATE***()` é o relógio verdadeiro: cada chamada consulta o sistema de novo, e duas linhas do mesmo comando podem receber horas diferentes. O padrão profissional é `***NOW***()` — a hora consistente dentro do comando.
+
+---
+
+## SQL Server
+
+&emsp;&emsp;&emsp;A doca SQL Server é a casa dos nomes originais do plano: `***GETDATE***` e `***SYSDATETIME***`. A diferença entre os dois é a precisão do carimbo — e o `***DATEPART***` é a lupa da casa, que lê **qualquer** campo da etiqueta.
+
+### Exemplo 5: o carimbo — GETDATE e SYSDATETIME
+
+```sql
+-- O carimbo padrão: precisão de 3 casas (milissegundo)
+***SELECT*** ***GETDATE***() ***AS*** agora;
+
+-- O carimbo fino: precisão de 7 casas (100 nanosegundos)
+***SELECT*** ***SYSDATETIME***() ***AS*** agora_preciso;
+
+-- Os primos: hora UTC e hora com fuso
+***SELECT*** ***GETUTCDATE***()          ***AS*** hora_utc,
+       ***SYSDATETIMEOFFSET***()  ***AS*** hora_com_fuso;
+```
+
+<details>
+<summary>📋 Saída simulada (SSMS)</summary>
+
+```text
+agora                  agora_preciso
+---------------------- ----------------------------
+2026-11-25 14:31:02.453 2026-11-25 14:31:02.4512974
+
+GETDATE()     -> coluna DATETIME (3 casas)
+SYSDATETIME() -> coluna DATETIME2 (7 casas)
+
+Escolha o carimbo pela coluna: se a coluna é DATETIME,
+o GETDATE casa; se é DATETIME2, o SYSDATETIME
+faz jus à precisão que a prateleira aceita.
+```
+
+</details>
+
+### Exemplo 6: o carimbo no INSERT e o DEFAULT
+
+```sql
+-- A caixa entra com a hora gravada
+***INSERT INTO*** dbo.Livros (Livro, Autor, Valor, CadastradoEm)
+***VALUES*** (N'A Casa Marrom', N'Hermes Macedo', 60.00, ***GETDATE***());
+
+-- O carimbo que bate sozinho
+***CREATE TABLE*** dbo.Livros (
+    IdLivro ***INT IDENTITY***(1, 1) ***PRIMARY KEY***,
+    Livro ***NVARCHAR***(100),
+    CadastradoEm ***DATETIME2*** ***DEFAULT SYSDATETIME***()
+);
+```
+
+### Exemplo 7: ler a etiqueta — DATEPART e a família
+
+```sql
+-- A família direta
+***SELECT*** Livro,
+       ***YEAR***(CadastradoEm)  ***AS*** ano,
+       ***MONTH***(CadastradoEm) ***AS*** mes,
+       ***DAY***(CadastradoEm)   ***AS*** dia
+***FROM*** dbo.Livros;
+
+-- A lupa: DATEPART lê QUALQUER campo — quarter, week, weekday...
+***SELECT*** ***DATEPART***(***YEAR***, CadastradoEm)    ***AS*** ano,
+       ***DATEPART***(***QUARTER***, CadastradoEm) ***AS*** trimestre,
+       ***DATEPART***(***WEEKDAY***, CadastradoEm) ***AS*** dia_semana
+***FROM*** dbo.Livros;
+```
+
+&emsp;&emsp;&emsp;**O que a aula ensinou para o SQL Server:** o `***GETDATE***()` é o carimbo do **comando** — constante em toda a consulta, como o NOW do MySQL. E o tempero da doca: o `***EOMONTH***(data)` devolve o **último dia do mês** da data — a resposta direta ao "fechei o mês?", que as outras docas resolvem com matemática de data.
+
+---
+
+## PostgreSQL
+
+&emsp;&emsp;&emsp;A doca PostgreSQL tem a família de carimbos mais refinada: `***NOW***()` devolve `timestamptz` **com fuso**, e a doca distingue a hora do **comando** da hora do **instante** — decisão que as outras não fazem.
+
+### Exemplo 8: o carimbo — NOW e os primos
+
+```sql
+-- O carimbo padrão: data, hora e FUSO
+***SELECT*** ***NOW***() ***AS*** agora;
+
+-- O carimbo sem fuso
+***SELECT*** ***LOCALTIMESTAMP*** ***AS*** agora_local;
+
+-- O relógio verdadeiro: cada chamada olha o sistema de novo
+***SELECT*** ***clock_timestamp***() ***AS*** instante_real;
+```
+
+<details>
+<summary>📋 Saída simulada (psql)</summary>
+
+```text
+          agora           |       agora_local       |         instante_real
+--------------------------+-------------------------+-------------------------------
+ 2026-11-25 08:31:02.451297-03 | 2026-11-25 08:31:02.451297 | 2026-11-25 08:31:02.452011-03
+(1 row)
+
+O NOW() carrega o fuso (-03:00) — é timestamptz.
+O LOCALTIMESTAMP é o mesmo relógio sem a etiqueta do fuso.
+E o clock_timestamp avançou: dentro do MESMO SELECT,
+ele corre — enquanto o NOW() congela no início do comando.
+```
+
+</details>
+
+### Exemplo 9: o carimbo no INSERT e no DEFAULT
+
+```sql
+-- A caixa entra com a hora gravada
+***INSERT INTO*** livros (titulo, valor, cadastrado_em)
+***VALUES*** ('A Casa Marrom', 60.00, ***NOW***());
+
+-- O carimbo que bate sozinho
+***CREATE TABLE*** livros (
+    id ***serial*** ***PRIMARY KEY***,
+    titulo ***VARCHAR***(100),
+    cadastrado_em ***timestamptz*** ***DEFAULT*** ***NOW***()
+);
+```
+
+### Exemplo 10: ler a etiqueta — EXTRACT e as funções puras
+
+```sql
+-- O padrão SQL: o EXTRACT
+***SELECT*** titulo,
+       ***EXTRACT***(***YEAR*** ***FROM*** cadastrado_em)  ***AS*** ano,
+       ***EXTRACT***(***MONTH*** ***FROM*** cadastrado_em) ***AS*** mes,
+       ***EXTRACT***(***DAY*** ***FROM*** cadastrado_em)    ***AS*** dia
+***FROM*** livros;
+
+-- A família direta: funções que devolvem o campo inteiro
+***SELECT*** ***EXTRACT***(***QUARTER*** ***FROM*** cadastrado_em) ***AS*** trimestre,
+       ***EXTRACT***(***DOW*** ***FROM*** cadastrado_em)   ***AS*** dia_semana_0_6
+***FROM*** livros;
+```
+
+### Exemplo 11: o projeto da aula — o agrupamento idiomático da doca
+
+```sql
+-- O date_trunc: corta a etiqueta no mês inteiro
+***SELECT***
+    ***date_trunc***('month', data_venda) ***AS*** mes,
+    ***COUNT***(*) ***AS*** vendas,
+    ***SUM***(valor)   ***AS*** total
+***FROM*** vendas
+***GROUP BY*** ***date_trunc***('month', data_venda)
+***ORDER BY*** mes;
+```
+
+&emsp;&emsp;&emsp;**O que a aula ensinou para o PostgreSQL:** o `***NOW***()` congela no **início da transação** — dentro de uma transação de dez minutos, todos os carimbos marcam a hora de abertura. O `***clock_timestamp***` é o relógio vivo. E o `***date_trunc***('month', ...)` corta a data no primeiro dia do mês à meia-noite — o agrupamento idiomático da doca, que devolve **data de verdade** em vez de número de mês.
+
+---
+
+## Boas práticas do carimbo
+
+1. **Carimbo no DEFAULT, não no INSERT** — `DEFAULT CURRENT_TIMESTAMP` não esquece: o INSERT sem a coluna sai com a hora certa. Carimbo escrito à mão é carimbo que alguém um dia escreve errado.
+2. **Guarde em UTC, mostre no fuso do leitor** — se a prancheta tem leitores em fusos diferentes, o carimbo local cria caixas com hora daqui no rótulo e leitor de lá.
+3. **Agregação por mês não usa o formato de texto** — agrupar por `DATE_FORMAT(data, '%Y-%m')` ou `to_char` funciona, mas mata o índice; agrupar por `YEAR()/MONTH()` ou `date_trunc` mantém a consulta traduzível.
+4. **YEAR/MONTH/DAY no WHERE também desligam o índice** — `WHERE YEAR(DataVenda) = 2026` percorre a prateleira inteira; o padrão é o intervalo: `WHERE DataVenda >= '2026-01-01' AND DataVenda < '2027-01-01'`.
+5. **Escolha a precisão pela coluna** — carimbo de milissegundo gravado em coluna de segundo se corta na entrada; alinhe função e tipo.
+6. **Cuidado com o carimbo do comando vs o relógio vivo** — `NOW`/`GETDATE` são consistentes dentro do comando; `SYSDATE`/`clock_timestamp` correm. Para auditoria, consistência vence atualidade.
+
+## Comparativo dos três
+
+| Aspecto | MySQL | SQL Server | PostgreSQL |
+|---------|---------|---------|---------|
+| Hora atual | `***NOW***()` | `***GETDATE***()` | `***NOW***()` (timestamptz) |
+| Alta precisão | `***NOW***(6)` | `***SYSDATETIME***()` (7 casas) | `***NOW***()` (microssegundos nativos) |
+| Data só | `***CURDATE***()` | `***CAST***(GETDATE() ***AS*** DATE)` | `***CURRENT_DATE***` |
+| Hora só | `***CURTIME***()` | `***CAST***(GETDATE() ***AS*** TIME)` | `***LOCALTIMESTAMP***` (sem fuso) |
+| Hora UTC | `***UTC_TIMESTAMP***()` | `***GETUTCDATE***()` | `***NOW***() ***AT*** ***TIME ZONE*** 'UTC'` |
+| Relógio vivo | `***SYSDATE***()` | — | `***clock_timestamp***()` |
+| Ano / mês / dia | `***YEAR***`, `***MONTH***`, `***DAY***` | `***YEAR***`, `***MONTH***`, `***DAY***` | `***EXTRACT***(...)`, ou date_part |
+| Lupa de qualquer campo | `***EXTRACT***` (quarter, week...) | `***DATEPART***(...)` — quarter, weekday... | `***EXTRACT***(...)` — quarter, dow... |
+| Extrair mês com data | `***DATE_FORMAT***(d, '%Y-%m')` | `***FORMAT***(d, 'yyyy-MM')` | `***date_trunc***('month', d)` — devolve DATA |
+| Último dia do mês | matemática (`LAST_DAY` para mês da data) | `***EOMONTH***(d)` — direto | matemática (`date_trunc` + interval) |
+| Carimbo congelado | `***NOW***()` — pelo comando | `***GETDATE***()` — pelo comando | `***NOW***()` — pela **transação** |
+| Fuso embutido | não | não (tipo DATETIMEOFFSET à parte) | **sim** — timestamptz |
+
+&emsp;&emsp;&emsp;A linha que fecha a aula: **o carimbo é um só — o instante é o mesmo — mas cada doca grava, corta e lê a etiqueta de um jeito**. O padrão SQL (`***EXTRACT***`) viaja nos três; as funções diretas (`YEAR`/`MONTH`/`DAY`) viajam nos três; o que não viaja é o tempero — o `EOMONTH` da doca burocrática, o `date_trunc` da doca elegante e o `NOW(6)` do carimbo fino caseiro.
+
+## Exercícios
+
+<details><summary>Qual comando registra a data de criação de um registro no SQL Server usando o carimbo de MAIOR precisão?</summary>
+
+A) `DEFAULT GETDATE()`<br>
+B) `DEFAULT SYSDATETIME()`<br>
+C) `DEFAULT NOW()`<br>
+D) `DEFAULT CURDATE()`<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**B** — o `SYSDATETIME()` devolve DATETIME2 com 7 casas de precisão; o `GETDATE()` para em 3 casas. A opção C é a função do MySQL/PostgreSQL — não existe na doca. O padrão: casar a precisão do carimbo com a da coluna.
+</details></details>
+
+<details><summary>No MySQL, dentro de um comando que insere 1000 linhas, qual função garante que TODAS as linhas recebam a mesma hora?</summary>
+
+A) `SYSDATE()` — o relógio verdadeiro<br>
+B) `NOW()` — o carimbo do comando<br>
+C) `CURTIME()` — a hora sem data<br>
+D) Nenhuma — cada linha recebe sua própria hora sempre<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**B** — o `NOW()` congela no início do comando: mil linhas, um carimbo só. O `SYSDATE()` consulta o sistema a cada chamada — duas linhas do mesmo comando podem divergir. Para lote, consistência vence atualidade.
+</details></details>
+
+<details><summary>Você precisa do TRIMESTRE de cada venda no PostgreSQL. Qual consulta devolve?</summary>
+
+A) `SELECT QUARTER(data_venda) FROM vendas;`<br>
+B) `SELECT DATEPART(QUARTER, data_venda) FROM vendas;`<br>
+C) `SELECT EXTRACT(QUARTER FROM data_venda) FROM vendas;`<br>
+D) `SELECT TRUNC(QUARTER(data_venda)) FROM vendas;`<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**C** — na doca PostgreSQL, o padrão SQL é `EXTRACT(campo FROM data)`. A opção A é MySQL; a B é o DATEPART do T-SQL; a D não existe. O padrão SQL viaja — a lupa local não.
+</details></details>
+
+<details><summary>A consulta <code>WHERE YEAR(DataVenda) = 2026</code> roda, mas lentifica numa tabela grande. Por quê?</summary>
+
+A) A função YEAR é cara e trava o banco<br>
+B) A função sobre a coluna impede o uso do índice — o banco percorre a tabela inteira<br>
+C) O YEAR não funciona no WHERE<br>
+D) Não há lentificação — o problema é outro<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**B** — o índice é criado sobre a data crua; o banco não sabe procurar "2026" dentro de um índice de datas completas. O padrão é o intervalo: `DataVenda >= '2026-01-01' AND DataVenda < '2027-01-01'` — o índice trabalha. No GROUP BY da agregação, o YEAR é aceitável: ele processa o conjunto depois de lido.
+</details></details>
+
+<details><summary>Você precisa agrupar vendas por mês no PostgreSQL e ver o resultado como DATA (primeiro dia do mês, à meia-noite), não como número. Qual comando devolve?</summary>
+
+A) `EXTRACT(MONTH FROM data_venda)`<br>
+B) `date_trunc('month', data_venda)`<br>
+C) `MONTH(data_venda)`<br>
+D) `to_char(data_venda, 'MM')`<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**B** — o `date_trunc('month', ...)` corta a etiqueta no mês inteiro e devolve data de verdade (`2026-03-01 00:00:00`), que ordena, agrupa e faz matemática de data. As opções A, C e D devolvem números/texto — úteis para exibir, fracos para ordenar e agrupar como mês.
+</details></details>
+
+---
+
+> &emsp;&emsp;&emsp;Nesta aula vimos a segunda ferramenta do cinto do fiscal: o **carimbo de data**. Aprendemos a bater a hora no recebimento (`***NOW***`/`***GETDATE***`/`***SYSDATETIME***` e o carimbo que bate sozinho no `***DEFAULT***`), a ler a etiqueta por partes (`***YEAR***`, `***MONTH***`, `***DAY***`, `***EXTRACT***`, `***DATEPART***`), a diferença entre o carimbo do **comando** e o **relógio vivo** — e que agrupar por mês tem forma idiomática em cada doca, com o `date_trunc` do PostgreSQL devolvendo data de verdade. A prática-mor: **carimbo no DEFAULT, UTC na gravação, intervalo no WHERE** — e a etiqueta lida por partes só depois que a prancheta leu o conjunto.

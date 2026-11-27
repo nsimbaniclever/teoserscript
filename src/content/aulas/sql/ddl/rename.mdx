@@ -1,0 +1,274 @@
+---
+title: RENAME — Trocando as etiquetas sem mover as caixas
+---
+
+# RENAME — Trocando as etiquetas sem mover as caixas
+
+&emsp;&emsp;&emsp;Renomear é o comando mais inocente do DDL — e um dos mais traiçoeiros. A ideia é simples: trocar a **etiqueta da prateleira** sem mover uma única caixa. O armazém continua idêntico: mesmos dados, mesmos índices, mesmas dependências. Só o nome muda.
+
+&emsp;&emsp;&emsp;Mas aqui mora o perigo: se existem **placas apontando para a prateleira** (procedures, views, consultas na aplicação), trocar a etiqueta da prateleira não atualiza as placas. No MySQL, a tabela inteira é recriada por baixo; no SQL Server, as dependências ficam quebradas em silêncio; no PostgreSQL, o banco conserta o que é dele — e deixa o resto para você.
+
+&emsp;&emsp;&emsp;A família `RENAME` na prática:
+
+| Objeto | MySQL | SQL Server | PostgreSQL |
+|---|---|---|---|
+| Coluna | `RENAME COLUMN` / `CHANGE COLUMN` | `sp_rename` | `ALTER TABLE ... RENAME COLUMN` |
+| Tabela | `RENAME TABLE` | `sp_rename` | `ALTER TABLE ... RENAME TO` |
+| Banco de dados | ❌ não existe | `ALTER DATABASE MODIFY NAME` | `ALTER DATABASE RENAME TO` |
+
+---
+
+## PARTE 1 — RENAME no MySQL
+
+### Renomeando uma coluna: RENAME COLUMN
+
+&emsp;&emsp;&emsp;A forma moderna (MySQL 8.0+) renomeia **apenas o nome** — sem tocar em tipo, constraints ou índices da coluna:
+
+```sql
+***ALTER TABLE*** Clientes ***RENAME COLUMN*** Email ***TO*** EmailCorporativo;
+```
+
+&emsp;&emsp;&emsp;A etiqueta mudou, a caixa continua exatamente a mesma: mesmo tipo, mesmo `NOT NULL`, mesmos índices.
+
+### CHANGE COLUMN — o caminho antigo que faz duas coisas
+
+&emsp;&emsp;&emsp;Antes do 8.0, o único caminho era o `CHANGE COLUMN` — que renomeia **e** redefine a coluna de uma vez. O nome novo vem primeiro, a definição completa depois:
+
+```sql
+***ALTER TABLE*** Clientes
+    ***CHANGE COLUMN*** Email EmailCorporativo ***VARCHAR(150) NOT NULL***;
+```
+
+&emsp;&emsp;&emsp;Repare no detalhe: mesmo que você só queira trocar o nome, é obrigado a reescrever a definição inteira. Se errar o tipo ali, mudou o tipo de verdade — não é só uma renomeação.
+
+&emsp;&emsp;&emsp;**Comparativo rápido:**
+
+| Comando | Renomeia? | Redefine? | Observação |
+|---|---|---|---|
+| `RENAME COLUMN a TO b` | ✅ | ❌ | MySQL 8.0+, só o nome |
+| `CHANGE COLUMN a b <def>` | ✅ | ✅ | Obrigatório reescrever a definição |
+| `MODIFY COLUMN a <def>` | ❌ | ✅ | Só redefine, mantém o nome |
+
+### RENAME TABLE — o múltiplo atômico
+
+&emsp;&emsp;&emsp;Renomear tabela é operação instantânea: o MySQL só atualiza a entrada no dicionário de dados, sem tocar nas páginas de dados nem nos índices. E há um superpoder: **múltiplas trocas num único comando, atomicamente**:
+
+```sql
+***RENAME TABLE*** Clientes ***TO*** Clientes_Old,
+    Clientes_Nova ***TO*** Clientes;
+```
+
+&emsp;&emsp;&emsp;Isso troca duas tabelas de lugar **num único passo, sem instante intermediário** em que uma delas não existe — a clássica estratégia de trocar uma tabela cheia por uma reconstruída em produção, sem janela de indisponibilidade.
+
+&emsp;&emsp;&emsp;Funciona também entre bancos, se estiverem no mesmo sistema de arquivos:
+
+```sql
+***RENAME TABLE*** Vendas.Pedidos ***TO*** Arquivo.Pedidos_2024;
+```
+
+### A lacuna famosa: não existe RENAME de banco de dados
+
+&emsp;&emsp;&emsp;O MySQL **não tem** comando para renomear um banco. Não é esquecimento: um banco é uma pasta no datadir, e as alterações de nome teriam que reescrever cabeçalhos de tablespace,FKs, grants... A comunidade mantém a lacuna de propósito.
+
+&emsp;&emsp;&emsp;O caminho prático é **criar, mover e dropar**:
+
+```sql
+***CREATE DATABASE*** Vendas_Novo ***CHARACTER SET utf8mb4***;
+
+-- Copia a estrutura...
+***CREATE TABLE*** Vendas_Novo.Clientes ***LIKE*** Vendas.Clientes;
+-- ...e os dados (atenção: LIKE + INSERT não copiam índices secundários nem FKs!)
+***INSERT INTO*** Vendas_Novo.Clientes ***SELECT*** * ***FROM*** Vendas.Clientes;
+
+***DROP DATABASE*** Vendas;
+```
+
+> **Atenção:** o `CREATE TABLE ... LIKE` copia estrutura e índices da tabela, mas FKs precisam ser recriadas à mão. E lembre-se: no MySQL, DDL causa **commit implícito** — se algo falhar no meio, não há `ROLLBACK` que salve; só o backup.
+
+### Regras e boas práticas no MySQL
+
+- **Prefira `RENAME COLUMN`** quando o objetivo é só trocar o nome — evita o risco de alterar a definição sem querer;
+- **`RENAME TABLE` é atômico e instantâneo** — use-o para estratégias de troca em produção;
+- **Planeje o rename de banco** como um projeto: estrutura, dados, FKs, views, grants e string de conexão da aplicação;
+- **Backup antes de tudo** — o commit implícito do DDL não perdoa.
+
+---
+
+## PARTE 2 — RENAME no SQL Server
+
+### sp_rename — a exceção que confirma a regra
+
+&emsp;&emsp;&emsp;O SQL Server **não tem** comando `RENAME` no DDL. O caminho é a stored procedure de sistema `sp_rename`:
+
+```sql
+-- Renomear uma tabela
+***EXEC*** sp_rename 'Clientes', 'Pessoas';
+
+-- Renomear uma coluna (o terceiro parâmetro 'COLUMN' é essencial)
+***EXEC*** sp_rename 'Clientes.Email', 'EmailCorporativo', 'COLUMN';
+```
+
+> **Atenção:** sem o `'COLUMN'`, o SQL Server pode interpretar mal o que você quer renomear — e avisos do tipo "Cuidado: qualquer objeto ou coluna que faça referência a esse objeto também serão quebrados" aparecem no output. **Não ignore esse aviso: ele é literal.**
+
+### O perigo silencioso: as dependências NÃO acompanham
+
+&emsp;&emsp;&emsp;Este é o ponto mais importante da aula. O `sp_rename` troca a etiqueta, mas **procedures, views e funções continuam apontando para o nome antigo** — e a quebra só aparece em tempo de execução:
+
+```sql
+***CREATE PROCEDURE*** pr_ListaClientes
+***AS***
+***BEGIN***
+    ***SELECT*** Id, Email ***FROM*** Clientes;
+***END***;
+***GO***
+
+***EXEC*** sp_rename 'Clientes', 'Pessoas';
+***GO***
+
+***EXEC*** pr_ListaClientes;  -- FALHA agora: "Invalid object name 'Clientes'"
+```
+
+&emsp;&emsp;&emsp;A procedure compila "bem" na visão do catálogo — o erro só estoura quando ela executa. Por isso, após qualquer rename no SQL Server, **audite dependências com `sp_depends`** (ou o Object Dependencies do SSMS) e recrie os objetos afetados.
+
+### Renomeando o banco: MODIFY NAME
+
+&emsp;&emsp;&emsp;Para o banco de dados, o caminho é o `ALTER DATABASE ... MODIFY NAME`:
+
+```sql
+***ALTER DATABASE*** Vendas ***MODIFY NAME*** = 'Vendas_Arquivado';
+```
+
+&emsp;&emsp;&emsp;O banco muda de nome, mas os **arquivos físicos no disco mantêm o nome antigo** — `Vendas.mdf` e `Vendas.ldf` continuam sendo `Vendas` até que você mova os arquivos manualmente com `ALTER DATABASE MODIFY FILE (NAME = ..., FILENAME = ...)` e reinicie. Cosmético, mas engana gente em auditoria.
+
+### O SSMS e a tabela-resumo
+
+&emsp;&emsp;&emsp;No SSMS, clique direito no objeto → `Rename` — é simples, mas usa o `sp_rename` por baixo e tem o mesmo risco de dependências.
+
+| Operação | Comando | Dados | Dependências |
+|---|---|---|---|
+| Renomear tabela | `sp_rename 'A', 'B'` | intactos | ❌ quebram |
+| Renomear coluna | `sp_rename 'T.A', 'B', 'COLUMN'` | intactos | ❌ quebram |
+| Renomear banco | `ALTER DATABASE ... MODIFY NAME` | intactos | ❌ string de conexão quebra |
+| Renomear índice | `sp_rename 'T.IX_X', 'IX_Y', 'INDEX'` | intactos | ✅ acompanham |
+
+---
+
+## PARTE 3 — RENAME no PostgreSQL
+
+### O RENAME uniforme
+
+&emsp;&emsp;&emsp;O PostgreSQL segue o padrão SQL e usa a mesma gramática para tudo — tabela, coluna, esquema, banco:
+
+```sql
+-- Tabela
+***ALTER TABLE*** clientes ***RENAME TO*** pessoas;
+
+-- Coluna
+***ALTER TABLE*** clientes ***RENAME COLUMN*** email ***TO*** email_corporativo;
+
+-- Esquema
+***ALTER SCHEMA*** vendas ***RENAME TO*** vendas_2024;
+
+-- Banco (fora de transação, conectado a outro banco)
+***ALTER DATABASE*** vendas ***RENAME TO*** vendas_2024;
+```
+
+### O superpoder: dependências internas acompanham
+
+&emsp;&emsp;&emsp;Aqui o PostgreSQL brilha: ao renomear uma tabela, **todas as dependências internas são atualizadas automaticamente** — índices, constraints, FKs, views que referenciam a tabela continuam válidas. Não existe o cenário "procedure quebrada em silêncio" do SQL Server para objetos internos do banco.
+
+&emsp;&emsp;&emsp;O que **não** acompanha: código fora do banco — queries na aplicação, arquivos de configuração, ORMs. Isso continua sendo responsabilidade sua.
+
+### O detalhe do snake_case
+
+&emsp;&emsp;&emsp;O PostgreSQL é **case-sensitive** com identificadores não-citados: tudo é dobrado para minúsculas. `RENAME COLUMN EmailCorporativo TO ...` vira `emailcorporativo`. Por isso a convenção da comunidade é **`snake_case`**: `email_corporativo`, não `EmailCorporativo`.
+
+&emsp;&emsp;&emsp;E como todo `ALTER TABLE` no PostgreSQL, o rename pede **`ACCESS EXCLUSIVE LOCK`** — instantâneo, mas espere a fila de consultas terminar antes de rodar em tabela movimentada.
+
+---
+
+## Comparativo final: a mesma etiqueta, três gramáticas
+
+| Aspecto | MySQL | SQL Server | PostgreSQL |
+|---|---|---|---|
+| Renomear coluna | `RENAME COLUMN` (8.0+) / `CHANGE COLUMN` | `sp_rename ... 'COLUMN'` | `ALTER TABLE ... RENAME COLUMN` |
+| Renomear tabela | `RENAME TABLE` (atômico, múltiplo) | `sp_rename` | `ALTER TABLE ... RENAME TO` |
+| Renomear banco | ❌ não existe | `ALTER DATABASE MODIFY NAME` | `ALTER DATABASE RENAME TO` |
+| Dependências internas | Recriadas junto (tabela é refeita) | ❌ quebram em silêncio | ✅ atualizadas automaticamente |
+| Risco principal | Definição reescrita por engano | Procedure falha só em runtime | Case-sensitive / lock |
+| Interface gráfica | Workbench | SSMS (Rename) | pgAdmin |
+
+&emsp;&emsp;&emsp;A moral é a mesma dos comandos anteriores: o **conceito é um só** — trocar a etiqueta sem mover as caixas — mas cada SGBD tem sua gramática e seus riscos. O MySQL te dá o rename atômico e instantâneo, mas não deixa renomear o banco; o SQL Server te dá o banco, mas esconde o rename atrás de uma `sp_rename` que quebra dependências em silêncio; o PostgreSQL entrega o pacote completo — e ainda conserta as dependências internas por você.
+
+---
+
+## Exercícios
+
+<details><summary>No MySQL, qual a diferença essencial entre <b>RENAME COLUMN</b> e <b>CHANGE COLUMN</b>?</summary>
+
+A) `RENAME COLUMN` só funciona em tabelas InnoDB; `CHANGE COLUMN`, em qualquer engine<br>
+B) `RENAME COLUMN` troca apenas o nome; `CHANGE COLUMN` renomeia **e** exige reescrever a definição completa da coluna<br>
+C) São sinônimos exatos<br>
+D) `CHANGE COLUMN` só funciona com chaves primárias<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**B** — o `RENAME COLUMN` (MySQL 8.0+) troca apenas o nome, sem tocar em tipo nem constraints. O `CHANGE COLUMN` renomeia **e** redefine de uma vez — você é obrigado a reescrever a definição completa, correndo o risco de alterar o tipo sem querer.
+</details></details>
+
+<details><summary>No MySQL, qual é o superpoder do <b>RENAME TABLE ... TO ..., ... TO ...</b> com múltiplas tabelas?</summary>
+
+A) Renomeia também as FKs automaticamente<br>
+B) Executa todas as trocas **atomicamente** — sem instante intermediário em que uma tabela não exista<br>
+C) Copia os dados das tabelas<br>
+D) Renomeia o banco de dados de origem<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**B** — as múltiplas trocas acontecem num único passo atômico. É a base da estratégia clássica de trocar uma tabela cheia por uma reconstruída em produção, sem janela de indisponibilidade.
+</details></details>
+
+<details><summary>No SQL Server, você renomeou a tabela <b>Clientes</b> para <b>Pessoas</b> com sp_rename. O que acontece com a procedure <b>pr_ListaClientes</b> que faz SELECT FROM Clientes?</summary>
+
+A) É atualizada automaticamente pelo sp_rename<br>
+B) É removida do banco<br>
+C) Continua compilando "bem", mas falha em tempo de execução com "Invalid object name 'Clientes'"<br>
+D) A renomeação é bloqueada até que a procedure seja recriada<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**C** — este é o perigo silencioso do `sp_rename`: as dependências **não acompanham** a renomeação. A procedure parece estar íntegra no catálogo, e o erro só estoura quando ela executa. Por isso: audite dependências e recrie os objetos afetados após qualquer rename.
+</details></details>
+
+<details><summary>Qual SGBD NÃO possui comando para renomear um banco de dados?</summary>
+
+A) SQL Server<br>
+B) PostgreSQL<br>
+C) MySQL<br>
+D) Todos os três possuem<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**C** — o MySQL não tem rename de banco (é uma decisão consciente da comunidade: o banco é uma pasta no datadir e o rename exigiria reescrever tablespaces, FKs e grants). O caminho prático é criar o banco novo, copiar estrutura e dados, e dropar o antigo.
+</details></details>
+
+<details><summary>No PostgreSQL, ao renomear uma tabela com ALTER TABLE ... RENAME TO, o que acontece com índices, constraints e FKs que referenciam a tabela?</summary>
+
+A) São removidos<br>
+B) São atualizados automaticamente — continuam válidos<br>
+C) Ficam quebrados como no SQL Server<br>
+D) A renomeação é bloqueada enquanto existirem dependências<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**B** — o superpoder do PostgreSQL: as dependências internas (índices, constraints, FKs) são atualizadas automaticamente junto com o rename. O que não acompanha é o código fora do banco — queries na aplicação, ORMs, arquivos de configuração.
+</details></details>
+
+---
+
+> "`RENAME` é o comando que troca a placa da prateleira sem mover uma única caixa — e a lição está no que fica apontando para a placa: no MySQL, a tabela inteira é refeita por baixo da etiqueta nova; no SQL Server, as placas vizinhas continuam apontando para o nome antigo e falham no escuro; no PostgreSQL, o banco conserta as placas internas por você — e o que fica fora do armazém continua sendo tarefa sua. Renomear nunca é só trocar um nome: é auditar quem olhava para ele."

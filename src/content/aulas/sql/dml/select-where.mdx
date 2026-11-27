@@ -1,0 +1,380 @@
+---
+title: "SELECT — Aula 2: WHERE"
+subtitle: "A prancheta que faz perguntas ao armazém"
+tags: [MySQL, SQL Server, PostgreSQL, SQL, DQL, SELECT, WHERE]
+refs:
+  - https://dev.mysql.com/doc/refman/8.0/en/where.html
+  - https://learn.microsoft.com/en-us/sql/t-sql/queries/where-transact-sql
+  - https://www.postgresql.org/docs/current/sql-select.html
+---
+
+# <center>SELECT — WHERE</center>
+
+&emsp;&emsp;&emsp;Na aula anterior, a **prancheta** leu o armazém inteiro: trouxe colunas, apelidou, eliminou repetições, ordenou e limitou. Mas ela lia tudo e separava depois — ou, pior, lia de mais. Hoje ela aprende a **perguntar**: o **WHERE** é o filtro que decide quais prateleiras merecem a anotação. Em vez de copiar o armazém inteiro no bloco, o fiscal só anota o que combina com a pergunta.
+
+&emsp;&emsp;&emsp;O WHERE é o mesmo filtro que o UPDATE usou para reabrir caixas e o DELETE usou para endereçar a coleta. A diferença é o risco: no SELECT, errar o WHERE não destrói nada — só traz a resposta errada. Mas a resposta errada também custa caro: relatório com números tortos, lista de clientes furada, saldo que não fecha. O WHERE do SELECT tem as mesmas ferramentas dos comparadores da frota — e as mesmas armadilhas silenciosas.
+
+| O que você quer | Operador | Exemplo |
+|---------|---------|---------|
+| Igual a | `=` | `WHERE Valor = 55.00` |
+| Diferente de | `<>` ou `!=` | `WHERE Estado <> 'RJ'` |
+| Maior / menor | `>`, `<`, `>=`, `<=` | `WHERE Valor > 80` |
+| Na lista | `IN` | `WHERE Editora IN ('Atlas', 'Beta')` |
+| Na faixa | `BETWEEN` | `WHERE Ano BETWEEN 2017 AND 2019` |
+| No padrão | `LIKE` | `WHERE Livro LIKE 'C%'` |
+| Sem valor | `IS NULL` | `WHERE Ano IS NULL` |
+| Negação | `NOT` | `WHERE NOT (Estado = 'RJ')` |
+
+&emsp;&emsp;&emsp;A regra de ouro desta aula é a mesma da coleta, agora na leitura: **o filtro que você não escreve também é um filtro** — sem WHERE, o SELECT devolve tudo, e tudo em tabela grande é o mesmo que lento.
+
+---
+
+## MySQL
+
+&emsp;&emsp;&emsp;Vamos usar a tabela `Livros` da livraria, a mesma da frota. O mysql CLI será o palco das saídas simuladas.
+
+### Exemplo 1: comparações simples — igual, diferente, faixa
+
+```sql
+-- Livros exatamente de uma editora:
+***SELECT*** Livro, Editora, Valor
+***FROM*** Livros
+***WHERE*** Editora = 'Atlas';
+
+-- Livros FORA de uma cidade (diferente):
+***SELECT*** Livro, Estado
+***FROM*** Livros
+***WHERE*** Estado <> 'RJ';
+
+-- Livros caros (estrita) e caras ou na faixa (inclusiva):
+***SELECT*** Livro, Valor
+***FROM*** Livros
+***WHERE*** Valor >= 60;
+
+***SELECT*** Livro, Ano
+***FROM*** Livros
+***WHERE*** Ano ***BETWEEN*** 2017 ***AND*** 2019;
+```
+
+<details>
+<summary>📋 Saída simulada (mysql CLI)</summary>
+
+```text
+mysql> SELECT Livro, Editora, Valor FROM Livros WHERE Editora = 'Atlas';
++-------------------+---------+--------+
+| Livro             | Editora | Valor  |
++-------------------+---------+--------+
+| Cavaleiro         | Atlas   |  55.00 |
+| Receitas Caseiras | Atlas   |  45.00 |
++-------------------+---------+--------+
+2 rows in set (0.00 sec)
+
+mysql> SELECT Livro, Valor FROM Livros WHERE Valor >= 60;
++-------------------+--------+
+| Livro             | Valor  |
++-------------------+--------+
+| SQL para Leigos   |  98.00 |
+| A Casa Marrom     |  60.00 |
+| Pessoas Efetivas  | 120.00 |
+| O Poder da Mente  |  61.60 |
+| Hábitos Saudáveis | 165.00 |
++-------------------+--------+
+5 rows in set (0.00 sec)
+
+O >= trouxe o A Casa Marrom (60.00 exato): a ponta conta.
+O > nú trouxera — e essa diferença entre > e >= derruba
+relatórios inteiros por uma casa decimal.
+```
+
+</details>
+
+### Exemplo 2: IN, LIKE e IS NULL — a rede fina na leitura
+
+```sql
+-- Editoras específicas:
+***SELECT*** Livro, Editora
+***FROM*** Livros
+***WHERE*** Editora ***IN*** ('Beta', 'Continental');
+
+-- Nomes que começam com C:
+***SELECT*** Livro
+***FROM*** Livros
+***WHERE*** Livro ***LIKE*** 'C%';
+
+-- Nomes com "cas" em qualquer posição:
+***SELECT*** Livro
+***FROM*** Livros
+***WHERE*** Livro ***LIKE*** '%cas%';
+
+-- Livros sem ano registrado:
+***SELECT*** Livro
+***FROM*** Livros
+***WHERE*** Ano ***IS NULL***;
+```
+
+&emsp;&emsp;&emsp;Tudo o que a aula da rede fina ensinou vale aqui: o BETWEEN inclui as duas pontas, o `_` casa com exatamente um caractere, o `= NULL` nunca é verdadeiro — e, no SELECT, essa falha silenciosa não apaga linhas, **devolve zero linhas**. O relatório sai em branco, e o chefe pergunta se o sistema quebrou. A resposta é: a pergunta foi mal feita.
+
+### Exemplo 3: combinando condições — AND, OR e os parênteses
+
+```sql
+-- Livros caros DE uma editora específica:
+***SELECT*** Livro, Editora, Valor
+***FROM*** Livros
+***WHERE*** Editora = 'Beta' ***AND*** Valor > 100;
+
+-- Livros baratos OU antigos:
+***SELECT*** Livro, Valor, Ano
+***FROM*** Livros
+***WHERE*** Valor < 60 ***OR*** Ano < 2018;
+
+-- A mistura perigosa sem parênteses:
+***SELECT*** Livro, Estado, Valor
+***FROM*** Livros
+***WHERE*** Estado = 'RJ' ***OR*** Estado = 'SP' ***AND*** Valor > 80;
+
+-- A intenção real, com o contrato dos parênteses:
+***SELECT*** Livro, Estado, Valor
+***FROM*** Livros
+***WHERE*** (Estado = 'RJ' ***OR*** Estado = 'SP') ***AND*** Valor > 80;
+```
+
+<details>
+<summary>📋 Saída simulada (mysql CLI)</summary>
+
+```text
+mysql> SELECT Livro, Estado, Valor FROM Livros
+    -> WHERE Estado = 'RJ' OR Estado = 'SP' AND Valor > 80;
++-------------------+--------+--------+
+| Livro             | Estado | Valor  |
++-------------------+--------+--------+
+| Cavaleiro         | RJ     |  55.00 |
+| Receitas Caseiras | RJ     |  45.00 |
+| Pessoas Efetivas  | SP     | 120.00 |
++-------------------+--------+--------+
+3 rows in set (0.00 sec)
+
+mysql> SELECT Livro, Estado, Valor FROM Livros
+    -> WHERE (Estado = 'RJ' OR Estado = 'SP') AND Valor > 80;
++------------------+--------+--------+
+| Livro            | Estado | Valor  |
++------------------+--------+--------+
+| Pessoas Efetivas | SP     | 120.00 |
++------------------+--------+--------+
+1 row in set (0.00 sec)
+
+A primeira consulta (sem parênteses) trouxe os livros BARATOS
+do RJ — o AND ganhou do OR e dividiu o filtro em duas metades.
+A segunda (com parênteses) trouxe só o que a intenção pedia.
+```
+
+</details>
+
+&emsp;&emsp;&emsp;No SELECT a consequência do parêntese faltando é visível na saída: a rede pega de mais. No DELETE a mesma falha apagava linhas erradas; aqui ela só mentiria no relatório — mas mentir no relatório também tem preço.
+
+---
+
+## SQL Server
+
+&emsp;&emsp;&emsp;O T-SQL tem o mesmo WHERE das outras plataformas, com os temperos próprios: o **BETAP**, quer dizer, o TOP se une ao WHERE, e o LIKE ganha os colchetes de faixa.
+
+### Exemplo 4: WHERE com TOP — a pergunta com limite
+
+```sql
+-- Os 3 produtos mais caros DA categoria 2:
+***SELECT TOP*** (3) NOMEPROD, PRECO
+***FROM*** dbo.Produto
+***WHERE*** IDCATEG = 2
+***ORDER BY*** PRECO ***DESC***;
+
+-- Com WITH TIES: empates entram no top:
+***SELECT TOP*** (3) ***WITH TIES*** NOMEPROD, PRECO
+***FROM*** dbo.Produto
+***WHERE*** IDCATEG = 2
+***ORDER BY*** PRECO ***DESC***;
+```
+
+<details>
+<summary>📋 Saída simulada (SSMS)</summary>
+
+```text
+NOMEPROD            PRECO
+------------------- ---------------------
+Teclado Mecânico    289.90
+Mouse Gamer         189.90
+Monitor 24"         899.00
+
+(3 rows affected)
+
+O WHERE filtra PRIMEIRO, o ORDER BY ordena DEPOIS e o TOP
+corta POR ÚLTIMO. A ordem interna é: FROM → WHERE → ORDER BY → TOP.
+Quem lê a query na ordem escrita (TOP primeiro) se confunde —
+o TOP na frente é só a grafia do T-SQL, não a ordem de execução.
+```
+
+</details>
+
+### Exemplo 5: os colchetes no LIKE do T-SQL
+
+```sql
+-- Produtos que começam com L, M ou T:
+***SELECT*** NOMEPROD
+***FROM*** dbo.Produto
+***WHERE*** NOMEPROD ***LIKE*** '[LMT]%';
+
+-- Produtos que NÃO começam com L, M ou T:
+***SELECT*** NOMEPROD
+***FROM*** dbo.Produto
+***WHERE*** NOMEPROD ***LIKE*** '[^LMT]%';
+```
+
+&emsp;&emsp;&emsp;Os colchetes continuam sendo exclusivos do T-SQL: `[LMT]` casa com UM caractere que esteja na lista; `[^LMT]` casa com UM caractere FORA da lista. E a convenção do T-SQL de nomear objetos em PascalCase (NOMEPROD, IDCATEG) convive bem com o WHERE — mas cuidado com collation: por padrão o SQL Server também ignora a caixa, como o MySQL com collation ci.
+
+---
+
+## PostgreSQL
+
+&emsp;&emsp;&emsp;O PostgreSQL traz o WHERE completo e os seus temperos: o **ILIKE** que ignora a caixa, os **operadores de regex** e a comparação honesta com o NOT IN.
+
+### Exemplo 6: ILIKE e regex na pergunta
+
+```sql
+-- Livros que começam com "cav" — em QUALQUER caixa:
+***SELECT*** livro
+***FROM*** livros
+***WHERE*** livro ***ILIKE*** 'cav%';
+
+-- O mesmo, com regex case-insensitive:
+***SELECT*** livro
+***FROM*** livros
+***WHERE*** livro ~* '^cav';
+
+-- Livros que NÃO começam com C (regex com negação):
+***SELECT*** livro
+***FROM*** livros
+***WHERE*** livro !~* '^c';
+```
+
+&emsp;&emsp;&emsp;Lembrete da aula de rede fina: no PostgreSQL o LIKE é **case-sensitive por padrão** — `LIKE 'cav%'` não encontra "Cavaleiro". O ILIKE e o `~*` são os mapas que respeitam a caixa de verdade.
+
+### Exemplo 7: o NOT IN e o NULL — a pergunta que não responde
+
+```sql
+-- Editoras com coleta suspensa (uma delas NULL):
+-- Editoras_Suspensas: 'Atlas', 'Beta', NULL
+
+-- A pergunta malfeita:
+***SELECT*** Livro
+***FROM*** Livros
+***WHERE*** Editora ***NOT IN*** (***SELECT*** Editora ***FROM*** Editoras_Suspensas);
+-- Resultado: ZERO linhas. Silêncio, sem erro.
+
+-- A pergunta certa (NULL-safe):
+***SELECT*** Livro
+***FROM*** Livros l
+***WHERE*** ***NOT EXISTS*** (
+    ***SELECT*** 1 ***FROM*** Editoras_Suspensas s ***WHERE*** s.Editora = l.Editora
+);
+```
+
+&emsp;&emsp;&emsp;O NOT IN com NULL na lista responde "não sei" para todas as linhas — e o SELECT devolve zero. No DELETE essa falha não apagava nada; no SELECT ela entrega um relatório vazio com cara de verdade. O NOT EXISTS é o juiz à prova de NULL — e funciona igual nos três SGBDs.
+
+
+
+### Comparativo dos três
+
+| Aspecto | MySQL | SQL Server | PostgreSQL |
+|---------|---------|---------|---------|
+| `=` , `<>` , `<` , `>` | Sim | Sim | Sim |
+| IN / NOT IN | Sim | Sim | Sim |
+| BETWEEN | Inclusivo nas 2 pontas | Inclusivo nas 2 pontas | Inclusivo nas 2 pontas |
+| LIKE com caixa | Depende da collation | Depende da collation | Case-sensitive |
+| Colchetes `[ABC]` | Não | Sim | Não |
+| Regex | Não | Não | `~`, `~*`, `!~`, `!~*` |
+| `= NULL` | Sempre UNKNOWN | Sempre UNKNOWN | Sempre UNKNOWN |
+| NOT IN com NULL | Zero linhas | Zero linhas | Zero linhas |
+| NOT EXISTS NULL-safe | Sim | Sim | Sim |
+| Perigo nº 1 | Filtro sem WHERE | TOP sem ORDER BY | LIKE case-sensitive |
+
+## Exercícios
+
+<details><summary>Você quer os livros da editora Beta com valor acima de 100. Qual comando traz EXATAMENTE isso?</summary>
+
+A) SELECT Livro FROM Livros WHERE Editora = 'Beta' OR Valor > 100;<br>
+B) SELECT Livro FROM Livros WHERE Editora = 'Beta' AND Valor > 100;<br>
+C) SELECT Livro FROM Livros WHERE Editora IN ('Beta') OR Valor IN (100);<br>
+D) SELECT Livro FROM Livros WHERE Editora = 'Beta', Valor > 100;<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**B** — as duas condições devem valer JUNTAS: o AND exige as duas. A opção A traz também os livros caros de OUTRAS editoras — o OR abre a rede. A opção C mistura conceitos: Editora IN ('Beta') funciona, mas Valor IN (100) casa apenas com o valor exato 100, não com "acima de 100". E a opção D é sintaxe inválida: condições não se separam por vírgula.
+</details></details>
+
+<details><summary>O comando SELECT Livro FROM Livros WHERE Ano = NULL; executou sem erro e devolveu zero linhas — mas existem livros sem ano. O que aconteceu?</summary>
+
+A) O banco não suporta NULL — reinstale o servidor<br>
+B) Ano = NULL é sempre UNKNOWN; nenhum valor é "igual a não sei". O correto é WHERE Ano IS NULL<br>
+C) Os livros sem ano foram apagados por outro processo<br>
+D) Faltou aspas: WHERE Ano = 'NULL' resolveria<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**B** — NULL não é valor, é ausência: qualquer comparação de igualdade com ele resulta em UNKNOWN, e UNKNOWN nunca passa no WHERE. O SELECT devolve zero linhas sem erro — o relatório vazio com cara de verdade. A opção D é uma armadilha dupla: 'NULL' entre aspas é um TEXTO chamado "NULL", que casaria com nenhum ano. O mapa certo é IS NULL.
+</details></details>
+
+<details><summary>A consulta SELECT Livro, Estado FROM Livros WHERE Estado = 'RJ' OR Estado = 'SP' AND Valor > 80; trouxe livros baratos do RJ. Qual é a correção?</summary>
+
+A) Trocar o OR por AND: WHERE Estado = 'RJ' AND Estado = 'SP' AND Valor > 80<br>
+B) Adicionar parênteses: WHERE (Estado = 'RJ' OR Estado = 'SP') AND Valor > 80<br>
+C) Trocar o AND por OR: WHERE Estado = 'RJ' OR Estado = 'SP' OR Valor > 80<br>
+D) Nada — o resultado está correto<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**B** — o AND tem precedência sobre o OR, então o filtro sem parênteses vale: (Estado = 'RJ') OU (Estado = 'SP' E Valor > 80) — todo RJ entra, barato ou não. Os parênteses fecham o contrato: cidades OU, preço E. A opção A é logicamente impossível (um livro não é de duas cidades ao mesmo tempo — zero linhas). A opção C abre a rede para TODOS os livros acima de 80 de qualquer estado.
+</details></details>
+
+<details><summary>No SQL Server, a consulta com TOP (5) e WHERE IDCATEG = 2 devolveu 5 produtos que NÃO são os 5 mais caros da categoria. O que faltou?</summary>
+
+A) Nada — o TOP pega as 5 primeiras por ordem de inserção<br>
+B) Faltou o ORDER BY: WHERE filtra, ORDER BY ordena, TOP corta por último — sem ordenar, o corte é aleatório<br>
+C) Faltou o DISTINCT<br>
+D) O TOP não funciona junto com WHERE<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**B** — a ordem interna de execução é FROM → WHERE → ORDER BY → TOP. O WHERE filtrou a categoria, mas sem ORDER BY o TOP cortou 5 linhas na ordem que o plano entregou — aleatórias dentro da categoria. Com ORDER BY PRECO DESC, o TOP corta as 5 mais caras de verdade. O TOP sem ORDER BY é a loteria da leitura — a mesma do DELETE TOP da aula de coleta.
+</details></details>
+
+<details><summary>No PostgreSQL, SELECT livro FROM livros WHERE livro LIKE 'cav%'; devolveu zero linhas, mas o livro "Cavaleiro" existe. Qual alternativa resolve?</summary>
+
+A) WHERE livro LIKE 'Cav%'; — só trocar a caixa do padrão<br>
+B) WHERE livro ILIKE 'cav%'; — ignorar a caixa<br>
+C) WHERE livro ~* '^cav'; — regex case-insensitive<br>
+D) Todas as anteriores resolvem<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**D** — as três funcionam: a opção A ajusta o padrão à caixa do dado (frágil — quebra se o dado mudar de caixa), a B usa o ILIKE que ignora a caixa, e a C usa o regex case-insensitive `~*`. O problema de origem é o mesmo: no PostgreSQL o LIKE é case-sensitive por padrão — diferente do MySQL e do SQL Server, que seguem a collation (e geralmente ignoram a caixa).
+</details></details>
+
+<details><summary>Editoras_Suspensas tem 'Atlas', 'Beta' e uma linha com Editora NULL. A consulta SELECT Livro FROM Livros WHERE Editora NOT IN (SELECT Editora FROM Editoras_Suspensas); devolveu zero linhas — mas há livros de outras editoras. Por quê?</summary>
+
+A) A subquery falhou silenciosamente<br>
+B) O NULL da subquery torna toda comparação UNKNOWN — o NOT IN não responde "não está" para nenhuma linha<br>
+C) O NOT IN só funciona com números<br>
+D) Falta o DISTINCT na subquery<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**B** — para o NOT IN responder "não está na lista", ele precisa afirmar que o valor é diferente de TODOS os itens. Contra o NULL, a resposta é "não sei" — e uma única incerteza contamina todas as linhas. Resultado: relatório vazio com cara de verdade. Correções: filtrar o NULL fora da subquery (WHERE Editora IS NOT NULL) ou usar NOT EXISTS, o juiz NULL-safe por natureza.
+</details></details>
+
+---
+
+&emsp;&emsp;&emsp;Nesta aula vimos o **WHERE**, o filtro que faz a prancheta perguntar antes de anotar: em vez de ler o armazém inteiro, o SELECT agora traz só o que combina com a pergunta. Revisamos as comparações básicas (igual, diferente, maior e menor — com o cuidado de que `>=` inclui a ponta e `>` não), os operadores da rede fina (IN para listas, BETWEEN para faixas, LIKE para padrões e IS NULL para valores ausentes) e a combinação de condições com AND e OR — onde os parênteses são o contrato que impede o filtro de deslizar, porque o AND ganha do OR quando ninguém decide. Vimos também os temperos de cada plataforma: o TOP do SQL Server, que corta por último e só é confiável com ORDER BY, os colchetes do seu LIKE, o ILIKE e os operadores de regex do PostgreSQL, e a armadilha universal do NOT IN com NULL, que devolve um relatório vazio sem dar erro. A lição que fica: no SELECT, o filtro mal escrito não destrói dados — mas entrega respostas erradas com cara de verdade. E quem domina as diferenças domina os três.

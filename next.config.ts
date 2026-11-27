@@ -1,7 +1,22 @@
-import type { NextConfig } from "next";
+import createMDX from '@next/mdx';
+import type { NextConfig } from 'next';
 
 const nextConfig: NextConfig = {
-  /* config options here */
+  pageExtensions: ['js', 'jsx', 'ts', 'tsx', 'md', 'mdx'],
+  experimental: {
+    mdxRs: true,
+  },
+  outputFileTracingIncludes: {
+    '/[modulo]/projetos': ['./src/content/projetos/**/*.md', './src/content/projetos/**/*.mdx'],
+    '/aula/[...slug]': ['./src/content/parts/**/*.mdx', './src/content/aulas/**/*.mdx'],
+  },
 };
 
-export default nextConfig;
+const withMDX = createMDX({
+  options: {
+    remarkPlugins: ['remark-math'],
+    rehypePlugins: ['rehype-katex'],
+  },
+});
+
+export default withMDX(nextConfig);

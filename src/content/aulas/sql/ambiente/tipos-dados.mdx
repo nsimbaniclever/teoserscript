@@ -1,0 +1,449 @@
+---
+title: "Tipos de Dados: SQL Server, MySQL e PostgreSQL"
+description: "Guia comparativo dos tipos de dados dos três bancos relacionais mais usados, agrupados por categoria: inteiros, decimais, textos, datas, booleanos, binários, IDs automáticos e exceções como ENUM, SET, CHECK e ARRAY"
+references:
+  - author: "MICROSOFT"
+    title: "Data types (Transact-SQL)"
+    year: 2026
+    url: "https://learn.microsoft.com/en-us/sql/t-sql/data-types/data-types-transact-sql"
+  - author: "ORACLE"
+    title: "MySQL 8.0 Reference Manual — Data Types"
+    year: 2026
+    url: "https://dev.mysql.com/doc/refman/8.0/en/data-types.html"
+  - author: "POSTGRESQL GLOBAL DEVELOPMENT GROUP"
+    title: "PostgreSQL Documentation — Data Types"
+    year: 2026
+    url: "https://www.postgresql.org/docs/current/datatype.html"
+---
+
+# <center>Tipos de Dados</center>
+
+## Introdução
+
+&emsp;&emsp;&emsp;Na aula anterior você conheceu a lógica por trás dos tipos de dados: o SGBD não adivinha o que vai guardar — ele **exige** que você declare o tipo de cada coluna, e isso compra integridade, economia de espaço e cálculo correto. Aquilo vale para qualquer banco relacional. Mas há um detalhe que todo iniciante descobre (ou pior: descobre tarde) quando sai do SQL Server e abre um MySQL ou um PostgreSQL: **cada banco tem seu catálogo de tipos, com nomes, comportamentos e exclusividades próprias**. <br><br>
+
+&emsp;&emsp;&emsp;Esta aula é um **material de consulta**: o mapa completo dos tipos dos três bancos relacionais mais usados do mundo — **SQL Server, MySQL e PostgreSQL** — agrupados por categoria. Inteiros, decimais, textos, datas, booleanos, binários, identificadores automáticos e as exceções que só existem (ou só fazem sentido) em cada dialeto: o `ENUM` do MySQL, o `CHECK` do SQL Server, o `ARRAY` do PostgreSQL. Guarde esta aula como guia de bolso: quando você for criar uma tabela, ela responde "que tipo uso aqui?". E quando você for **portar** um script de um banco para outro, a tabela de tradução do final evita os erros clássicos que derrubam até gente experiente. <br><br>
+
+&emsp;&emsp;&emsp;**Analogia:** imagine três países que falam a mesma língua com sotaques e palavras diferentes. "Números inteiros" é a língua — todos entendem. Mas "TINYINT", "SERIAL" e "ENUM" são expressões locais: no país errado, a frase não faz sentido. Aprender os tipos dos três bancos é aprender o idioma comum **e** as gírias de cada região.
+
+## Números Inteiros
+
+&emsp;&emsp;&emsp;A família mais usada de todos os bancos. A regra é a mesma nos três: escolha o **menor** tipo que caiba no seu dado — inteiro pequeno gasta 1 byte, inteiro gigante gasta 8. O que muda é o catálogo: o MySQL oferece mais degraus na escada (TINYINT, SMALLINT, MEDIUMINT, INT, BIGINT), o SQL Server e o PostgreSQL têm uma escada mais enxuta.
+
+|Tipo|SQL Server|MySQL|PostgreSQL|Bytes|Faixa (com sinal)|Quando usar|
+|---|---|---|---|---|---|---|
+|**Inteiro mínimo**|TINYINT|TINYINT|*(não tem)*|1|0 a 255 (SQL Server sem sinal) / −128 a 127 (MySQL)|Idade, status, nota de 0 a 10|
+|**Inteiro pequeno**|SMALLINT|SMALLINT|SMALLINT|2|−32.768 a 32.767|Contagens pequenas, códigos de área|
+|**Inteiro médio**|*(não tem)*|MEDIUMINT|*(não tem)*|3|−8.388.608 a 8.388.607|Só existe no MySQL — exclusividade dele|
+|**Inteiro padrão**|INT|INT|INTEGER (ou INT)|4|−2,1 bilhões a 2,1 bilhões|IDs, quantidades, anos — o coringa|
+|**Inteiro grande**|BIGINT|BIGINT|BIGINT|8|±9,2 quintilhões|IDs de sistemas gigantes, contadores de rede social|
+
+&emsp;&emsp;&emsp;Duas exclusividades importantes. Primeira: o **MEDIUMINT** só existe no MySQL — é o degrau de 3 bytes entre SMALLINT e INT. Se um script MySQL com MEDIUMINT chega ao SQL Server, traduza para INT. Segunda: o MySQL aceita o sufixo **UNSIGNED** (`INT UNSIGNED`) para dobrar a faixa eliminando os negativos — o SQL Server só tem um tipo sem sinal (o TINYINT) e o PostgreSQL não usa esse conceito. A prática mais segura: nos casos de dúvida, use INT — 4 bytes é barato e evita surpresa de estouro. <br><br>
+
+&emsp;&emsp;&emsp;O TINYINT também tem pegadinha de versão: no SQL Server ele vai **só de 0 a 255** (nunca negativo — o "sem negativos" é padrão lá); no MySQL o padrão é **com sinal** (−128 a 127) e você precisa escrever `TINYINT UNSIGNED` para ter 0 a 255. Mesmo nome, faixa diferente — traduza com atenção.
+
+<details>
+  <summary>Exemplo: declarando inteiros nos três bancos</summary>
+
+```sql
+-- SQL Server
+CREATE TABLE Idades (
+    Idade TINYINT,           -- 0 a 255: suficiente para pessoa
+    Contador INT,            -- o coringa
+    Visitas BIGINT           -- tráfego de site popular
+);
+
+-- MySQL (mesma ideia, com UNSIGNED como gíria local)
+CREATE TABLE Idades (
+    Idade TINYINT UNSIGNED,  -- 0 a 255: hábito MySQL
+    Contador INT,
+    Visitas BIGINT
+);
+
+-- PostgreSQL
+CREATE TABLE Idades (
+    Idade SMALLINT,          -- o "TINYINT" de lá é SMALLINT
+    Contador INTEGER,
+    Visitas BIGINT
+);
+```
+</details>
+
+## Números Decimais Exatos
+
+&emsp;&emsp;&emsp;"Exato" significa: o número guardado é **exatamente** o que você digitou, dígito por dígito. É a família do dinheiro — onde 0,10 é 0,10 e não 0,100000001. Nos três bancos a protagonista é a mesma: **DECIMAL(p, s)**, com precisão `p` (total de dígitos) e escala `s` (casas depois da vírgula). `DECIMAL(5,2)` guarda até 5 dígitos, sendo 2 depois da vírgula: de −999,99 a 999,99.
+
+|Tipo|SQL Server|MySQL|PostgreSQL|Quando usar|
+|---|---|---|---|---|
+|**Decimal exato**|DECIMAL(p, s)|DECIMAL(p, s)|DECIMAL(p, s)|Dinheiro, taxas, preços — idêntico nos três|
+|**Variante NUMERIC**|NUMERIC(p, s) (igual ao DECIMAL)|NUMERIC(p, s) (igual)|NUMERIC(p, s) (igual)|Sinônimos — no PostgreSQL NUMERIC é o nome "oficial"|
+|**Monetário nativo**|MONEY (4 bytes, 4 casas)|*(não tem)*|MONEY (moeda da sessão)|Evite: legado no SQL Server, formato dependente de localidade no PostgreSQL — DECIMAL é mais seguro|
+|**Sem ponto fixo**|*(não tem)*|DECIMAL com p até 65|NUMERIC com precisão arbitrária|O PostgreSQL aceita números exatos absurdamente grandes (ex.: 131072 dígitos antes da vírgula)|
+
+&emsp;&emsp;&emsp;A regra de ouro que atravessa os três bancos: **dinheiro nunca em tipo aproximado**. DECIMAL pega o caso; os tipos aproximados (próxima seção) não. E atenção à pegadinha do `MONEY`: no SQL Server ele é um tipo fixo de 4 casas decimais — funciona, mas DECIMAL dá mais controle. No PostgreSQL o MONEY formata conforme a moeda configurada na sessão do banco — o mesmo dado vira "R$ 1.234,56" ou "$1,234.56" dependendo de onde o leitor está conectado. Para o iniciante, a recomendação é uma só: **DECIMAL(p, s) nos três**.
+
+<details>
+  <summary>Exemplo: dinheiro nos três bancos</summary>
+
+```sql
+-- SQL Server
+CREATE TABLE Precos (
+    Valor DECIMAL(10, 2)     -- até 99.999.999,99
+);
+
+-- MySQL (idêntico)
+CREATE TABLE Precos (
+    Valor DECIMAL(10, 2)
+);
+
+-- PostgreSQL (NUMERIC é o nome preferido de lá)
+CREATE TABLE Precos (
+    Valor NUMERIC(10, 2)
+);
+```
+</details>
+
+## Números Aproximados (Ponto Flutuante)
+
+&emsp;&emsp;&emsp;"Aproximado" significa: o banco guarda o número em notação científica binária, e o valor armazenado é a **aproximação binária** mais próxima do que você digitou. Para 0,1, a representação binária é infinita — o banco guarda algo como 0,1000000000000000055. Para cálculos científicos, isso é perfeito e rápido. Para dinheiro, é desastre.
+
+|Tipo|SQL Server|MySQL|PostgreSQL|Detalhe|
+|---|---|---|---|---|
+|**Precisão simples**|*(não tem — o FLOAT de lá é duplo)*|FLOAT (4 bytes)|REAL (4 bytes)|O "FLOAT" não significa a mesma coisa nos três!|
+|**Precisão dupla**|FLOAT (8 bytes)|DOUBLE (8 bytes)|DOUBLE PRECISION (8 bytes)|O FLOAT do SQL Server é de precisão dupla, como o DOUBLE do MySQL|
+|**Alternativa**|REAL (4 bytes)|FLOAT(p) com p declarado|FLOAT(p) com p declarado|No MySQL, FLOAT(10) tem precisão declarada — a semântica varia por versão|
+
+&emsp;&emsp;&emsp;Esta é a armadilha de tradução clássica da família: **o nome FLOAT não representa o mesmo tipo nos três bancos**. No SQL Server, FLOAT é 8 bytes (precisão dupla — equivalente ao DOUBLE do MySQL). No MySQL, FLOAT é 4 bytes (precisão simples). No PostgreSQL, FLOAT é um guarda-roupa: `FLOAT` sozinho vira DOUBLE PRECISION, `FLOAT(1)` a `FLOAT(24)` vira REAL, `FLOAT(25)` a `FLOAT(53)` vira DOUBLE PRECISION. Traduzir "FLOAT" sem olhar o contexto é pedir bug silencioso. <br><br>
+
+&emsp;&emsp;&emsp;Regra prática para o iniciante: use aproximados **só** para valores científicos e estatísticos (medidas, coordenadas, cálculos de física). Para tudo que envolve dinheiro, use DECIMAL. E quando for comparar dois aproximados, nunca use `=` — use uma tolerância (`ABS(a - b) < 0.0001`).
+
+## Textos
+
+&emsp;&emsp;&emsp;Aqui os três bancos mostram três filosofias diferentes para o mesmo problema: como guardar letras, acentos e caracteres de qualquer idioma. O SQL Server historicamente separa "texto comum" (VARCHAR) de "texto Unicode" (NVARCHAR). O MySQL e o PostgreSQL não têm essa divisão: o Unicode é configurado no banco ou na tabela inteira, e o tipo de texto é um só.
+
+|Categoria|SQL Server|MySQL|PostgreSQL|
+|---|---|---|---|
+|**Fixo** (padded com espaços)|CHAR(n)|CHAR(n)|CHAR(n) (vira "bpchar" internamente)|
+|**Variável** (comprimento real)|VARCHAR(n)|VARCHAR(n)|VARCHAR(n) — sem limite rígido, aceita até 1 GB|
+|**Unicode explícito**|NCHAR(n) e NVARCHAR(n)|*(não existe — Unicode é global)*|*(não existe — Unicode é nativo)*|
+|**Grande** (legado)|TEXT (aposentado — use VARCHAR(MAX))|TEXT (ainda vivo, sem limite prático)|TEXT (sem limite prático)|
+|**Grande** (moderno)|VARCHAR(MAX)|VARCHAR sem tamanho / LONGTEXT|TEXT|
+
+&emsp;&emsp;&emsp;A filosofia do SQL Server: **o "N" é obrigatório**. NVARCHAR garante que "Coração", "José" e " Müller" fiquem íntegros; VARCHAR sem o N corre o risco de virar "?" ou lixo em colação mal configurada. A filosofia do MySQL: **configure o banco uma vez** com `utf8mb4` (o "mb4" significa 4 bytes por caractere — necessário para emojis e caracteres raros) e depois CHAR/VARCHAR guardam Unicode normalmente. A filosofia do PostgreSQL: **Unicode é nativo e não se discute** — VARCHAR e TEXT já guardam qualquer caractere, inclusive emoji. <br><br>
+
+&emsp;&emsp;&emsp;Dica de tradução: `NVARCHAR` do SQL Server vira `VARCHAR` com `utf8mb4` no MySQL e `VARCHAR` ou `TEXT` no PostgreSQL. `VARCHAR(MAX)` do SQL Server vira `TEXT` nos outros dois. E o CHAR fixo, apesar de existir nos três, quase nunca é a melhor escolha: ele **preenche com espaços** até o tamanho declarado, o que costuma surpreender em comparações.
+
+<details>
+  <summary>Exemplo: o mesmo texto nos três bancos</summary>
+
+```sql
+-- SQL Server: o N é obrigatório para acentos garantidos
+CREATE Contato NVARCHAR(100)
+
+-- MySQL: configure utf8mb4 uma vez e VARCHAR basta
+CREATE DATABASE MeuBanco
+  CHARACTER SET utf8mb4
+  COLLATE utf8mb4_unicode_ci;
+
+-- PostgreSQL: Unicode nativo, VARCHAR vai direto
+CREATE TABLE Contatos (
+    Nome VARCHAR(100)
+);
+```
+</details>
+
+## Datas e Horas
+
+&emsp;&emsp;&emsp;A família mais traiçoeira da tradução entre bancos — porque o mesmo nome significa coisas diferentes. O caso símbolo é o **TIMESTAMP**: no MySQL é um contador desde 1970 com limite em 2038; no PostgreSQL é um **tipo de data e hora sem fuso** (a mesma coisa que o SQL Server chama de DATETIME2); no SQL Server é um tipo legado de "versão de linha" (hoje chamado ROWVERSION) que **não guarda data nenhuma**. Três bancos, três significados para a mesma palavra.
+
+|Tipo|SQL Server|MySQL|PostgreSQL|Guarda|
+|---|---|---|---|---|
+|**Só data**|DATE|DATE|DATE|AAAA-MM-DD|
+|**Só hora**|TIME|TIME|TIME|HH:MM:SS com fração opcional|
+|**Data + hora básica**|SMALLDATETIME (1 min, 4 bytes)|DATETIME (segundos)|TIMESTAMP (sem fuso)|Data + hora|
+|**Data + hora precisa**|DATETIME2 (100 ns, 6–8 bytes)|DATETIME(3) e DATETIME(6) (fração de segundos)|TIMESTAMP(p) sem fuso|Data + hora com fração de segundos|
+|**Com fuso horário**|DATETIMEOFFSET|*(não tem nativo — guardifique UTC e converta)*|TIMESTAMPTZ (com fuso — a recomendação de lá)|Data + hora + fuso|
+|**Contador Unix**|*(não tem nativo)*|TIMESTAMP (segundos desde 1970, até 2038)|*(não tem — use BIGINT se precisar)*|O TIMESTAMP do MySQL é um relógio de época|
+|**Intervalo**|*(não tem nativo)*|*(não tem nativo)*|INTERVAL|Duração (ex.: "2 dias 3 horas") — exclusividade prática do PostgreSQL|
+
+&emsp;&emsp;&emsp;O veredito moderno, que vale para qualquer banco: **use DATETIME2(3) no SQL Server, DATETIME(3) ou DATETIME(6) no MySQL, e TIMESTAMPTZ no PostgreSQL** — e sempre escreva datas no formato ISO `AAAA-MM-DD` (ex.: `2026-03-14`), que os três entendem sem ambiguidade de dia/mês. O TIMESTAMP do MySQL tem limite **até 19 de janeiro de 2038** — depois disso, estoura. Por isso o MySQL moderno recomenda DATETIME(6) para registros futuros e reserva o TIMESTAMP para metadados de "quando a linha mudou". <br><br>
+
+&emsp;&emsp;&emsp;Detalhe prático: tanto o MySQL (com `DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP`) quanto o PostgreSQL (com `DEFAULT now()`) criam colunas de "quando foi modificado" automáticas. No SQL Server você faz o mesmo com `DEFAULT SYSDATETIME()` — mas a atualização automática no UPDATE precisa de trigger ou de `ROWVERSION`.
+
+<details>
+  <summary>Exemplo: a mesma tabela de datas nos três bancos</summary>
+
+```sql
+-- SQL Server
+CREATE TABLE Pedidos (
+    DataPedido DATETIME2(3) DEFAULT SYSDATETIME(),
+    DataNascimento DATE
+);
+
+-- MySQL
+CREATE TABLE Pedidos (
+    DataPedido DATETIME(3) DEFAULT CURRENT_TIMESTAMP(3),
+    DataNascimento DATE
+);
+
+-- PostgreSQL
+CREATE TABLE Pedidos (
+    DataPedido TIMESTAMPTZ DEFAULT now(),
+    DataNascimento DATE
+);
+```
+</details>
+
+## Booleanos
+
+&emsp;&emsp;&emsp;Verdadeiro ou falso — conceito universal, implementação diferente. O SQL Server chama o tipo de **BIT** (1 byte para até 8 colunas BIT da mesma tabela — elas dividem o byte). O PostgreSQL tem um **BOOLEAN** de verdade, que aceita `TRUE`, `FALSE` e `NULL` diretamente. O MySQL não tem BOOLEAN nativo: **TINYINT(1) é o booleano** — o MySQL até aceita a palavra `BOOLEAN`, mas ela é só um apelido que vira TINYINT(1) por baixo dos panos.
+
+|Banco|Tipo|Valores|Como consultar|
+|---|---|---|---|
+|**SQL Server**|BIT|0 ou 1 (NULL se nulo)|`WHERE Ativo = 1`|
+|**MySQL**|TINYINT(1) (ou o apelido BOOLEAN)|0 ou 1 (e qualquer TINYINT de verdade!)|`WHERE Ativo = 1`|
+|**PostgreSQL**|BOOLEAN|TRUE, FALSE, NULL|`WHERE Ativo = TRUE` (ou simplesmente `WHERE Ativo`)|
+
+&emsp;&emsp;&emsp;A pegadinha do MySQL: como `BOOLEAN` é apelido de TINYINT(1), nada impede você gravar `42` numa coluna "booleana" — o banco aceita. Convenção da comunidade: trate 1 como verdadeiro, 0 como falso, e nunca grave outro valor. Já o BOOLEAN do PostgreSQL é forte: só TRUE, FALSE e NULL passam. No SQL Server, o BIT só aceita 0, 1 e NULL — a versão mais disciplinada das três. <br><br>
+
+&emsp;&emsp;&emsp;Ao consultar: no SQL Server e no MySQL, escreva `= 1` (não `= TRUE` — embora o MySQL aceite, o hábito viaja mal). No PostgreSQL, escreva `= TRUE` ou simplesmente `WHERE Ativo` — o banco entende a coluna booleana como condição direta, e é assim que o código de lá fica elegante.
+
+## Binários e Grandes Objetos
+
+&emsp;&emsp;&emsp;Arquivos, imagens, PDFs e blobs moram nesta família. O conceito é o mesmo nos três: **VARBINARY** (ou equivalente) guarda bytes crus, sem interpretação. O nome muda, a ideia não.
+
+|Tipo|SQL Server|MySQL|PostgreSQL|
+|---|---|---|---|
+|**Binário fixo**|BINARY(n)|BINARY(n)|BYTEA (só variável)|
+|**Binário variável**|VARBINARY(n) ou VARBINARY(MAX)|VARBINARY(n)|BYTEA|
+|**Grande legado**|IMAGE (aposentado)|BLOB (TINY/MEDIUM/LONG)|*(não tem — BYTEA cobre tudo)*|
+|**Grande texto**|VARCHAR(MAX)|LONGTEXT|TEXT|
+
+&emsp;&emsp;&emsp;Regra de arquitetura que vale nos três: guardar arquivos grandes **dentro do banco** funciona, mas o profissional costuma guardar o arquivo **num sistema de arquivos ou storage** (S3, disco) e apenas o **caminho** (VARCHAR) no banco. O banco fica leve, o backup fica menor, e o arquivo viaja rápido por CDN. Use BYTEA/VARBINARY quando o dado é pequeno e intrínseco (uma assinatura digital, um ícone pequeno) — não para catálogos de fotos.
+
+## Identificadores Automáticos e UUID
+
+&emsp;&emsp;&emsp;A coluna de ID automática — "o banco numera por mim" — tem três nomes e três mecanismos diferentes. É um dos pontos que mais confundem quem alterna entre bancos.
+
+|Mecanismo|SQL Server|MySQL|PostgreSQL|
+|---|---|---|---|
+|**Auto-incremento**|IDENTITY(1,1)|AUTO_INCREMENT|SERIAL (ataalho para coluna + sequência)|
+|**Sequência explícita**|CREATE SEQUENCE (2012+)|*(não é o mecanismo natural)*|CREATE SEQUENCE (o motor por trás do SERIAL)|
+|**UUID**|UNIQUEIDENTIFIER + NEWID()|CHAR(36) + UUID()|UUID (tipo nativo!) + gen_random_uuid()|
+|**Exemplo**|Id INT IDENTITY(1,1)|Id INT AUTO_INCREMENT|Id SERIAL|
+
+&emsp;&emsp;&emsp;O destaque é do PostgreSQL: **UUID é um tipo nativo de 16 bytes** (comparado aos 36 bytes de um CHAR(36)), indexável e eficiente. No SQL Server e no MySQL, UUID é "apenas" um texto — funciona, mas ocupa mais espaço e indexes mais lentos. Para o iniciante, a recomendação prática: **IDs numéricos auto-incrementais para tabelas internas** (rápidos, pequenos, simples) e **UUID quando o ID precisa existir antes do banco gerar** (ex.: gerar o pedido no app e sincronizar depois) ou quando IDs sequenciais expõem informação que você não quer expor.
+
+## Exceções: O Que Só Existe Em Cada Banco
+
+&emsp;&emsp;&emsp;Aqui ficam as gírias locais — tipos e construções que resolvem o mesmo problema de formas bem diferentes. Conhecê-las evita traduzir por engano o que não tem tradução direta.
+
+### ENUM (MySQL) — lista fechada de valores
+
+&emsp;&emsp;&emsp;O MySQL permite declarar, na própria coluna, uma lista fechada de valores permitidos. O banco guarda internamente um número e traduz na leitura.
+
+<details>
+  <summary>Exemplo de ENUM no MySQL</summary>
+
+```sql
+-- MySQL: a lista vive na definição da coluna
+CREATE TABLE Pedidos (
+    Status ENUM('Aberto', 'Pago', 'Cancelado')
+);
+
+INSERT INTO Pedidos (Status) VALUES ('Pago');       -- OK
+INSERT INTO Pedidos (Status) VALUES ('Entregue');   -- ERRO: fora da lista
+```
+</details>
+
+### CREATE TYPE AS ENUM (PostgreSQL) — o ENUM vira tipo de verdade
+
+&emsp;&emsp;&emsp;O PostgreSQL também tem ENUM, mas com filosofia diferente: você **cria um tipo novo** com `CREATE TYPE` e depois usa esse tipo em quantas colunas quiser. Mais organizado em projetos grandes — mudar a lista é um comando único (`ALTER TYPE ... ADD VALUE`).
+
+<details>
+  <summary>Exemplo de ENUM no PostgreSQL</summary>
+
+```sql
+-- PostgreSQL: primeiro o tipo, depois a coluna
+CREATE TYPE status_pedido AS ENUM ('Aberto', 'Pago', 'Cancelado');
+
+CREATE TABLE Pedidos (
+    Status status_pedido
+);
+```
+</details>
+
+### CHECK / IN (SQL Server) — a restrição em vez do tipo
+
+&emsp;&emsp;&emsp;O SQL Server **não tem ENUM**. A solução canônica é a restrição **CHECK** (ou `IN`), que valida o valor na hora do INSERT/UPDATE. Mais verboso, mais flexível: a lista pode ser alterada com um `ALTER TABLE` simples, sem mexer no tipo.
+
+<details>
+  <summary>Exemplo de CHECK no SQL Server</summary>
+
+```sql
+-- SQL Server: restrição, não tipo
+CREATE TABLE Pedidos (
+    Status VARCHAR(20)
+        CONSTRAINT CHK_Status
+        CHECK (Status IN ('Aberto', 'Pago', 'Cancelado'))
+);
+```
+</details>
+
+### SET (MySQL) — vários valores de uma lista em uma coluna
+
+&emsp;&emsp;&emsp;Primo do ENUM, exclusivo do MySQL: o SET guarda **várias** opções da lista ao mesmo tempo, separadas por vírgula. `('Leitura', 'Escrita')` numa coluna de permissões. Conveniente, mas trava a portabilidade — nenhum outro banco tem equivalente direto.
+
+### ARRAY (PostgreSQL) — uma lista dentro da coluna
+
+&emsp;&emsp;&emsp;Exclusividade prática do PostgreSQL: uma coluna pode guardar um **array** de valores do mesmo tipo. `TEXT[]` guarda uma lista de textos, `INTEGER[]` uma lista de números. Prático para tags, categorias múltiplas e listas pequenas — embora o design relacional clássico prefira uma tabela auxiliar.
+
+### JSON — o "novo" universal
+
+&emsp;&emsp;&emsp;Os três bancos já têm suporte a JSON, cada um com seu sabor: no PostgreSQL, o **JSONB** (binário, indexável, o mais maduro); no MySQL, o **JSON** (nativo desde a versão 5.7); no SQL Server, o suporte histórico era via NVARCHAR com funções (JSON_VALUE, JSON_QUERY) — e o SQL Server 2025 trouxe o tipo **JSON** nativo. É o assunto de uma aula própria adiante no curso.
+
+<details>
+  <summary>A mesma tabela escrita nos três dialetos</summary>
+
+```sql
+-- A ideia: uma tabela de pedidos com status restrito,
+-- preço exato e data precisa — nos três bancos.
+
+-- ===== SQL Server =====
+CREATE TABLE Pedidos (
+    Id INT IDENTITY(1,1) PRIMARY KEY,
+    Cliente NVARCHAR(100),
+    Valor DECIMAL(10, 2),
+    Status VARCHAR(20)
+        CHECK (Status IN ('Aberto', 'Pago', 'Cancelado')),
+    CriadoEm DATETIME2(3) DEFAULT SYSDATETIME()
+);
+
+-- ===== MySQL =====
+CREATE TABLE Pedidos (
+    Id INT AUTO_INCREMENT PRIMARY KEY,
+    Cliente VARCHAR(100),
+    Valor DECIMAL(10, 2),
+    Status ENUM('Aberto', 'Pago', 'Cancelado'),
+    CriadoEm DATETIME(3) DEFAULT CURRENT_TIMESTAMP(3)
+);
+
+-- ===== PostgreSQL =====
+CREATE TYPE status_pedido AS ENUM ('Aberto', 'Pago', 'Cancelado');
+
+CREATE TABLE Pedidos (
+    Id SERIAL PRIMARY KEY,
+    Cliente VARCHAR(100),
+    Valor NUMERIC(10, 2),
+    Status status_pedido,
+    CriadoEm TIMESTAMPTZ DEFAULT now()
+);
+```
+</details>
+
+## Tabela de Tradução Rápida
+
+&emsp;&emsp;&emsp;O guia de bolso: você está portando um script do banco X para o banco Y — esta tabela resolve 90% dos casos.
+
+|Conceito|SQL Server|MySQL|PostgreSQL|
+|---|---|---|---|
+|Inteiro padrão|INT|INT|INTEGER / INT|
+|Inteiro pequeno|SMALLINT|SMALLINT|SMALLINT|
+|Inteiro 0–255|TINYINT|TINYINT UNSIGNED|SMALLINT|
+|Inteiro médio|INT|*(MEDIUMINT)*|INT|
+|Inteiro grande|BIGINT|BIGINT|BIGINT|
+|Dinheiro|DECIMAL(p, s)|DECIMAL(p, s)|NUMERIC(p, s)|
+|Aproximado simples|*(não tem — use FLOAT)*|FLOAT|REAL|
+|Aproximado duplo|FLOAT|DOUBLE|DOUBLE PRECISION / FLOAT|
+|Texto curto Unicode|NVARCHAR(n)|VARCHAR(n) (utf8mb4)|VARCHAR(n)|
+|Texto grande|VARCHAR(MAX)|TEXT|TEXT|
+|Só data|DATE|DATE|DATE|
+|Data + hora precisa|DATETIME2(3)|DATETIME(3)|TIMESTAMP / TIMESTAMPTZ|
+|Com fuso horário|DATETIMEOFFSET|*(UTC + conversão)*|TIMESTAMPTZ|
+|Booleano|BIT|TINYINT(1) / BOOLEAN|BOOLEAN|
+|Binário|VARBINARY(MAX)|BLOB / VARBINARY|BYTEA|
+|Auto-incremento|IDENTITY(1,1)|AUTO_INCREMENT|SERIAL|
+|UUID|UNIQUEIDENTIFIER + NEWID()|CHAR(36) + UUID()|UUID + gen_random_uuid()|
+|Lista fechada|CHECK / IN|ENUM|CREATE TYPE AS ENUM|
+|Vários valores|*(tabela auxiliar)*|SET|ARRAY (ex.: TEXT[])|
+|JSON|JSON (2025) / NVARCHAR|JSON|JSONB|
+
+## Erros Clássicos De Portabilidade
+
+- **FLOAT para dinheiro** — em qualquer banco, é bug de centavo. DECIMAL nos três, sempre.
+- **Traduzir TIMESTAMP sem pensar** — no MySQL é contador Unix (limite 2038); no PostgreSQL é data sem fuso; no SQL Server é ROWVERSION (não é data!). A palavra é a mesma, o significado é triplo.
+- **Esperar BOOLEAN forte no MySQL** — `BOOLEAN` lá é apelido de TINYINT(1); nada impede gravar 42. Se a integridade importa, use CHECK (`Ativo IN (0, 1)`).
+- **Lembrar do utf8mb4** — o MySQL com `utf8` (3 bytes) antigo quebra em emojis e caracteres raros. Configure `utf8mb4` desde o início.
+- **Usar MEDIUMINT e SET fora do MySQL** — não existem no SQL Server nem no PostgreSQL. Traduza MEDIUMINT para INT e SET para tabela auxiliar.
+- **Assumir NVARCHAR em todo lugar** — o "N" é idiomático do SQL Server; no MySQL e no PostgreSQL o Unicode já vem de fábrica. O contrário também vale: esquecer o N no SQL Server é roleta-russa com acento.
+- **AUTO_INCREMENT vs IDENTITY vs SERIAL** — mesma ideia, sintaxes diferentes, e o SERIAL do PostgreSQL cria uma sequência real por baixo (que você pode renomear, reiniciar e compartilhar entre tabelas).
+
+## Exercicios
+
+<details>
+  <summary>1. Qual tipo de número inteiro só existe no MySQL?</summary>
+  A) SMALLINT  <br>
+  B) BIGINT  <br>
+  C) MEDIUMINT  <br>
+  D) INTEGER  <br>
+  <details><summary>Resposta Correcta</summary>
+  ***resultado certo: C***
+   </details>
+</details>
+
+<details>
+  <summary>2. No SQL Server, qual tipo é recomendado para guardar dinheiro sem erro de centavo?</summary>
+  A) DECIMAL(10, 2)  <br>
+  B) FLOAT  <br>
+  C) REAL  <br>
+  D) BIGINT  <br>
+  <details><summary>Resposta Correcta</summary>
+  ***resultado certo: B***
+   </details>
+</details>
+
+<details>
+  <summary>3. A palavra TIMESTAMP significa coisas diferentes nos três bancos. O que o TIMESTAMP significa no MySQL?</summary>
+  A) Data e hora sem fuso, sem limite  <br>
+  B) Contador de segundos desde 1970, com limite em 2038  <br>
+  C) Versão de linha da tabela  <br>
+  D) Data com fuso horário  <br>
+  <details><summary>Resposta Correcta</summary>
+  ***resultado certo: B***
+   </details>
+</details>
+
+<details>
+  <summary>4. Como o MySQL implementa o booleano?</summary>
+  A) Com o tipo BOOLEAN nativo, idêntico ao do PostgreSQL  <br>
+  B) Com o tipo BIT de 1 byte  <br>
+  C) Como apelido para TINYINT(1) — e aceita qualquer TINYINT gravado  <br>
+  D) Não suporta booleanos de forma alguma  <br>
+  <details><summary>Resposta Correcta</summary>
+  ***resultado certo: C***
+   </details>
+</details>
+
+<details>
+  <summary>5. Como o SQL Server implementa uma lista fechada de valores (o papel do ENUM)?</summary>
+  A) Com o tipo ENUM nativo  <br>
+  B) Com a restrição CHECK (ou IN) na coluna  <br>
+  C) Com o tipo SET  <br>
+  D) Com o tipo ARRAY  <br>
+  <details><summary>Resposta Correcta</summary>
+  ***resultado certo: B***
+   </details>
+</details>
+
+<details>
+  <summary>6. Qual banco tem UUID como tipo nativo e ARRAY como tipo de coluna?</summary>
+  A) SQL Server  <br>
+  B) MySQL  <br>
+  C) PostgreSQL  <br>
+  D) Os três têm ambos  <br>
+  <details><summary>Resposta Correcta</summary>
+  ***resultado certo: C***
+  </details>
+</details>
+
+> Você agora tem o mapa completo dos tipos dos três bancos relacionais mais usados do mundo: a escada dos **inteiros** (com o MEDIUMINT e o UNSIGNED como exclusividades do MySQL), o **DECIMAL** convergente para dinheiro, os **aproximados** com o FLOAT que muda de significado a cada banco, as três filosofias de **texto** (N do SQL Server, utf8mb4 do MySQL, Unicode nativo do PostgreSQL), as **datas** com o TIMESTAMP triplamente polissêmico, o **booleano** em três versões, os **IDs automáticos** (IDENTITY, AUTO_INCREMENT, SERIAL) e as **exceções** — ENUM, SET, CHECK, ARRAY e JSON. Guarde a tabela de tradução: ela é o contrato entre bancos. Com os tipos dominados, está tudo pronto para o primeiro comando de construção do curso: o **CREATE DATABASE**, o primeiro tijolo do seu armazém.

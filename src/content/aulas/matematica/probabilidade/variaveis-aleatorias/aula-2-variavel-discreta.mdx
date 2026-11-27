@@ -1,0 +1,354 @@
+# <center>Variáveis Aleatórias Discretas</center>
+
+## Introdução
+
+&emsp;&emsp;&emsp;Na aula anterior, vimos que uma variável aleatória transforma o resultado de um experimento em um número. Agora, vamos focar no tipo mais comum e fundamental no estudo de Machine Learning e probabilidade: a **Variável Aleatória Discreta**.
+
+&emsp;&emsp;&emsp;Imagine que você joga um dado de 6 lados. O resultado não pode ser 2,5 ou 3,7. Ele tem que ser, obrigatoriamente, um dos valores inteiros: 1, 2, 3, 4, 5 ou 6. Isso caracteriza um "salto" entre os valores.
+
+> **Variável Aleatória Discreta (V.A.D.):** É uma variável cujo conjunto de resultados possíveis é **finito** ou **infinitamente contável** (como os números inteiros: 0, 1, 2, 3...). Ela não pode assumir valores fracionários entre dois números possíveis.
+
+**Exemplos de V.A.D.:**
+- Número de caras em 3 lançamentos de uma moeda (valores: 0, 1, 2, 3).
+- Número de clientes que chegam a uma loja em 1 hora (valores: 0, 1, 2, 3...).
+- Número de peças defeituosas em um lote de 100 (valores: 0 a 100).
+- A classe prevista por uma IA (Gato=0, Cachorro=1, Pássaro=2).
+
+> **Característica fundamental:** Para uma variável discreta, a probabilidade de um valor **exato** pode ser **maior que zero** — $P(X = x) > 0$.
+
+## A Função de Probabilidade (FP)
+
+&emsp;&emsp;&emsp;Se a variável é discreta, nós podemos descrever o comportamento dela atribuindo uma probabilidade exata para cada valor. A isso damos o nome de **Função de Probabilidade** (ou Função de Massa de Probabilidade).
+
+$$p(x) = P(X = x)$$
+
+&emsp;&emsp;&emsp;Existem duas regras absolutas (as "Regras de Ouro") que toda V.A.D. deve seguir:
+
+| Propriedade | O que significa |
+|------|------|
+| **1. $0 \leq p(x) \leq 1$** | Cada probabilidade é um número entre 0 e 1. |
+| **2. $\sum_{x} p(x) = 1$** | A soma de todas as probabilidades é 1 (certeza). |
+
+<details>
+<summary>🗺️ Mapa Mental — A Estrutura de uma V.A.D.</summary>
+
+```mermaid
+graph TD
+    A["Variável Aleatória Discreta"] --> B["Valores Contáveis<br/>(0, 1, 2, 3...)"]
+    A --> C["Função de Probabilidade<br/>P(X = x)"]
+    
+    C --> D["Regra 1: p_i ≥ 0"]
+    C --> E["Regra 2: Σ p_i = 1"]
+    
+    E --> F["Distribuição Uniforme<br/>(Ex: Dado Justo)"]
+    E --> G["Distribuição Não-Uniforme<br/>(Ex: Dado Viciado)"]
+
+    style A fill:#333,color:#fff,stroke:#333,stroke-width:2px
+    style C fill:#cfe2ff,stroke:#0d6efd,stroke-width:2px
+```
+</details>
+
+**Exemplo 1 — Lançamento de 3 moedas:**
+
+Seja $X$ o número de caras em 3 lançamentos de uma moeda honesta.
+
+| $x$ | $P(X = x)$ | Cálculo (Combinações) |
+|------|------|------|
+| 0 | $1/8$ | KKK |
+| 1 | $3/8$ | CKK, KCK, KKC |
+| 2 | $3/8$ | CCK, CKC, KCC |
+| 3 | $1/8$ | CCC |
+
+**Verificação:** $1/8 + 3/8 + 3/8 + 1/8 = 1$ ✅
+
+**Exemplo 2 — Soma de dois dados:**
+
+Seja $X$ a soma dos resultados de dois dados honestos.
+
+| $x$ | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 |
+|------|------|------|------|------|------|------|------|------|------|------|------|
+| $P(X = x)$ | 1/36 | 2/36 | 3/36 | 4/36 | 5/36 | 6/36 | 5/36 | 4/36 | 3/36 | 2/36 | 1/36 |
+
+**Verificação:** A soma de todas as probabilidades é 1.
+
+## A Função de Distribuição (FD)
+
+&emsp;&emsp;&emsp;A **Função de Distribuição** (também chamada de **Função de Distribuição Acumulada — FDA**) para variáveis discretas é definida como:
+
+$$F(x) = P(X \leq x) = \sum_{t \leq x} P(X = t)$$
+
+&emsp;&emsp;&emsp;Ou seja, $F(x)$ acumula todas as probabilidades dos valores menores ou iguais a $x$.
+
+**Propriedades da FD:**
+
+| Propriedade | O que significa |
+|------|------|
+| **1. $0 \leq F(x) \leq 1$** | A probabilidade acumulada está sempre entre 0 e 1. |
+| **2. $F(x)$ é não decrescente** | Se $a \leq b$, então $F(a) \leq F(b)$. |
+| **3. $\lim_{x \to -\infty} F(x) = 0$** | Antes do menor valor possível, a probabilidade acumulada é zero. |
+| **4. $\lim_{x \to +\infty} F(x) = 1$** | Após o maior valor possível, a probabilidade acumulada é 1. |
+| **5. $F(x)$ é constante entre os valores possíveis** | Sobe apenas nos pontos onde há probabilidade positiva. |
+
+**Exemplo 3 — FD para 3 moedas:**
+
+Usando a FP do Exemplo 1, construímos a FD:
+
+| $x$ | $F(x) = P(X \leq x)$ |
+|------|------|
+| $x < 0$ | 0 |
+| $0 \leq x < 1$ | $1/8$ |
+| $1 \leq x < 2$ | $1/8 + 3/8 = 4/8 = 1/2$ |
+| $2 \leq x < 3$ | $4/8 + 3/8 = 7/8$ |
+| $x \geq 3$ | $7/8 + 1/8 = 1$ |
+
+**Exemplo 4 — Cálculo de probabilidades com a FD:**
+
+Dada a FD do Exemplo 3, calcule:
+- a) $P(X \leq 1)$
+- b) $P(X = 2)$
+- c) $P(1 < X \leq 3)$
+
+**Resolução:**
+a) $P(X \leq 1) = F(1) = 1/2$
+
+b) $P(X = 2) = F(2) - F(2^-) = 7/8 - 4/8 = 3/8$ ✅
+
+c) $P(1 < X \leq 3) = F(3) - F(1) = 1 - 1/2 = 1/2$
+
+## O Valor Esperado (Média)
+
+&emsp;&emsp;&emsp;O **Valor Esperado** (ou esperança) de uma variável aleatória discreta é a **média ponderada** dos valores possíveis, onde os pesos são as probabilidades:
+
+$$E[X] = \sum_{x} x \cdot P(X = x)$$
+
+**Interpretação:** Se repetíssemos o experimento infinitas vezes, a **média** dos valores observados convergiria para $E[X]$. É o "centro de massa" da distribuição de probabilidade.
+
+**Propriedades do Valor Esperado:**
+
+| Propriedade | Fórmula | Nome |
+|------|------|------|
+| **Linearidade** | $E[aX + b] = aE[X] + b$ | Translação e escala |
+| **Soma de variáveis** | $E[X + Y] = E[X] + E[Y]$ | Aditividade |
+| **Constante** | $E[c] = c$ | — |
+| **Produto de independentes** | $E[XY] = E[X] \cdot E[Y]$ | Se $X$ e $Y$ são independentes |
+
+**Exemplo 5 — Lançamento de 3 moedas:**
+
+Calcule o número esperado de caras.
+
+$$E[X] = 0 \cdot \frac{1}{8} + 1 \cdot \frac{3}{8} + 2 \cdot \frac{3}{8} + 3 \cdot \frac{1}{8} = 0 + \frac{3}{8} + \frac{6}{8} + \frac{3}{8} = \frac{12}{8} = 1,5$$
+
+**Interpretação:** Em média, em 3 lançamentos de uma moeda honesta, espera-se 1,5 caras.
+
+**Exemplo 6 — Soma de dois dados:**
+
+Calcule o valor esperado da soma de dois dados.
+
+$$E[X] = 2 \cdot \frac{1}{36} + 3 \cdot \frac{2}{36} + 4 \cdot \frac{3}{36} + \dots + 12 \cdot \frac{1}{36} = \frac{252}{36} = 7$$
+
+**Interpretação:** Em média, a soma de dois dados é 7.
+
+## A Variância
+
+&emsp;&emsp;&emsp;A **Variância** mede o **quanto os valores de uma variável aleatória se dispersam** em torno da média. Quanto maior a variância, mais espalhados estão os valores.
+
+**Definição:**
+$$Var(X) = E[(X - \mu)^2] = \sum_{x} (x - \mu)^2 \cdot P(X = x)$$
+
+**Fórmula alternativa (mais fácil para cálculos):**
+$$Var(X) = E[X^2] - (E[X])^2$$
+
+onde:
+$$E[X^2] = \sum_{x} x^2 \cdot P(X = x)$$
+
+**Desvio Padrão:**
+$$\sigma = \sqrt{Var(X)}$$
+
+O desvio padrão tem a mesma unidade da variável original, facilitando a interpretação.
+
+**Propriedades da Variância:**
+
+| Propriedade | Fórmula | Nome |
+|------|------|------|
+| **Mudança de escala e translação** | $Var(aX + b) = a^2 Var(X)$ | — |
+| **Soma de variáveis independentes** | $Var(X + Y) = Var(X) + Var(Y)$ | Aditividade |
+| **Constante** | $Var(c) = 0$ | — |
+
+**Exemplo 7 — Lançamento de 3 moedas:**
+
+Calcule a variância do número de caras.
+
+**Passo 1 — Já temos $E[X] = 1,5$:**
+- $[E[X]]^2 = (1,5)^2 = 2,25$
+
+**Passo 2 — Calcular $E[X^2]$:**
+$$E[X^2] = 0^2 \cdot \frac{1}{8} + 1^2 \cdot \frac{3}{8} + 2^2 \cdot \frac{3}{8} + 3^2 \cdot \frac{1}{8} = 0 + \frac{3}{8} + \frac{12}{8} + \frac{9}{8} = \frac{24}{8} = 3$$
+
+**Passo 3 — Calcular a variância:**
+$$Var(X) = E[X^2] - [E[X]]^2 = 3 - 2,25 = 0,75$$
+
+**Desvio Padrão:**
+$$\sigma = \sqrt{0,75} \approx 0,866$$
+
+## Quadro Resumo — Variável Aleatória Discreta
+
+| Conceito | Fórmula |
+|------|------|
+| **Função de Probabilidade** | $P(X = x) = p(x)$, com $\sum p(x) = 1$ |
+| **Função de Distribuição** | $F(x) = P(X \leq x) = \sum_{t \leq x} p(t)$ |
+| **Recuperar FP da FD** | $P(X = x) = F(x) - F(x^-)$ |
+| **Valor Esperado** | $E[X] = \sum x \cdot p(x)$ |
+| **Valor Esperado de $g(X)$** | $E[g(X)] = \sum g(x) \cdot p(x)$ |
+| **Variância** | $Var(X) = \sum (x - \mu)^2 \cdot p(x) = E[X^2] - [E[X]]^2$ |
+| **Desvio Padrão** | $\sigma = \sqrt{Var(X)}$ |
+
+---
+
+## EXERCÍCIOS
+
+<details>
+<summary>📗 Exercício 1 — Função de Probabilidade</summary>
+
+**Enunciado:** Uma variável aleatória discreta $X$ tem a seguinte função de probabilidade:
+
+| $x$ | 0 | 1 | 2 | 3 | 4 |
+|------|------|------|------|------|------|
+| $P(X = x)$ | 0,1 | 0,2 | 0,3 | 0,25 | 0,15 |
+
+a) Verifique se é uma FP válida.
+b) Calcule $P(X \leq 2)$.
+c) Calcule $P(X > 2)$.
+d) Calcule $P(1 \leq X \leq 3)$.
+
+<details>
+<summary>💡 Ver resolução</summary>
+
+**a) Verificação:**
+- $0,1 + 0,2 + 0,3 + 0,25 + 0,15 = 1,0$ ✅
+- Todos os valores estão entre 0 e 1 ✅
+
+**b) $P(X \leq 2)$:**
+$$P(X \leq 2) = P(X=0) + P(X=1) + P(X=2) = 0,1 + 0,2 + 0,3 = 0,6$$
+
+**c) $P(X > 2)$:**
+$$P(X > 2) = P(X=3) + P(X=4) = 0,25 + 0,15 = 0,4$$
+**Alternativa:** $P(X > 2) = 1 - P(X \leq 2) = 1 - 0,6 = 0,4$ ✅
+
+**d) $P(1 \leq X \leq 3)$:**
+$$P(1 \leq X \leq 3) = P(X=1) + P(X=2) + P(X=3) = 0,2 + 0,3 + 0,25 = 0,75$$
+
+**Respostas:** a) válida; b) 0,6; c) 0,4; d) 0,75.
+
+</details>
+</details>
+
+<details>
+<summary>📗 Exercício 2 — Construção da FD</summary>
+
+**Enunciado:** Usando a FP do Exercício 1, construa a Função de Distribuição $F(x)$.
+
+<details>
+<summary>💡 Ver resolução</summary>
+
+| $x$ | $F(x) = P(X \leq x)$ |
+|------|------|
+| $x < 0$ | 0 |
+| $0 \leq x < 1$ | 0,1 |
+| $1 \leq x < 2$ | 0,1 + 0,2 = 0,3 |
+| $2 \leq x < 3$ | 0,3 + 0,3 = 0,6 |
+| $3 \leq x < 4$ | 0,6 + 0,25 = 0,85 |
+| $x \geq 4$ | 0,85 + 0,15 = 1 |
+
+</details>
+</details>
+
+<details>
+<summary>📗 Exercício 3 — Valor Esperado e Variância</summary>
+
+**Enunciado:** Usando a FP do Exercício 1, calcule:
+a) $E[X]$
+b) $E[X^2]$
+c) $Var(X)$
+d) $E[3X + 2]$
+
+<details>
+<summary>💡 Ver resolução</summary>
+
+**a) $E[X]$:**
+$$E[X] = 0 \cdot 0,1 + 1 \cdot 0,2 + 2 \cdot 0,3 + 3 \cdot 0,25 + 4 \cdot 0,15$$
+$$E[X] = 0 + 0,2 + 0,6 + 0,75 + 0,6 = 2,15$$
+
+**b) $E[X^2]$:**
+$$E[X^2] = 0^2 \cdot 0,1 + 1^2 \cdot 0,2 + 2^2 \cdot 0,3 + 3^2 \cdot 0,25 + 4^2 \cdot 0,15$$
+$$E[X^2] = 0 + 0,2 + 1,2 + 2,25 + 2,4 = 6,05$$
+
+**c) $Var(X)$:**
+$$Var(X) = E[X^2] - [E[X]]^2 = 6,05 - (2,15)^2 = 6,05 - 4,6225 = 1,4275$$
+
+**d) $E[3X + 2]$:**
+$$E[3X + 2] = 3E[X] + 2 = 3(2,15) + 2 = 6,45 + 2 = 8,45$$
+
+**Respostas:** a) 2,15; b) 6,05; c) 1,4275; d) 8,45.
+
+</details>
+</details>
+
+<details>
+<summary>📗 Exercício 4 — Dado Viciado</summary>
+
+**Enunciado:** Um dado é viciado de modo que a probabilidade de sair um número é proporcional ao quadrado do número da face. Ou seja, $P(X = k) = c \cdot k^2$.
+
+a) Encontre o valor de $c$.
+b) Calcule $P(X \geq 5)$.
+c) Calcule $E[X]$.
+d) Calcule $Var(X)$.
+
+<details>
+<summary>💡 Ver resolução</summary>
+
+**a) Encontrar $c$:**
+- $\sum_{k=1}^{6} c \cdot k^2 = c \cdot \sum_{k=1}^{6} k^2 = c \cdot 91 = 1$
+- $c = 1/91$
+
+**b) $P(X \geq 5)$:**
+$$P(X \geq 5) = P(X=5) + P(X=6) = \frac{25}{91} + \frac{36}{91} = \frac{61}{91} \approx 67,0\%$$
+
+**c) $E[X]$:**
+$$E[X] = \sum_{k=1}^{6} k \cdot \frac{k^2}{91} = \frac{1}{91} \sum_{k=1}^{6} k^3 = \frac{441}{91} \approx 4,846$$
+
+**d) $Var(X)$:**
+- $E[X^2] = \frac{1}{91} \sum_{k=1}^{6} k^4 = \frac{2275}{91} \approx 25,0$
+- $Var(X) = 25,0 - (4,846)^2 \approx 1,52$
+
+**Respostas:** a) $1/91$; b) $61/91$; c) $\approx 4,846$; d) $\approx 1,52$.
+
+</details>
+</details>
+
+<details>
+<summary>🐍 Exemplo Prático — Criando uma V.A.D. no Python</summary>
+
+```python
+import numpy as np
+import matplotlib.pyplot as plt
+
+# Definindo a nossa V.A.D. (Dado viciado)
+faces = [1, 2, 3, 4, 5, 6]
+probabilidades = [0.1, 0.1, 0.2, 0.2, 0.2, 0.2]
+
+# Verificando a Regra de Ouro
+soma = sum(probabilidades)
+print(f"Soma das probabilidades: {soma}") # Deve ser 1.0
+
+# Plotando o gráfico da Função de Probabilidade
+plt.bar(faces, probabilidades, color='skyblue', edgecolor='black')
+plt.title('Função de Probabilidade - Dado Viciado')
+plt.xlabel('Valor (X)')
+plt.ylabel('Probabilidade P(X = x)')
+plt.xticks(faces)
+plt.ylim(0, 0.3)
+plt.show()
+```
+</details>
+
+> **Em resumo:** As Variáveis Aleatórias Discretas são a base dos problemas de classificação. Elas assumem valores contáveis, e a sua função de probabilidade deve sempre somar 1. Dominar a FP, a FD, o Valor Esperado e a Variância é essencial para resolver a Pergunta 1 da prova do MIPT e entender como a Inteligência Artificial "pensa" e calcula a incerteza.

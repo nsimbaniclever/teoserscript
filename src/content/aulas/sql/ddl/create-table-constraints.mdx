@@ -1,0 +1,905 @@
+# <center>CREATE TABLE COM CONSTRAINTS</center>
+
+## Introdução
+
+&emsp;&emsp;&emsp;Uma **tabela** é o objeto fundamental de qualquer banco de dados relacional.
+É onde os dados realmente moram. Pense nela como uma **planilha do Excel
+organizada**: linhas (registros) e colunas (campos), mas com regras muito mais
+rígidas e poderosas. Ou, na imagem do curso: as **gavetas do armazém**. Você
+pode jogar tudo em uma caixa só e torcer para achar depois (spoiler: não vai
+achar). Ou pode separar: gaveta de clientes, gaveta de pedidos, gaveta de
+produtos. Cada gaveta com seu formato, suas etiquetas e suas regras. Tabelas
+são isso.
+
+&emsp;&emsp;&emsp;**Constraint** é uma regra que você cria dentro do banco para impedir que
+dados errados entrem na tabela. Imagine uma planilha de funcionários sem
+regras: alguém cadastra idade **-5**, sexo **"X"**, duas pessoas com o
+**mesmo CPF**, um funcionário **sem nome**.
+
+&emsp;&emsp;&emsp;**Constraint é o segurança na porta da balada.** Ele só deixa entrar quem
+atende às regras. O banco de dados é a **última linha de defesa**: depois que
+o dado entra errado, a dor de cabeça para corrigir é enorme. A validação na
+aplicação é o **porteiro do prédio** (pega a maioria); a constraint no banco
+é o **alicate de segurança na porta do cofre** (ninguém passa sem a senha
+correta, nem o porteiro).
+
+&emsp;&emsp;&emsp;A importância de ter tabelas bem feitas:
+
+- **Organização:** dados dispersos não viram informação. Tabelas organizam o
+  caos.
+- **Integridade:** uma tabela bem desenhada impede que dados sem sentido
+  entrem no sistema.
+- **Performance:** tabelas bem estruturadas são a base de índices eficientes.
+- **Manutenção:** tabelas claras economizam horas de sofrimento para quem vem
+  depois.
+
+---
+
+## CREATE TABLE no MySQL
+
+### Sintaxe
+
+```sql
+***CREATE TABLE*** nome_da_tabela (
+    coluna1 ***tipo de dado*** [constraints]
+
+    coluna2 ***tipo de dado*** [constraints],
+    ...
+    [constraints_da_tabela]
+) ***[ENGINE=InnoDB] [DEFAULT CHARSET=utf8mb4];***
+```
+
+
+| Constraint | O que garante |
+|---|---|
+| `PRIMARY KEY` | Identificador único da linha (não aceita NULL nem repetição) |
+| `AUTO_INCREMENT` | Gera valor automático (só com chave) |
+| `NOT NULL` | Obrigatório preencher |
+| `UNIQUE` | Valor único (aceita NULL, mas não repetição) |
+| `DEFAULT` | Valor padrão quando não informado |
+| `CHECK` | Validação condicional (MySQL 8.0.16+) |
+| `FOREIGN KEY` | Integridade referencial (aponta para outra tabela) |
+
+
+### PRIMARY KEY e AUTO_INCREMENT
+   
+&emsp;&emsp;&emsp;A PRIMARY KEY é o identificador único da linha — não aceita NULL nem repetição. O AUTO_INCREMENT faz o MySQL gerar o ID automaticamente a cada insert.
+
+```
+sql
+***CREATE TABLE*** Funcionarios (
+    idFuncionario ***INT PRIMARY KEY AUTO_INCREMENT,***
+    nome          ***VARCHAR(100) NOT NULL,***
+    email         ***VARCHAR(200) UNIQUE,***
+    sexo          ***ENUM('M','F'),***
+    departamento  ***VARCHAR(100),***
+    admissao      ***DATE,***
+    saldo       ***DECIMAL(10,2) DEFAULT 0.00,***
+    cargo         ***VARCHAR(100),***
+
+    CONSTRAINT chk_saldo ***CHECK*** (saldo >= 0)
+);
+```
+
+***DESC*** Funcionarios;
+<details> <summary>Ver o resultado</summary>
+```text
++---------------+--------------+------+-----+---------+----------------+
+| Field         | Type         | Null | Key | Default | Extra          |
++---------------+--------------+------+-----+---------+----------------+
+| idFuncionario | int          | NO   | PRI | NULL    | auto_increment |
+| nome          | varchar(100) | NO   |     | NULL    |                |
+| email         | varchar(200) | YES  | UNI | NULL    |                |
+| sexo          | enum('M','F')| NO  |     | NULL    |                |
+| departamento  | varchar(100) | YES  |     | NULL    |                |
+| admissao      | date         | YES  |     | NULL    |                |
+| saldo         | int          | YES  |     | 0.00    |                |
+| cargo         | varchar(100) | YES  |     | NULL    |                |
++---------------+--------------+------+-----+---------+----------------+
+```
+&emsp;&emsp;&emsp;PRI em idFuncionario (chave primária), auto_increment em Extra, NOT NULL em nome (obrigatório preencher).
+
+</details>
+
+&emsp;&emsp;&emsp;`PRIMARY KEY` em `id`. `UNIQUE` em `email` (aceita NULL, mas não
+repetição). `NOT NULL` em `nome` e `sexo`. `DEFAULT 0.00` em `saldo`.
+`DEFAULT TRUE` em `ativo`. `CHECK` em `saldo` (não aceita negativo).
+</details>
+
+&emsp;&emsp;&emsp;E o teste prático — o que o MySQL **bloqueia**:
+
+```sql
+-- Teste 1: nome NULL (deve falhar)
+-- ***INSERT INTO*** Clientes (email, sexo) ***VALUES*** ('a@b.com', 'M');
+-- ERROR 1364: Field 'nome' doesn't have a default value
+
+-- Teste 2: email repetido (deve falhar)
+-- ***INSERT INTO*** Clientes (nome, email, sexo) ***VALUES*** ('Ana', 'a@b.com', 'F');
+-- ***INSERT INTO*** Clientes (nome, email, sexo) ***VALUES*** ('Bruno', 'a@b.com', 'M');
+-- ERROR 1062: Duplicate entry 'a@b.com' for key 'email'
+
+-- Teste 3: saldo negativo (deve falhar)
+-- ***INSERT INTO*** Clientes (nome, sexo, saldo) ***VALUES*** ('Ana', 'F', -100);
+-- ERROR 3819: Check constraint 'chk_saldo' is violated.
+```
+
+&emsp;&emsp;&emsp;As constraints **bloqueiam dados inválidos**. Isso é bom: garante
+integridade sem precisar validar no código.
+
+### FOREIGN KEY
+
+```sql
+***CREATE TABLE*** Pedidos (
+    id          ***INT PRIMARY KEY AUTO_INCREMENT,***
+    id_cliente  ***INT NOT NULL,***
+    valor       ***DECIMAL(10,2) NOT NULL,***
+    data_pedido ***DATE DEFAULT (CURRENT_DATE),***
+
+
+    CONSTRAINT fk_pedido_cliente
+        ***FOREIGN KEY*** (id_cliente)
+        ***REFERENCES*** Clientes (id)
+        ***ON DELETE CASCADE***
+        ***ON UPDATE CASCADE***
+);
+
+***DESC*** Pedidos;
+```
+
+<details>
+  <summary>Ver o resultado</summary>
+
+```text
++-------------+---------------+------+-----+---------------+----------------+
+| Field       | Type          | Null | Key | Default       | Extra          |
++-------------+---------------+------+-----+---------------+----------------+
+| id          | int           | NO   | PRI | NULL          | auto_increment |
+| id_cliente  | int           | NO   | MUL | NULL          |                |
+| valor       | decimal(10,2) | NO   |     | NULL          |                |
+| data_pedido | date          | YES  |     | curdate()     |                |
++-------------+---------------+------+-----+---------------+----------------+
+```
+
+&emsp;&emsp;&emsp;`ON DELETE CASCADE`: se o cliente for apagado, os pedidos dele também
+são. `ON UPDATE CASCADE`: se o id mudar, os pedidos acompanham. `MUL` em Key
+= índice (criado automaticamente pela FK).
+</details>
+
+### ENGINE e CHARSET
+
+&emsp;&emsp;&emsp;O **ENGINE** é o mecanismo de armazenamento da tabela; o **CHARSET** e a
+**COLLATION** já conhecemos da aula de `CREATE DATABASE`:
+
+| Opção | Valores |
+|---|---|
+| `ENGINE` | **InnoDB** — padrão moderno (transações, FKs, row-level locking) · MyISAM — antigo (sem transações, sem FKs) · MEMORY — em memória (some ao reiniciar) · ARCHIVE — compactado, só leitura |
+| `CHARSET` | **utf8mb4** — recomendado (emojis e acentos) · utf8 e latin1 — NÃO use |
+| `COLLATION` | utf8mb4_unicode_ci — case-insensitive, acentos tratados · utf8mb4_bin — case-sensitive, byte a byte |
+
+```sql
+***CREATE TABLE*** Configuracoes (
+    id    ***INT PRIMARY KEY AUTO_INCREMENT,***
+    chave ***VARCHAR(50) NOT NULL,***
+    valor ***TEXT***
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Mostra o engine, charset, collation e outras infos da tabela
+***SHOW TABLE STATUS LIKE*** 'Configuracoes';
+```
+
+### Tabela Com Comentário
+
+&emsp;&emsp;&emsp;O `COMMENT` é documentação **dentro do banco** — na coluna e na tabela.
+O `DESC` **não** mostra o comentário; o `SHOW FULL COLUMNS` mostra.
+Documentação que viaja com o banco = hábito profissional.
+
+```sql
+***CREATE TABLE*** Usuarios (
+    id    ***INT PRIMARY KEY AUTO_INCREMENT **COMMENT** 'ID único do usuário',***
+    nome  ***VARCHAR(100) NOT NULL **COMMENT** 'Nome completo',***
+    email ***VARCHAR(200) UNIQUE **COMMENT** 'Email de login',***
+    senha ***VARCHAR(100) NOT NULL **COMMENT** 'Senha criptografada',***
+    ativo ***BOOLEAN DEFAULT TRUE **COMMENT** 'S = ativo, N = inativo'***
+) COMMENT = 'Tabela de usuários do sistema';
+
+***SHOW FULL COLUMNS FROM*** Usuarios;
+```
+
+### Clonar Tabela com `LIKE, AS SELECT`
+
+&emsp;&emsp;&emsp;Duas formas de clonar — uma copia só a estrutura, a outra copia estrutura **e** dados. E a temporária existe **só na sessão atual**, sumindo ao fechar
+a conexão.
+
+```sql
+-- Clona SÓ a estrutura (sem dados). Útil para backup antes de ALTER perigoso
+***CREATE TABLE*** Usuarios_Backup ***LIKE*** Usuarios;
+
+-- Clona estrutura + dados
+***CREATE TABLE*** Usuarios_Backup_Dados ***AS***
+***SELECT*** * ***FROM*** Usuarios;
+
+-- Tabela temporária (some ao fechar a conexão)
+***CREATE TEMPORARY TABLE*** Temp_Usuarios ***LIKE*** Usuarios;
+***INSERT INTO*** Temp_Usuarios ***SELECT*** * ***FROM*** Usuarios;
+***SELECT*** * ***FROM*** Temp_Usuarios;
+```
+
+&emsp;&emsp;&emsp;**Atenção no `AS SELECT`:** ele **não copia** índices, PK, `AUTO_INCREMENT`
+nem FKs — só colunas e dados.
+
+
+### SHOW CREATE TABLE: o raio-X da tabela
+
+&emsp;&emsp;&emsp;O `SHOW CREATE TABLE` mostra a definição **completa** da tabela: colunas, tipos, constraints, ENGINE, CHARSET, COMMENT e AUTO_INCREMENT. É o "raio-X" da tabela: mostra TUDO que o `DESC` não mostra.
+
+```sql
+***SHOW CREATE TABLE*** Clientes;
+```
+
+## PARTE 2 — CREATE TABLE no SQL Server
+
+### Sintaxe: as três formas de criar
+
+&emsp;&emsp;&emsp;No SQL Server, existem três formas de declarar as constraints — e uma
+delas deve ser evitada.
+
+**Dentro da estrutura — NÃO PROFISSIONAL (constraint dentro da coluna):**
+
+```sql
+***CREATE TABLE*** nome_do_esquema.nome_da_tabela (
+    nome_coluna1 ***tipo_dado **[propriedades da coluna]** [constraints]***,
+    nome_coluna2 ***tipo_dado **[propriedades da coluna]** [constraints]***,
+    nome_coluna3 ***tipo_dado **[propriedades da coluna]** [constraints]***
+);
+```
+
+&emsp;&emsp;&emsp;**Por que não é profissional?**
+
+- Não dá nome à constraint — o SQL Server gera nomes feios, como
+  `PK__Cliente__3214EC27`;
+- Difícil dar manutenção depois;
+- Só funciona para PK, UNIQUE e CHECK — **FOREIGN KEY não dá para fazer
+  assim**.
+
+**Dentro da estrutura — PROFISSIONAL (constraints fora das colunas):**
+
+```sql
+***CREATE TABLE*** nome_do_esquema.nome_da_tabela (
+    nome_coluna1 ***tipo_dado [propriedades da coluna]***,
+    nome_coluna2 ***tipo_dado [propriedades da coluna]***,
+    nome_coluna3 ***tipo_dado [propriedades da coluna]***,
+
+    ***CONSTRAINT **PK_nome_da_constraint** PRIMARY KEY (**nome_coluna**),***
+    ***CONSTRAINT **FK_nome_da_constraint** FOREIGN KEY (**nome_coluna**) REFERENCES **outra_tabela (coluna)**,***
+    ***CONSTRAINT **UQ_nome_da_constraint** UNIQUE (**nome_coluna**),***
+    ***CONSTRAINT **CK_nome_da_constraint** CHECK (**condicao**)***
+);
+```
+
+### Constraints no SQL Server
+
+&emsp;&emsp;&emsp;As **mesmas cinco constraints** que vimos no MySQL — com uma diferença
+fundamental: no SQL Server, o padrão profissional é declará-las **fora das
+colunas, nomeadas**.
+
+**1. PRIMARY KEY:**
+
+```sql
+-- NÃO profissional (dentro da coluna)
+***CREATE TABLE*** CLIENTE (
+    IDCLIENTE ***INT NOT NULL PRIMARY KEY***,
+    NOME      ***VARCHAR(30) NOT NULL***
+);
+
+-- PROFISSIONAL
+***CREATE TABLE*** CLIENTE1 (
+    IDCLIENTE ***INT NOT NULL***,
+    NOME      ***VARCHAR(30) NOT NULL***,
+
+    ***CONSTRAINT **PK_CLIENTE1** PRIMARY KEY (**IDCLIENTE**)***
+);
+```
+
+&emsp;&emsp;&emsp;**Quando usar? SEMPRE.** Toda tabela deve ter uma `PRIMARY KEY`. A coluna
+da PK costuma ser `INT` ou `BIGINT` com `IDENTITY`. Escolha a coluna que
+naturalmente identifica a linha (ID do cliente, número do pedido). CPF?
+Cuidado: CPF pode mudar! Melhor um ID artificial.
+
+> **Risco clássico:** tabela sem `PRIMARY KEY`. O banco aceita, mas você cria
+> um "monstro": dados duplicados, consultas lentas, JOINs não confiáveis. É
+> como ter uma gaveta sem etiqueta — você nunca sabe o que tem dentro.
+
+**2. FOREIGN KEY:**
+
+```sql
+-- Tabela pai
+***CREATE TABLE*** CLIENTS (
+    IDCLIENTS INT NOT NULL,
+    NOME      VARCHAR(30) NOT NULL,
+    
+    ***CONSTRAINT **PK_CLIENTS** PRIMARY KEY (**IDCLIENTS**)***
+);
+
+-- Tabela filha
+***CREATE TABLE*** CLIENT3 (
+    IDCLIENT3 ***INT NOT NULL***,
+    IDCLIENTS ***INT NOT NULL***,
+    NOME      ***VARCHAR(30) NOT NUL***,
+    
+    ***CONSTRAINT **PK_CLIENT3** PRIMARY KEY (**IDCLIENT3**),***
+    ***CONSTRAINT **FK_CLIENT3_CLIENTS** FOREIGN KEY (**IDCLIENTS**)***
+        ***REFERENCES **CLIENTS (IDCLIENTS)**. ***
+);
+```
+
+> **Cuidado:** `CASCADE` é prático mas perigoso. Deletar um cliente errado
+> deleta tudo relacionado.
+
+**3. UNIQUE:**
+
+&emsp;&emsp;&emsp;A `UNIQUE` impede valores duplicados, **mas permite NULL** (apenas um —
+diferença do PostgreSQL, ver adiante). Diferença da `PRIMARY KEY`: a PK não
+aceita NULL; a `UNIQUE` aceita (um único NULL).
+
+```sql
+***CREATE TABLE*** Usuario (
+    Id    ***INT PRIMARY KEY,***
+    Nome  ***VARCHAR(100) NOT NULL,***
+    CPF   ***CHAR(11)      **UNIQUE**,***      -- Cada CPF diferente, pode não ter CPF
+    Email ***VARCHAR(255) NOT NULL **UNIQUE**, ***   -- Nenhum email repetido
+);
+```
+
+**4. CHECK:**
+
+&emsp;&emsp;&emsp;O `CHECK` permite escrever **sua própria condição lógica** que o valor
+precisa satisfazer.
+
+```sql
+***CREATE TABLE*** Funcionario (
+    Id      ***INT PRIMARY KEY,***
+    Nome    ***VARCHAR(100) NOT NULL,***
+    Idade   ***INT NOT NULL **CHECK** (Idade >= 18 AND Idade <= 120),***
+    Sexo    ***CHAR(1) NOT NULL **CHECK** (Sexo IN ('M','F')),***
+    Salario ***DECIMAL(10,2) NOT NULL **CHECK** (Salario >= 0),***
+    Email   ***VARCHAR(255) NOT NULL **CHECK** (Email LIKE '%@%')***
+);
+
+-- Constraint nomeada com fórmula entre colunas
+***CREATE TABLE*** Evento (
+    Id         ***INT PRIMARY KEY,***
+    Nome       ***VARCHAR(100) NOT NULL,***
+    DataInicio ***DATE NOT NULL,***
+    DataFim    ***DATE NOT NULL,***
+
+    ***CONSTRAINT **CK_Evento_Datas** CHECK (DataFim >= DataInicio)***
+);
+```
+
+**5. DEFAULT:**
+
+&emsp;&emsp;&emsp;O `DEFAULT` não é exatamente uma "regra de impedimento". É um **valor automático** que o SQL Server coloca se você não disser nada.
+
+```sql
+***CREATE TABLE*** Pedido (
+    Id         ***INT PRIMARY KEY,***
+    DataPedido ***DATE NOT NULL **DEFAULT** GETDATE(),***
+    Status     ***VARCHAR(20) NOT NULL **DEFAULT** 'PENDENTE',***
+    Ativo      ***BIT NOT NULL **DEFAULT** 1***
+);
+```
+
+**Resumão das constraints:**
+
+| Constraint | Impede | Permite | Analogia |
+|---|---|---|---|
+| **PRIMARY KEY** | Duplicatas + NULL | Uma por tabela | O RG único de cada linha |
+| **FOREIGN KEY** | Valor que não existe na tabela referenciada | Valores existentes | "Seu pedido precisa ter um cliente válido" |
+| **UNIQUE** | Duplicatas | NULL (apenas um no SQL Server) | "CPF não pode repetir, mas pode estar vazio" |
+| **CHECK** | Valores que não satisfazem a condição | Valores que passam no teste | "Menor de idade não entra" |
+| **DEFAULT** | Nada (dá valor automático) | Você substituir se quiser | "Se não escolher, vem azul" |
+
+### Propriedades de Coluna no SQL Server
+
+&emsp;&emsp;&emsp;**Propriedades de coluna** são configurações que você aplica diretamente a
+uma coluna, **sem criar um objeto de constraint separado**. Diferente das
+constraints, as propriedades **não têm nome** e não podem ser gerenciadas com
+`ALTER TABLE DROP CONSTRAINT`.
+
+&emsp;&emsp;&emsp;Pense na coluna como um **funcionário contratado**. As propriedades são
+os **atributos do cargo**: ele tem nome (`IDENTITY`), pode ou não ter
+horário fixo (`NULL`/`NOT NULL`), pode ser terceirizado que ocupa pouco
+espaço (`SPARSE`), ou pode ter o rosto borrado na câmera (`MASKED`). Já as
+constraints seriam as **regras da empresa** (PK, FK, CHECK) — que valem para
+todos e têm nome formal.
+
+> **A confusão mais comum:** achar que `IDENTITY` e `NOT NULL` são
+> constraints. **Não são.** São **propriedades**. Você configura na coluna e
+> pronto. Não dá para dar nome. Não dá para "dropar" como constraint.
+
+**1. NULL e NOT NULL:**
+
+&emsp;&emsp;&emsp;Definem se uma coluna pode ou não receber `NULL` — ausência de valor,
+diferente de zero, vazio ou falso. **Por padrão, se você não disser nada, a
+coluna aceita NULL.** Isso é perigoso. Prefira explicitar sempre:
+
+```sql
+***CREATE TABLE*** Cliente (
+    Id       INT NOT NULL,          -- Obrigatório. Sempre tem um valor.
+    Nome     VARCHAR(100) NOT NULL, -- Obrigatório.
+    Email    VARCHAR(255) NULL,     -- Opcional. Pode não ter email.
+    Telefone VARCHAR(20)            -- Por padrão, aceita NULL
+);
+```
+
+**2. IDENTITY — o auto incremento:**
+
+&emsp;&emsp;&emsp;O `IDENTITY` faz a coluna **se autoincrementar automaticamente** a cada
+inserção. Você não precisa (e normalmente não pode) fornecer o valor. Os
+dois números são `IDENTITY(start, increment)`:
+
+- `IDENTITY(1,1)` → 1, 2, 3, 4...
+- `IDENTITY(1000, 10)` → 1000, 1010, 1020...
+- `IDENTITY` sozinho é igual a `IDENTITY(1,1)`.
+
+```sql
+***CREATE TABLE*** Clien (
+    Id   ***INT IDENTITY(1,1),***   -- Começa em 1, aumenta de 1 em 1
+    Nome ***VARCHAR(100) NOT NULL,***
+    ***CONSTRAINT PK_CLIENTE PRIMARY KEY (Id)***
+);
+```
+
+**3. SPARSE — economizando espaço em colunas quase vazias:**
+
+&emsp;&emsp;&emsp;O `SPARSE` otimiza o armazenamento de colunas onde **a maioria esmagadora
+dos valores é NULL** — os NULLs passam a ocupar **quase zero espaço**.
+
+**Use quando** a coluna tiver mais de 95% de NULLs: campos opcionais muito
+raros, atributos que só se aplicam a um subtipo de produto, datas de eventos
+que raramente acontecem. **Não use quando** menos de 95% for NULL (o overhead
+piora a performance), a coluna for `NOT NULL`, ou o tipo for muito pequeno
+(`BIT`, `TINYINT`).
+
+```sql
+***CREATE TABLE*** Produto (
+    Id                 ***INT PRIMARY KEY,***
+    Nome               ***VARCHAR(100) NOT NULL,***
+    DescricaoTecnica   ***VARCHAR(MAX) SPARSE NULL,*** -- 95% dos produtos não têm
+    DataDescontinuacao ***DATE SPARSE NULL ***         -- A maioria nunca é descontinuada
+);
+```
+
+**4. MASKED — protegendo dados sensíveis:**
+
+&emsp;&emsp;&emsp;O `MASKED` (mascaramento de dados) esconde parcialmente o valor de uma coluna para usuários sem permissão. A aplicação continua recebendo o dado completo se tiver acesso. O usuário comum vê algo como `xxx-xxx-xx` no lugar do CPF.
+
+| Função | Exemplo | Exibido para usuário sem permissão |
+|---|---|---|
+| `default()` | 12345.67 (DECIMAL) | 0.00 |
+| `email()` | joao.silva@empresa.com | jXXX@XXXX.com |
+| `partial(p,"máscara",s)` | partial(3,"***",3) | CPF 12345678901 → 123***901 |
+
+```sql
+***CREATE TABLE*** Funcionario (
+    Id      ***INT PRIMARY KEY,***
+    Nome    ***VARCHAR(100) NOT NULL,***
+    CPF     ***CHAR(11) MASKED WITH (FUNCTION = 'partial(3,"***",3)') NOT NULL,***
+    Salario ***DECIMAL(10,2) MASKED WITH (FUNCTION = 'default()') NOT NULL,***
+    Email   ***VARCHAR(255) MASKED WITH (FUNCTION = 'email()') NOT NULL***
+);
+```
+
+**Exemplo prático completo:**
+
+&emsp;&emsp;&emsp;Juntando tudo — propriedades e constraints — em uma tabela profissional:
+
+```sql
+***CREATE SCHEMA*** RH1;
+***GO***
+
+***CREATE TABLE*** RH1.Funcionario1 (
+    -- IDENTITY + NOT NULL (IDENTITY já implica NOT NULL, mas é boa prática explicitar)
+    Id ***INT IDENTITY(1,1) NOT NULL,***
+
+    -- NOT NULL padrão
+    Nome ***VARCHAR(150) NOT NULL,***
+
+    -- NULL para dados opcionais
+    Telefone ***VARCHAR(20) NULL,***
+
+    -- SPARSE para campo raramente preenchido
+    CertificadoEspecial ***VARCHAR(50) SPARSE NULL,***
+
+    -- MASKED para dados sensíveis
+    CPF     ***CHAR(11) MASKED WITH (FUNCTION = 'partial(3,"***",3)') NOT NULL,***
+    Salario ***DECIMAL(10,2) MASKED WITH (FUNCTION = 'default()') NOT NULL,***
+    Email   ***VARCHAR(255) MASKED WITH (FUNCTION = 'email()') NOT NULL,***
+
+    -- CONSTRAINT (não propriedade)
+    ***CONSTRAINT PK_Funcionario1 PRIMARY KEY (Id),***
+    ***CONSTRAINT UQ_Funcionario_CPF1 UNIQUE (CPF),***
+    ***CONSTRAINT CK_Funcionario_Salario1 CHECK (Salario >= 0)***
+)
+***GO***
+```
+
+
+## CREATE TABLE no PostgreSQL
+
+### Sintaxe
+
+&emsp;&emsp;&emsp;No PostgreSQL, as mesmas três formas — com a atenção à nomenclatura: o PostgreSQL é **case-sensitive por padrão**, então o padrão da comunidade é `snake_case` — `data_nascimento`, não `DataNascimento`.
+
+**Dentro da estrutura — NÃO PROFISSIONAL (constraint dentro da coluna):**
+
+```sql
+***CREATE TABLE*** nome_do_schema.nome_da_tabela (
+    nome_coluna1 ***tipo_dado*** [constraints],
+    nome_coluna2 ***tipo_dado*** [constraints],
+    nome_coluna3 ***tipo_dado*** [constraints]
+);
+```
+
+&emsp;&emsp;&emsp;**Por que não é profissional?** O PostgreSQL gera nomes automáticos, como
+`clientes_pkey` ou `clientes_email_key`; é difícil dar manutenção; e, quando
+a tabela tem várias FKs, o código vira um quebra-cabeça.
+
+**Dentro da estrutura — PROFISSIONAL (constraints fora das colunas):**
+
+```sql
+***CREATE TABLE*** nome_do_schema.nome_da_tabela (
+    nome_coluna1 ***tipo_dado*** [propriedades da coluna],
+    nome_coluna2 ***tipo_dado*** [propriedades da coluna],
+    nome_coluna3 ***tipo_dado*** [propriedades da coluna],
+
+   ***CONSTRAINT pk_nome_da_tabela PRIMARY KEY (nome_coluna),***
+   ***CONSTRAINT fk_nome_da_constraint FOREIGN KEY (nome_coluna) REFERENCES outra_tabela (coluna),***
+   ***CONSTRAINT uq_nome_da_constraint UNIQUE (nome_coluna),***
+   ***CONSTRAINT ck_nome_da_constraint CHECK (condicao)***
+);
+```
+
+
+### Constraints no PostgreSQL
+
+&emsp;&emsp;&emsp;Os **mesmos cinco tipos principais** — nomes idênticos, porque são o padrão
+SQL. O que muda são os detalhes de comportamento.
+
+**1. PRIMARY KEY:**
+
+&emsp;&emsp;&emsp;No PostgreSQL, a PK cria **automaticamente um índice B-tree** na coluna.
+
+```sql
+-- NÃO profissional
+***CREATE TABLE*** cliente (
+    id_cliente ***INTEGER PRIMARY KEY,***
+    nome       ***VARCHAR(100) NOT NULL***
+);
+
+-- PROFISSIONAL
+***CREATE TABLE*** clientes (
+    id_cliente ***INTEGER NOT NULL,***
+    nome       ***VARCHAR(100) NOT NULL,***
+
+    ***CONSTRAINT pk_clientes PRIMARY KEY (id_cliente)***
+);
+
+```
+
+**2. FOREIGN KEY:**
+
+```sql
+-- PROFISSIONAL
+***CREATE TABLE*** pedidos (
+    id_pedido  ***INTEGER NOT NULL,***
+    id_cliente ***INTEGER NOT NULL,***
+    nome       ***VARCHAR(100) NOT NULL,***
+
+    ***CONSTRAINT pk_pedidos PRIMARY KEY (id_pedido),***
+    ***CONSTRAINT fk_pedidos_clientes FOREIGN KEY (id_cliente)***
+        ***REFERENCES clientes (id_cliente)***
+);
+```
+
+&emsp;&emsp;&emsp;O PostgreSQL oferece as mesmas ações referenciais do SQL Server:
+`CASCADE`, `SET NULL`, `SET DEFAULT`, `RESTRICT` e `NO ACTION`.
+
+**3. UNIQUE:**
+
+&emsp;&emsp;&emsp;Aqui o PostgreSQL difere do SQL Server: **vários NULLs são aceitos** (o
+SQL Server permite apenas um). Se você precisa de "NULL único", existe a
+solução `NULLS NOT DISTINCT` (PostgreSQL 15+).
+
+```sql
+***CREATE TABLE*** usuarios (
+    id    ***INTEGER PRIMARY KEY,***
+    nome  ***TEXT NOT NULL,***
+    cpf   ***CHAR(11) UNIQUE,***  -- cada CPF diferente; vários podem estar vazios
+    email ***TEXT NOT NULL UNIQUE***
+);
+```
+
+**4. CHECK:**
+
+&emsp;&emsp;&emsp;O `CHECK` do PostgreSQL é confiável e completo desde as primeiras versões,
+sem as ressalvas de versão que o MySQL tinha (8.0.16+).
+
+```sql
+***CREATE TABLE*** funcionarios (
+    id      ***INTEGER PRIMARY KEY,***
+    nome    ***TEXT NOT NULL,***
+    idade   ***INTEGER NOT NULL CHECK (idade >= 18 AND idade <= 120),***
+    sexo    ***CHAR(1) NOT NULL CHECK (sexo IN ('M','F')),***
+    salario ***NUMERIC(10,2) NOT NULL CHECK (salario >= 0),***
+    email   ***TEXT NOT NULL CHECK (email LIKE '%@%')***
+);
+
+-- Constraint nomeada com fórmula entre colunas
+***CREATE TABLE*** eventos (
+    id          ***INTEGER PRIMARY KEY,***
+    nome        ***TEXT NOT NULL,***
+    data_inicio ***DATE NOT NULL,***
+    data_fim    ***DATE NOT NULL,***
+    ***CONSTRAINT ck_eventos_datas CHECK (data_fim >= data_inicio)***
+);
+```
+
+**5. DEFAULT:**
+
+```sql
+***CREATE TABLE*** pedidos (
+    id          ***INTEGER PRIMARY KEY,***
+    data_pedido ***DATE NOT NULL DEFAULT CURRENT_DATE,***
+    status      ***TEXT NOT NULL DEFAULT 'PENDENTE',***
+    criado_em   ***TIMESTAMPTZ NOT NULL DEFAULT NOW()***
+);
+```
+
+### Propriedades de Coluna no PostgreSQL
+
+&emsp;&emsp;&emsp;As mesmas propriedades de comportamento sem constraint nomeada — com
+recursos próprios do PostgreSQL.
+
+**1. NULL e NOT NULL:** a mesma regra dos outros SGBDs — por padrão, a
+coluna aceita NULL; explicite sempre.
+
+```sql
+***CREATE TABLE*** clientes (
+    id       ***INTEGER NOT NULL,***    -- Obrigatório. Sempre tem um valor.
+    nome     ***TEXT NOT NULL,***       -- Obrigatório.
+    email    ***TEXT NULL,***           -- Opcional. Pode não ter email.
+    telefone ***TEXT ***                -- Por padrão, aceita NULL
+);
+```
+
+**2. GENERATED AS IDENTITY — o auto incremento:**
+
+&emsp;&emsp;&emsp;O `GENERATED AS IDENTITY` faz a coluna **se autoincrementar
+automaticamente**. É a sintaxe **oficial do padrão SQL** — o MySQL implementa
+como `AUTO_INCREMENT` e o SQL Server como `IDENTITY`, cada um à sua maneira.
+No PostgreSQL, é o recomendado no lugar do antigo `SERIAL`.
+
+```sql
+***CREATE TABLE*** clientes (
+    id   ***INTEGER GENERATED ALWAYS AS IDENTITY***,  -- geração automática
+    nome ***TEXT NOT NULL***,
+    ***CONSTRAINT pk_clientes PRIMARY KEY (id)***
+);
+```
+
+&emsp;&emsp;&emsp;Existem **duas variantes**, e a diferença entre elas importa:
+
+| Variante | Comportamento |
+|---|---|
+| `GENERATED ALWAYS AS IDENTITY` | O banco gera **sempre**. Inserir valor manual dá erro (só com `OVERRIDING SYSTEM VALUE` permite) |
+| `GENERATED BY DEFAULT AS IDENTITY` | O banco gera **por padrão**, mas permite inserir valor manual (útil para migrações) |
+
+&emsp;&emsp;&emsp;E o que dizer do famoso `SERIAL`? Ele funciona — é um atalho legado que
+cria um `INTEGER` com sequência anexada — mas **não é o padrão SQL oficial**,
+é mais difícil de alterar depois e não garante que a coluna fique marcada
+como identidade. Em projetos novos: `GENERATED AS IDENTITY`.
+
+**3. Colunas geradas — o valor calculado pelo banco:**
+
+&emsp;&emsp;&emsp;O PostgreSQL 12+ tem um recurso que o SQL Server e o MySQL não têm na
+sintaxe básica: a **coluna gerada** — uma coluna cujo valor é **calculado
+automaticamente a partir de outras colunas**, e armazenado fisicamente
+(`STORED`). Você nunca escreve nela; o banco calcula. É o equivalente de
+"bancada automática da fábrica": a peça entra (quantidade e preço), e o
+total sai calculado — sempre correto, sem depender de ninguém atualizar na
+mão.
+
+```sql
+***CREATE TABLE*** itens_pedido (
+    id           ***INTEGER PRIMARY KEY,***
+    quantidade   ***INTEGER NOT NULL,***
+    preco_unit   ***NUMERIC(10,2) NOT NULL,***
+    total        ***NUMERIC(12,2) GENERATED ALWAYS AS (quantidade * preco_unit)STORED ***
+);
+```
+
+&emsp;&emsp;&emsp;**Regras da coluna gerada:** a expressão só pode usar **outras colunas da
+mesma linha** (e funções determinísticas — nada de `NOW()` dentro); só
+existe `STORED` (calculada ao gravar); e o valor não pode ser atualizado por
+`INSERT`/`UPDATE` — o banco recusa.
+
+**Sobre o MASKED:** o PostgreSQL **não tem** a propriedade `MASKED` do SQL
+Server. A proteção de dados sensíveis é feita por **permissões por coluna**
+(`REVOKE`/`GRANT` em colunas específicas) ou por extensões. O princípio é o
+mesmo: o usuário sem permissão não vê o dado completo.
+
+**Exemplo prático completo:**
+
+```sql
+***CREATE SCHEMA*** rh;
+***GRANT USAGE ON SCHEMA*** rh ***TO*** app_user;
+
+***CREATE TABLE*** rh.funcionarios (
+    -- ***GENERATED AS IDENTITY + NOT NULL*** (a identidade já implica NOT NULL,
+    -- mas é boa prática explicitar)
+    id ***INTEGER GENERATED ALWAYS AS IDENTITY NOT NULL,***
+
+    -- NOT NULL padrão
+    nome ***TEXT NOT NULL,***
+
+    -- NULL para dados opcionais
+    telefone ***TEXT NULL,***
+
+    -- DEFAULTs de carimbo e flag de negócio
+    criado_em ***TIMESTAMPTZ NOT NULL DEFAULT NOW(),***
+    ativo     ***BOOLEAN NOT NULL DEFAULT TRUE,***
+
+    -- Dados sensíveis (proteção por permissões, não por MASKED)
+    cpf     ***CHAR(11) NOT NULL,***
+    salario*** NUMERIC(10,2) NOT NULL,***
+    email   ***TEXT NOT NULL,***
+
+    -- CONSTRAINTS (não propriedades)
+    ***CONSTRAINT pk_funcionarios PRIMARY KEY (id),***
+    ***CONSTRAINT uq_funcionarios_cpf UNIQUE (cpf),***
+    ***CONSTRAINT uq_funcionarios_email UNIQUE (email),***
+    ***CONSTRAINT ck_funcionarios_salario CHECK (salario >= 0),***
+    ***CONSTRAINT ck_funcionarios_cpf CHECK (cpf ~ '^\d{11}$')***
+);
+```
+
+### Verificando a tabela criada
+
+```sql
+-- No psql: estrutura completa da tabela
+***\d rh.funcionarios***
+
+-- Via SQL: as constraints nomeadas
+***SELECT*** conname, contype
+***FROM*** pg_constraint
+***WHERE*** conrelid = 'rh.funcionarios'::regclass;
+
+-- As colunas e seus tipos
+***SELECT*** column_name, data_type, is_nullable
+***FROM*** information_schema.columns
+***WHERE*** table_schema = 'rh' AND table_name = 'funcionarios';
+```
+
+
+## Regras e boas práticas (vale para os três)
+
+- **Toda tabela deve ter PRIMARY KEY** — o padrão de mercado é `INT`/`BIGINT`
+  com gerador automático. Prefira um ID artificial a campos que podem mudar
+  (CPF).
+- **Dinheiro é sempre exato** — `DECIMAL`/`NUMERIC`, nunca `FLOAT`/`REAL`/
+  `DOUBLE PRECISION`, pela imprecisão binária.
+- **Constraints nomeadas, sempre** — `PK_`, `FK_`, `UQ_`, `CK_`: os nomes
+  aparecem nos erros e na manutenção.
+- **Sempre declare NULL ou NOT NULL** — não confie no padrão do servidor.
+- **Nomenclatura consistente:** defina o padrão da equipe (`snake_case` é o
+  padrão da comunidade PostgreSQL; `PascalCase` é comum no SQL Server) e use
+  em todo o projeto.
+- **Última coluna sem vírgula:** o erro de sintaxe mais comum de todos.
+- **`CASCADE` com cuidado** — deletar o pai deleta tudo relacionado.
+- **Comment como hábito** (MySQL): documentar dentro do banco evita tabelas
+  enigmáticas no futuro.
+
+## Comparativo final: a mesma tabela, três realidades
+
+| Aspecto | MySQL | SQL Server | PostgreSQL |
+|---|---|---|---|
+| Gerador de ID | `AUTO_INCREMENT` | `IDENTITY(1,1)` | `GENERATED ALWAYS AS IDENTITY` (padrão SQL) ou `SERIAL` |
+| Texto longo | `TEXT` | `VARCHAR(MAX)` | `TEXT` (nativo, ilimitado) |
+| Booleano | `TINYINT(1)` disfarçado | `BIT` (0/1) | `BOOLEAN` nativo |
+| Dinheiro exato | `DECIMAL(10,2)` | `DECIMAL(10,2)` | `NUMERIC(10,2)` |
+| `ENUM` | Nativo | Não tem — `CHECK` | `CREATE TYPE AS ENUM` |
+| Charset por tabela | Sim (`DEFAULT CHARSET=`) | Não (collation do banco) | Não (encoding do banco) |
+| Engine de armazenamento | Sim (`ENGINE=InnoDB`) | Não | Não |
+| Mascaramento de dados | Não nativo | `MASKED WITH` | Permissões por coluna / extensões |
+| Coluna calculada | Coluna gerada (8.0+) | Coluna computada | `GENERATED ALWAYS AS (...) STORED` |
+| `UNIQUE` e NULL | Aceita vários NULLs | Aceita apenas um NULL | Aceita vários NULLs (`NULLS NOT DISTINCT` muda isso) |
+| Clonar só estrutura | `CREATE TABLE x LIKE y` | `SELECT * INTO x FROM y WHERE 1=0` | `CREATE TABLE x (LIKE y INCLUDING ALL)` |
+| Inspeção rápida | `DESC tabela` | `EXEC sp_help` | `\d tabela` |
+| Temporária | `CREATE TEMPORARY TABLE` | `CREATE TABLE #temp` | `CREATE TEMPORARY TABLE` |
+| `TRUNCATE` reseta ID? | Sim | Sim | Sim |
+
+&emsp;&emsp;&emsp;Repare: a estrutura da tabela é a mesma nos três — colunas, tipos, constraints — mas **cada SGBD tem sua própria "gramática" para o mesmo
+conceito**: o SQL Server te obriga a pensar em schema, collation e
+propriedades de coluna; o PostgreSQL traz o padrão SQL mais puro, com
+`IDENTITY`, `TEXT` e `TIMESTAMPTZ`; o MySQL adiciona camadas próprias
+(engine, charset por tabela, `ENUM` nativo). Saber mapear um conceito entre
+os três é o que distingue quem decora comandos de quem entende modelagem de
+dados.
+
+## Exercícios
+
+<details><summary>No MySQL, qual comando cria a tabela `clientes` com **ID automático, chave
+primária e proteção contra saldo negativo**?</summary>
+
+A) CREATE TABLE clientes (id INT, saldo DECIMAL(10,2) CHECK (saldo >= 0));<br>
+B) CREATE TABLE clientes (id INT PRIMARY KEY AUTO_INCREMENT, saldo DECIMAL(10,2) DEFAULT 0, CONSTRAINT chk_saldo CHECK (saldo >= 0));<br>
+C) CREATE TABLE clientes (id INT IDENTITY(1,1) PRIMARY KEY, saldo DECIMAL(10,2));<br>
+D) CREATE TABLE clientes (id INT GENERATED ALWAYS AS IDENTITY, saldo FLOAT);<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**B** — CREATE TABLE clientes (id INT PRIMARY KEY AUTO_INCREMENT, saldo DECIMAL(10,2) DEFAULT 0, CONSTRAINT chk_saldo CHECK (saldo >= 0)); — no MySQL, AUTO_INCREMENT + CHECK (8.0.16+) e DECIMAL para dinheiro. IDENTITY é do SQL Server e GENERATED AS IDENTITY é do PostgreSQL.
+</details></details>
+
+<details><summary>No SQL Server, qual das sintaxes segue o padrão **profissional** de
+constraints?</summary>
+
+A) CREATE TABLE CLIENTE1 (IDCLIENTE INT PRIMARY KEY, NOME VARCHAR(30) NOT NULL);<br>
+B) CREATE TABLE CLIENTE1 (IDCLIENTE INT NOT NULL, NOME VARCHAR(30) NOT NULL, CONSTRAINT PK_CLIENTE1 PRIMARY KEY (IDCLIENTE));<br>
+C) CREATE TABLE CLIENTE1 (IDCLIENTE INT IDENTITY, NOME VARCHAR(30));<br>
+D) ALTER TABLE CLIENTE1 MODIFY PRIMARY KEY (IDCLIENTE);<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**B** — a constraint declarada fora das colunas, com nome explícito (PK_CLIENTE1), é o padrão profissional: dá manutenção, FK também exige essa forma e evita nomes automáticos como PK__Cliente__3214EC27.
+</details></details>
+
+<details><summary>No SQL Server, você tem uma coluna em que **95% dos produtos não têm
+valor**. Qual propriedade economiza espaço de verdade?</summary>
+
+A) IDENTITY<br>
+B) MASKED WITH (FUNCTION = 'default()')<br>
+C) SPARSE NULL<br>
+D) NOT NULL<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**C** — SPARSE NULL — otimiza o armazenamento quando a maioria esmagadora dos valores é NULL. MASKED esconde dados, IDENTITY gera IDs e NOT NULL é o oposto do caso.
+</details></details>
+
+<details><summary>No PostgreSQL, qual comando cria a tabela com **ID gerado pelo banco, na
+sintaxe oficial do padrão SQL**?</summary>
+
+A) id SERIAL PRIMARY KEY<br>
+B) id INT AUTO_INCREMENT PRIMARY KEY<br>
+C) id INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY<br>
+D) id INT IDENTITY(1,1) PRIMARY KEY<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**C** — GENERATED ALWAYS AS IDENTITY é a sintaxe oficial do padrão SQL; SERIAL funciona, mas é o caminho legado. AUTO_INCREMENT é do MySQL e IDENTITY(1,1) é do SQL Server — cada um com a sua gramática.
+</details></details>
+
+<details><summary>Diferença de comportamento entre os SGBDs: sobre `UNIQUE` e valores
+NULL, qual afirmação está **correta**?</summary>
+
+A) Nos três SGBDs, UNIQUE aceita apenas um NULL<br>
+B) MySQL e PostgreSQL aceitam vários NULLs; o SQL Server aceita apenas um (PostgreSQL 15+ tem NULLS NOT DISTINCT)<br>
+C) Nenhum SGBD aceita NULL em coluna UNIQUE<br>
+D) Somente o SQL Server aceita vários NULLs<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**B** — MySQL e PostgreSQL aceitam vários NULLs; o SQL Server aceita apenas um. Desde o PostgreSQL 15, UNIQUE NULLS NOT DISTINCT muda isso para "NULL único" — um detalhe que muda o desenho de colunas opcionais.
+</details></details>
+
+---
+
+> "`CREATE TABLE` é erguer as gavetas do armazém sobre o terreno do banco: colunas, tipos e constraints se organizam igual nos três SGBDs, mas cada um tem sua própria gramática — do `AUTO_INCREMENT` com ENGINE do MySQL, passando pelo `IDENTITY`, `SPARSE` e `MASKED` do SQL Server, até o `GENERATED AS IDENTITY` e as colunas calculadas do PostgreSQL."
+```

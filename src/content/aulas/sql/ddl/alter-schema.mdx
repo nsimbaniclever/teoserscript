@@ -1,0 +1,312 @@
+# <center>ALTER SCHEMA </center>
+
+## Introdução
+
+&emsp;&emsp;&emsp;O **SCHEMA** (esquema) é um **container lógico** dentro do banco de dados que agrupa objetos: tabelas, views, procedures, funções, triggers e sinônimos. Pense no banco de dados como um **armário de escritório**. O SCHEMA é cada **gaveta** do armário. Dentro de cada gaveta, você organiza pastas e documentos (tabelas, views etc.).
+
+&emsp;&emsp;&emsp;Imagine um banco com 200 tabelas. Sem schema, tudo fica dentro do `dbo` (padrão do SQL Server). Você precisa ficar procurando: "Cadê a tabela de vendas?" — "No `dbo`". "Cadê a tabela de RH?" — "No `dbo` também". Vira uma bagunça. Com schemas, cada área tem sua gaveta: `Vendas`, `RH`, `Log`, `Relatorios`.
+
+&emsp;&emsp;&emsp;**O que pode ficar dentro de um SCHEMA (SQL Server):**
+
+- Tabelas
+- Views (visões)
+- Stored Procedures (procedimentos armazenados)
+- Functions (funções)
+- Triggers (gatilhos)
+- Sinônimos
+
+&emsp;&emsp;&emsp;**O que NÃO fica dentro do SCHEMA:**
+
+- Usuários
+- Logins
+- Backups
+- Jobs do SQL Server Agent
+
+&emsp;&emsp;&emsp;**ATENÇÃO: DIFERENÇA ENTRE SQL SERVER E MYSQL**
+
+- No SQL Server, um banco de dados pode conter vários schemas, como `dbo`, `Vendas`, `RH` e `Log`. A hierarquia é **Servidor → Banco → Schema → Tabela**.
+- No MySQL, `DATABASE` e `SCHEMA` **são sinônimos**. Não existe a gaveta dentro da gaveta. A hierarquia é apenas **Servidor → Banco (Schema) → Tabela**.
+
+&emsp;&emsp;&emsp;**ALTER SCHEMA** faz parte da família ALTER do DDL: enquanto o `ALTER DATABASE` mexe nas configurações do banco inteiro e o `ALTER TABLE` atua na estrutura das tabelas, o `ALTER SCHEMA` **mexe no "endereço" dos objetos** dentro do banco.
+
+---
+
+## Alter Schema No SQL Server
+
+### O que o Alter Schema faz (e o que ele NÃO faz)
+
+&emsp;&emsp;&emsp;O `ALTER SCHEMA` é o comando utilizado para **mover objetos de um schema para outro** dentro do mesmo banco de dados. Diferente das outras operações ALTER, que modificam propriedades, o `ALTER SCHEMA` tem **uma única finalidade**: transferir a propriedade de um objeto de um schema de origem para um schema de destino.
+
+&emsp;&emsp;&emsp;**O que ele NÃO faz:**
+
+- ❌ Não é possível **renomear** um schema com `ALTER SCHEMA`;
+- ❌ Não é possível **alterar propriedades** de um schema;
+- A única operação existente é a **transferência de objetos**.
+
+&emsp;&emsp;&emsp;Pense no armário de escritório com várias gavetas (schemas). Cada gaveta tem uma etiqueta: "Financeiro", "RH", "Vendas". Se você percebeu que a pasta "Funcionários" está na gaveta errada (dentro de "Vendas" quando deveria estar em "RH"), você simplesmente **pega a pasta e a move para a gaveta correta**. É exatamente isso que o `ALTER SCHEMA TRANSFER` faz: move um objeto de uma gaveta (schema) para outra. O objeto em si não muda — seus dados, sua estrutura, suas constraints permanecem idênticos. O que muda é o seu **"endereço" lógico** dentro do banco.
+
+### Sintaxe e exemplo
+
+&emsp;&emsp;&emsp;**TRANSFER** é a operação exclusiva do `ALTER SCHEMA`. Ela move um objeto (tabela, view, procedure, função, sinônimo) do schema atual para outro schema **existente** no mesmo banco de dados.
+
+```sql
+***ALTER SCHEMA*** schema_destino
+    ***TRANSFER*** schema_origem.nome_do_objeto;
+```
+
+```sql
+-- Mover a tabela Pedidos do schema dbo para o schema Vendas
+***ALTER SCHEMA*** Vendas
+    ***TRANSFER*** dbo.Pedidos;
+```
+
+### O que pode ser movido com TRANSFER
+
+&emsp;&emsp;&emsp;Nem tudo se move da mesma forma. Alguns objetos viajam sozinhos; outros **acompanham o objeto pai** — e isso não é limitação, é integridade:
+
+| Tipo de objeto | Pode ser movido com ALTER SCHEMA? | Observação |
+|---|---|---|
+| **Tabela (TABLE)** | ✅ Sim | A tabela inteira, com todos os dados |
+| **View** | ✅ Sim | A definição da view |
+| **Procedure** | ✅ Sim | O código da procedure |
+| **Function** | ✅ Sim | Funções escalares ou de tabela |
+| **Synonym** | ✅ Sim | Sinônimos podem ser movidos |
+| **Constraint** | ❌ Não | A constraint acompanha a tabela quando ela é movida |
+| **Índice** | ❌ Não | O índice acompanha a tabela quando ela é movida |
+| **Trigger** | ❌ Não | O trigger acompanha a tabela ou procedure |
+| **Schema** | ❌ Não | Não é possível mover um schema para outro schema |
+
+&emsp;&emsp;&emsp;Repare na lógica: constraints, índices e triggers **não são objetos independentes** — eles pertencem a uma tabela ou procedure. Mover a tabela os leva junto, automaticamente. É como mover uma pasta da gaveta: os grampos e etiquetas internos vêm junto.
+
+### O que não pode faltar: o schema de destino precisa existir
+
+```sql
+-- O schema de destino precisa existir ANTES do TRANSFER
+***CREATE SCHEMA*** Vendas;
+***GO***
+
+-- Criar uma tabela no schema padrão (dbo)
+***CREATE TABLE*** dbo.Pedidos (
+    Id     ***INT IDENTITY(1,1) PRIMARY KEY,***
+    Valor  ***DECIMAL(10,2) NOT NULL***
+);
+***GO***
+
+-- Mover a tabela para o schema Vendas
+***ALTER SCHEMA*** Vendas
+    ***TRANSFER*** dbo.Pedidos;
+***GO***
+
+-- Agora a tabela responde pelo novo endereço
+***SELECT*** * ***FROM*** Vendas.Pedidos;
+```
+
+> **Cuidado:** mover uma tabela **quebra referências**. Views, procedures e código de aplicação que usavam `dbo.Pedidos` continuam apontando para o endereço antigo. Teste depois do TRANSFER — ou faça o TRANSFER logo na criação, antes do código depender do nome.
+
+### DROP SCHEMA no SQL Server
+
+&emsp;&emsp;&emsp;O `DROP SCHEMA` remove um schema do banco de dados. **Importante:** o schema só pode ser removido se estiver **completamente vazio** — ou seja, nenhuma tabela, view, procedure ou função dentro dele. Se houver qualquer objeto, o DROP é bloqueado.
+
+```sql
+-- Remover schema com verificação de existência
+***DROP SCHEMA IF EXISTS*** Temporario;
+
+-- Remover schema sem verificação
+***DROP SCHEMA*** Temporario;
+```
+
+&emsp;&emsp;&emsp;**Analogia:** você pode jogar fora uma gaveta vazia. Se ela tiver pastas dentro, o armário reclama: esvazie primeiro (mova ou remova os objetos), depois remova a gaveta.
+
+## Alter Schema No MySQL
+
+### SCHEMA é sinônimo de DATABASE
+
+&emsp;&emsp;&emsp;No MySQL, os termos `DATABASE` e `SCHEMA` são **sinônimos**: criar um "schema" é criar um banco de dados inteiro. Não existe a hierarquia Banco → Schema → Tabela do SQL Server. Exemplos de endereço:
+
+- SQL Server: `Empresa.Vendas.Clientes` (banco.schema.tabela);
+- MySQL: `Empresa.Clientes` (banco.tabela).
+
+&emsp;&emsp;&emsp;Consequência direta: **não existe um `ALTER SCHEMA` separado para se aprender no MySQL** — os comandos `ALTER SCHEMA` e `ALTER DATABASE` podem ser utilizados com a **mesma finalidade**. Alterar o "schema" é alterar o banco.
+
+### O que o MySQL faz no lugar
+
+&emsp;&emsp;&emsp;Como o `ALTER SCHEMA` é sinônimo do `ALTER DATABASE`, as operações são as mesmas da aula de ALTER DATABASE: `CHARACTER SET`, `COLLATE` e `READ ONLY`. E uma constatação importante: **não existe o `TRANSFER` do SQL Server** — não é possível mover uma tabela de um banco (schema) para outro com um único comando.
+
+```sql
+-- "Alterar o schema" no MySQL = ALTER DATABASE
+***ALTER SCHEMA*** nome_do_banco
+    ***CHARACTER SET*** utf8mb4;
+
+-- Verificar as configurações atuais
+***SELECT***
+    SCHEMA_NAME,
+    DEFAULT_CHARACTER_SET_NAME,
+    DEFAULT_COLLATION_NAME
+***FROM*** INFORMATION_SCHEMA.SCHEMATA
+***WHERE*** SCHEMA_NAME = 'teste';
+```
+
+&emsp;&emsp;&emsp;E para "mover uma tabela de gaveta"? No MySQL, a prática é **recriar**:
+
+```sql
+-- Copiar a estrutura e os dados para o outro banco (schema)
+***CREATE TABLE*** NovoBanco.Clientes ***LIKE*** AntigoBanco.Clientes;
+***INSERT INTO*** NovoBanco.Clientes ***SELECT*** * ***FROM*** AntigoBanco.Clientes;
+
+-- Remover a tabela original quando tudo estiver validado
+***DROP TABLE*** AntigoBanco.Clientes;
+```
+
+> **Atenção:** o `AS SELECT` do `CREATE TABLE ... LIKE` + `INSERT` copia colunas e dados, mas **não copia** índices, FKs, triggers nem permissões. Revise antes de remover a tabela original — e lembre: DDL no MySQL causa **commit implícito**, não há `ROLLBACK`.
+
+### DROP SCHEMA no MySQL
+
+&emsp;&emsp;&emsp;Como schema é banco, remover o schema é remover o banco — e tudo que está dentro dele. Uma forma mais amigável é o `DROP DATABASE`, que pode ser usado como `DROP SCHEMA` (sinônimos):
+
+```sql
+-- Remover somente se existir (evita erro)
+***DROP DATABASE IF EXISTS*** Temporario;
+
+-- Equivalente com SCHEMA
+***DROP SCHEMA IF EXISTS*** Temporario;
+```
+
+## Alter Schema No PostgreSQL
+
+&emsp;&emsp;&emsp;No PostgreSQL, o schema **volta a ser um container dentro do banco**, como no SQL Server — mas com a sintaxe do **padrão SQL**. A comunidade usa `snake_case` (`vendas`, não `Vendas`), pois o PostgreSQL é case-sensitive por padrão.
+
+### Renomear e transferir dono: RENAME TO e OWNER TO
+
+&emsp;&emsp;&emsp;Lembra que o SQL Server **não renomeia** schema? O PostgreSQL permite — e mais: transfere a **propriedade (ownership)** do schema para outro usuário:
+
+```sql
+-- Renomear o schema
+***ALTER SCHEMA*** vendas ***RENAME TO*** vendas_legado;
+
+-- Transferir a propriedade do schema para outro usuário
+***ALTER SCHEMA*** vendas_legado ***OWNER TO*** app_user;
+```
+
+### Mover objetos: a cláusula SET SCHEMA
+
+&emsp;&emsp;&emsp;O equivalente do `TRANSFER` do SQL Server no PostgreSQL não está no `ALTER SCHEMA` — está na **tabela** (ou view) que está sendo movida. É o objeto que diz para onde vai:
+
+```sql
+-- Mover uma tabela de um schema para outro
+***ALTER TABLE*** public.clientes
+    ***SET SCHEMA*** vendas;
+
+-- Funciona para views, sequences e outros objetos
+***ALTER VIEW*** public.vw_clientes
+    ***SET SCHEMA*** vendas;
+```
+
+&emsp;&emsp;&emsp;Mesma lógica do armário: a pasta se move de gaveta; as regras internas (índices, constraints, triggers) viajam junto com a tabela.
+
+### DROP SCHEMA no PostgreSQL
+
+&emsp;&emsp;&emsp;Como no SQL Server, o schema só é removido quando **vazio**. Mas o PostgreSQL oferece o `CASCADE` — que remove o schema **junto com tudo que está dentro dele** (o contrário do SQL Server, que apenas bloqueia):
+
+```sql
+-- Padrão (RESTRICT): só remove se o schema estiver vazio
+***DROP SCHEMA IF EXISTS*** temporario;
+
+-- CASCADE: remove o schema E todos os objetos dentro dele (perigoso!)
+***DROP SCHEMA*** temporario ***CASCADE***;
+```
+
+> **Cuidado:** no SQL Server, o `DROP SCHEMA` com objetos é bloqueado — você é obrigado a esvaziar a gaveta antes. No PostgreSQL, o `CASCADE` **demole a gaveta com todo o conteúdo**. Em produção, prefira sempre o padrão (`RESTRICT`) e mova os objetos com `SET SCHEMA` antes de remover.
+
+## Regras e boas práticas (vale para os três)
+
+- **Organize por área de negócio** — schemas por domínio (`Vendas`, `RH`, `Financeiro`) deixam o banco legível; mas no MySQL, o schema é o banco: padronize prefixos (`vendas_clientes`, `rh_funcionarios`) dentro de um mesmo banco.
+- **Nomeie tudo com padrão de equipe** — no SQL Server, `PascalCase` é comum; no PostgreSQL, `snake_case` é a norma da comunidade.
+- **TRANSFER antes de o código depender** — mover objeto quebra referências de views, procedures e aplicação; faça logo após a criação, nunca em código maduro.
+- **DROP SCHEMA é destrutivo** — esvazie a gaveta antes (SQL Server obriga; PostgreSQL só com `CASCADE`, que exige cuidado redobrado).
+- **Diferencie schema de usuário** — schema é organização de objetos; usuário e permissões são segurança. Não misture os dois conceitos.
+
+## Comparativo final: o mesmo schema, três realidades
+
+| Aspecto | SQL Server | MySQL | PostgreSQL |
+|---|---|---|---|
+| Hierarquia | Servidor → Banco → Schema → Tabela | Servidor → Banco (= Schema) → Tabela | Servidor → Banco → Schema → Tabela |
+| Criar schema | `CREATE SCHEMA` (dentro do banco) | `CREATE SCHEMA` = `CREATE DATABASE` | `CREATE SCHEMA` |
+| Renomear schema | ❌ Não existe | Não se aplica (schema = banco; use `ALTER DATABASE ... MODIFY NAME`* não disponível; recrie) | `ALTER SCHEMA ... RENAME TO` |
+| Transferir dono | (via permissões) | (via permissões) | `ALTER SCHEMA ... OWNER TO` |
+| Mover objeto entre schemas | `ALTER SCHEMA destino TRANSFER origem.objeto` | ❌ Não existe — recriar a tabela no outro banco | `ALTER TABLE obj SET SCHEMA destino` |
+| Constraint/índice/trigger ao mover | Acompanham a tabela | (recriar junto) | Acompanham a tabela |
+| Remover schema | `DROP SCHEMA` (só se vazio) | `DROP SCHEMA` = `DROP DATABASE` | `DROP SCHEMA` (RESTRICT) ou `CASCADE` |
+| Schema padrão | `dbo` | (não há; o banco é o schema) | `public` |
+
+&emsp;&emsp;&emsp;Repare: o **conceito é o mesmo nos três** — um container lógico para organizar objetos — mas **cada SGBD tem sua própria gramática**: o SQL Server te dá o `TRANSFER` com uma única operação; o MySQL dissolve o schema no banco, e a "mudança de endereço" é recriar a tabela; o PostgreSQL segue o padrão SQL com `RENAME TO`, `OWNER TO` e `SET SCHEMA`. Saber mapear um conceito entre os três é o que distingue quem decora comandos de quem entende modelagem de dados.
+
+## Exercícios
+
+<details><summary>Qual é a **única** operação que o `ALTER SCHEMA` executa no SQL Server?</summary>
+
+A) Renomear o schema<br>
+B) Alterar as propriedades do schema, como permissões<br>
+C) Transferir objetos de um schema de origem para um schema de destino<br>
+D) Mover um schema inteiro para outro schema<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**C** — o `ALTER SCHEMA` tem uma única finalidade: mover objetos de um schema para outro com `TRANSFER`. Não renomeia schema, não altera propriedades e não move um schema para dentro de outro.
+</details></details>
+
+<details><summary>No SQL Server, você executa `ALTER SCHEMA Vendas TRANSFER dbo.Pedidos`. O que acontece com o índice e as constraints da tabela?</summary>
+
+A) São deixados para trás, no schema dbo<br>
+B) São removidos durante a transferência<br>
+C) Acompanham a tabela automaticamente<br>
+D) O comando falha porque índices não podem ser movidos<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**C** — índices, constraints e triggers **acompanham** a tabela: eles pertencem ao objeto pai e viajam junto. A tabela que se move com o `TRANSFER` é a "Pasta com grampus e etiquetas incluídos".
+</details></details>
+
+<details><summary>No MySQL, o que significa dizer que "SCHEMA é sinônimo de DATABASE"?</summary>
+
+A) O schema é uma gaveta dentro do banco, como no SQL Server<br>
+B) Criar um schema cria um banco de dados inteiro; a hierarquia é apenas Banco (Schema) → Tabela<br>
+C) O MySQL não suporta o comando CREATE SCHEMA<br>
+D) O schema do MySQL armazena usuários e logins<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**B** — no MySQL, `CREATE SCHEMA` e `CREATE DATABASE` criam a mesma coisa. `Empresa.Vendas.Clientes` do SQL Server vira `Empresa.Clientes` no MySQL. Para organizar 200 tabelas, use prefixos (`vendas_clientes`, `rh_funcionarios`).
+</details></details>
+
+<details><summary>Você precisa mover uma tabela do banco `AntigoBanco` para o banco `NovoBanco` no MySQL. Qual caminho está correto?</summary>
+
+A) `ALTER SCHEMA NovoBanco TRANSFER AntigoBanco.Clientes`<br>
+B) `RENAME TABLE AntigoBanco.Clientes TO NovoBanco.Clientes`<br>
+C) Recriar a tabela no novo banco (LIKE), copiar os dados com INSERT/SELECT e depois remover a original<br>
+D) `ALTER TABLE Clientes SET SCHEMA NovoBanco`<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**C** — o MySQL **não tem** `TRANSFER` (é do SQL Server) nem `SET SCHEMA` (é do PostgreSQL). O caminho prático é recriar a estrutura, copiar os dados e remover a original — lembrando que `LIKE` + `INSERT` não copiam índices e FKs.
+</details></details>
+
+<details><summary>No PostgreSQL, qual comando move a tabela `public.clientes` para o schema `vendas`?</summary>
+
+A) `ALTER SCHEMA vendas TRANSFER public.clientes`<br>
+B) `ALTER TABLE public.clientes SET SCHEMA vendas`<br>
+C) `ALTER SCHEMA vendas RENAME TO public.clientes`<br>
+D) `ALTER TABLE vendas SET SCHEMA public.clientes`<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**B** — no PostgreSQL, quem "pede a mudança de endereço" é o **objeto**, com `ALTER TABLE ... SET SCHEMA`. A opção A mistura a sintaxe do SQL Server; a C troca os papéis (`RENAME TO` renomeia o schema, não move objetos).
+</details></details>
+
+---
+
+> "`ALTER SCHEMA` é a mudança de endereço da pasta dentro do armário: os dados, as regras e os índices continuam idênticos — o que muda é a etiqueta da gaveta. O conceito é um só nos três SGBDs, mas a gramática muda: o SQL Server move com um único `TRANSFER`, o MySQL dissolve o schema no banco e exige recriar a pasta, e o PostgreSQL deixa o próprio objeto dizer `SET SCHEMA` — com o poder do `RENAME TO` e do `OWNER TO` na manga."

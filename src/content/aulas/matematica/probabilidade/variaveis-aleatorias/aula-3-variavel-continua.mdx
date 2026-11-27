@@ -1,0 +1,230 @@
+# <center>Variáveis Aleatórias Contínuas</center>
+
+## Introdução
+
+&emsp;&emsp;&emsp;Até agora, quando pensávamos em probabilidade, imaginávamos contar coisas: o número de caras numa moeda, o número de clientes numa loja, o número de defeitos numa peça. Esses são os mundos das **Variáveis Aleatórias Discretas**. Mas o mundo real não é feito apenas de saltos e contagens. Ele é feito de fluxos, tempos e medidas.
+
+&emsp;&emsp;&emsp;Imagine medir o **tempo** exato que um cliente espera numa fila. Pode ser 5 minutos, 5,1 minutos, 5,12 minutos, 5,123 minutos... Entre 5 e 6 minutos, existem infinitos valores possíveis. A variável não dá "saltos"; ela flui.
+
+> **Variável Aleatória Contínua (V.A.C.):** É uma variável cujo conjunto de resultados possíveis é **infinito e não contável** (qualquer valor dentro de um intervalo de números reais).
+
+## A Característica Fundamental
+
+&emsp;&emsp;&emsp;Como existem infinitos valores possíveis (ex: entre 1,75 e 1,76 metros, há infinitas casas decimais), a probabilidade de a variável assumir **um valor exato** é matematicamente **zero**.
+
+$$P(X = a) = 0 \quad \text{para qualquer } a \in \mathbb{R}$$
+
+&emsp;&emsp;&emsp;Por isso, nunca perguntamos *"Qual a probabilidade de o cliente esperar exatamente 10,000000 segundos?"*. Perguntamos *"Qual a probabilidade de o cliente esperar entre 10 e 20 segundos?"*.
+
+
+&emsp;&emsp;&emsp;Para dominar as Variáveis Aleatórias Contínuas, precisamos entender seis conceitos fundamentais. Abaixo, apresentamos cada um deles com a sua fórmula e um exemplo prático de aplicação.
+
+### 1. Função Densidade (fdp)
+
+&emsp;&emsp;&emsp;A fdp, denotada por $f(x)$, descreve a densidade da probabilidade. Ela **não é uma probabilidade**, mas sim uma curva cuja área representa a probabilidade.
+
+**As Regras de Ouro da fdp:**
+- A densidade nunca é negativa: $f(x) \geq 0$.
+- A **área total** sob a curva é exatamente 1: $\int_{-\infty}^{\infty} f(x) dx = 1$.
+
+**Exemplo Prático 1:**
+Uma variável $X$ tem fdp $f(x) = k$ para $0 \leq x \leq 2$, e $0$ caso contrário. Qual o valor de $k$?
+A área é um retângulo de base 2 e altura $k$. Para a área ser 1, temos $2k = 1 \Rightarrow k = 1/2$.
+
+### 2. Função de Distribuição (FD)
+
+&emsp;&emsp;&emsp;A FD, denotada por $F(x)$, acumula a probabilidade até um ponto $x$. Ela é a integral da fdp desde o início até $x$.
+
+$$F(x) = P(X \leq x) = \int_{-\infty}^{x} f(t) dt$$
+
+**Exemplo Prático 2:**
+Usando a fdp do exemplo anterior ($f(x) = 1/2$ para $0 \leq x \leq 2$), qual é a FD para $x$ entre 0 e 2?
+$$F(x) = \int_{0}^{x} \frac{1}{2} dt = \frac{x}{2}$$
+Assim, $F(1) = 1/2 = 50\%$.
+
+### 3. Recuperar fdp da FD
+
+&emsp;&emsp;&emsp;Se temos a FD e queremos a fdp, basta derivar. A fdp é a taxa de variação da probabilidade acumulada.
+
+$$f(x) = F'(x)$$
+
+**Exemplo Prático 3:**
+Se a FD é $F(x) = x^2/4$ para $0 \leq x \leq 2$, qual é a fdp?
+Derivando: $f(x) = \frac{d}{dx}(x^2/4) = 2x/4 = x/2$.
+
+### 4. Probabilidade de Intervalo
+
+&emsp;&emsp;&emsp;A probabilidade de $X$ estar entre $a$ e $b$ é a área sob a fdp nesse intervalo. Também pode ser calculada pela diferença das FD nos extremos.
+
+$$P(a \leq X \leq b) = \int_{a}^{b} f(x) dx = F(b) - F(a)$$
+
+**Exemplo Prático 4:**
+Usando a fdp $f(x) = x/2$ para $0 \leq x \leq 2$, qual a probabilidade de $X$ estar entre 0,5 e 1,5?
+$$P(0,5 \leq X \leq 1,5) = \int_{0,5}^{1,5} \frac{x}{2} dx = \left[ \frac{x^2}{4} \right]_{0,5}^{1,5} = \frac{2,25}{4} - \frac{0,25}{4} = \frac{2}{4} = 50\%$$
+
+### 5. Valor Esperado (Média)
+
+&emsp;&emsp;&emsp;O Valor Esperado $E[X]$ é o "centro de massa" da distribuição. Nas variáveis contínuas, trocamos o somatório pelo integral.
+
+$$E[X] = \int_{-\infty}^{\infty} x \cdot f(x) dx$$
+
+**Exemplo Prático 5:**
+Usando a fdp $f(x) = x/2$ para $0 \leq x \leq 2$, qual é a média esperada?
+$$E[X] = \int_{0}^{2} x \cdot \frac{x}{2} dx = \frac{1}{2} \int_{0}^{2} x^2 dx = \frac{1}{2} \left[ \frac{x^3}{3} \right]_{0}^{2} = \frac{1}{2} \cdot \frac{8}{3} = \frac{4}{3} \approx 1,33$$
+
+### 6. Variância
+
+&emsp;&emsp;&emsp;A Variância mede o quão dispersos os valores estão em torno da média. A fórmula usa o segundo momento $E[X^2]$.
+
+$$Var(X) = \int (x-\mu)^2 f(x) dx = E[X^2] - [E[X]]^2$$
+
+**Exemplo Prático 6:**
+Usando os dados anteriores ($E[X] = 4/3$), qual é a variância?
+Primeiro, $E[X^2] = \int_{0}^{2} x^2 \cdot \frac{x}{2} dx = \frac{1}{2} \left[ \frac{x^4}{4} \right]_{0}^{2} = \frac{1}{2} \cdot 4 = 2$.
+Depois, $Var(X) = 2 - (4/3)^2 = 2 - 16/9 = 2/9 \approx 0,222$.
+
+
+## EXERCÍCIOS
+
+<details>
+<summary>📗 Exercício 1 — fdp Válida</summary>
+
+**Enunciado:** Verifique se a função abaixo é uma fdp válida:
+
+$$f(x) = \begin{cases} 3x^2, & 0 \leq x \leq 1 \\ 0, & \text{caso contrário} \end{cases}$$
+
+<details>
+<summary>💡 Ver resolução</summary>
+
+**Verificação das propriedades:**
+
+1. **$f(x) \geq 0$:** Para $0 \leq x \leq 1$, $3x^2 \geq 0$ ✅
+
+2. **Área total = 1:**
+$$\int_{-\infty}^{\infty} f(x) dx = \int_{0}^{1} 3x^2 dx = 3 \cdot \left[ \frac{x^3}{3} \right]_{0}^{1} = 3 \cdot \frac{1}{3} = 1$$ ✅
+
+**Conclusão:** $f(x)$ é uma fdp válida.
+
+</details>
+</details>
+
+<details>
+<summary>📗 Exercício 2 — Cálculo de Probabilidade</summary>
+
+**Enunciado:** Usando a fdp do Exercício 1, calcule $P(0,25 < X < 0,75)$.
+
+<details>
+<summary>💡 Ver resolução</summary>
+
+$$P(0,25 < X < 0,75) = \int_{0,25}^{0,75} 3x^2 dx = 3 \cdot \left[ \frac{x^3}{3} \right]_{0,25}^{0,75} = \left[ x^3 \right]_{0,25}^{0,75}$$
+
+$$= (0,75)^3 - (0,25)^3 = 0,421875 - 0,015625 = 0,40625$$
+
+**Resposta:** $P(0,25 < X < 0,75) = 0,40625 \approx 40,6\%$.
+
+</details>
+</details>
+
+<details>
+<summary>📗 Exercício 3 — Construção da FD</summary>
+
+**Enunciado:** Encontre a Função de Distribuição $F(x)$ para a fdp do Exercício 1.
+
+<details>
+<summary>💡 Ver resolução</summary>
+
+Para $x < 0$: $F(x) = 0$.
+
+Para $0 \leq x \leq 1$:
+$$F(x) = \int_{0}^{x} 3t^2 dt = 3 \cdot \left[ \frac{t^3}{3} \right]_{0}^{x} = x^3$$
+
+Para $x > 1$: $F(x) = 1$.
+
+**Resposta:**
+$$F(x) = \begin{cases} 0, & x < 0 \\ x^3, & 0 \leq x \leq 1 \\ 1, & x > 1 \end{cases}$$
+
+</details>
+</details>
+
+<details>
+<summary>📗 Exercício 4 — Valor Esperado e Variância</summary>
+
+**Enunciado:** Usando a fdp do Exercício 1, calcule $E[X]$ e $Var(X)$.
+
+<details>
+<summary>💡 Ver resolução</summary>
+
+**a) $E[X]$:**
+$$E[X] = \int_{0}^{1} x \cdot 3x^2 dx = \int_{0}^{1} 3x^3 dx = 3 \cdot \left[ \frac{x^4}{4} \right]_{0}^{1} = \frac{3}{4} = 0,75$$
+
+**b) $E[X^2]$:**
+$$E[X^2] = \int_{0}^{1} x^2 \cdot 3x^2 dx = \int_{0}^{1} 3x^4 dx = 3 \cdot \left[ \frac{x^5}{5} \right]_{0}^{1} = \frac{3}{5} = 0,6$$
+
+**c) $Var(X)$:**
+$$Var(X) = E[X^2] - [E[X]]^2 = \frac{3}{5} - \left( \frac{3}{4} \right)^2 = \frac{3}{5} - \frac{9}{16}$$
+
+$$Var(X) = \frac{48}{80} - \frac{45}{80} = \frac{3}{80} = 0,0375$$
+
+**Respostas:** $E[X] = 0,75$; $Var(X) = 3/80 \approx 0,0375$.
+
+</details>
+</details>
+
+<details>
+<summary>📗 Exercício 5 — fdp Exponencial</summary>
+
+**Enunciado:** Uma variável aleatória contínua $T$ tem fdp exponencial:
+
+$$f(t) = \lambda e^{-\lambda t}, \quad t \geq 0$$
+
+com $\lambda = 0,5$.
+
+a) Verifique que é uma fdp válida.
+b) Calcule $P(T \leq 3)$.
+c) Calcule $E[T]$.
+
+<details>
+<summary>💡 Ver resolução</summary>
+
+**a) Verificação:**
+- $f(t) \geq 0$ para $t \geq 0$ ✅
+- Área total:
+$$\int_{0}^{\infty} 0,5 e^{-0,5t} dt = \left[ -e^{-0,5t} \right]_{0}^{\infty} = 0 - (-1) = 1$$ ✅
+
+**b) $P(T \leq 3)$:**
+$$P(T \leq 3) = \int_{0}^{3} 0,5 e^{-0,5t} dt = \left[ -e^{-0,5t} \right]_{0}^{3} = -e^{-1,5} + 1 \approx 1 - 0,223 = 0,777$$
+
+**c) $E[T]$:**
+- Para a Exponencial, $E[T] = 1/\lambda = 1/0,5 = 2$.
+
+**Respostas:** a) válida; b) $\approx 77,7\%$; c) 2.
+
+</details>
+</details>
+
+<details>
+<summary>🐍 Exemplo Prático — Simulação de V.A.C. no Python</summary>
+
+```python
+import numpy as np
+import matplotlib.pyplot as plt
+
+# Simulando uma V.A.C.: Tempo de espera do autocarro (0 a 10 min)
+n_amostras = 10000
+tempos_espera = np.random.uniform(0, 10, size=n_amostras)
+
+# Plotando o histograma (a forma da distribuição)
+plt.hist(tempos_espera, bins=50, density=True, color='skyblue', edgecolor='black', alpha=0.7)
+
+# Plotando a função densidade teórica (linha reta em 1/10)
+plt.axhline(y=1/10, color='red', linestyle='--', linewidth=2, label='f(x) = 1/10')
+
+plt.title('Distribuição Uniforme Contínua (Tempo de Espera)')
+plt.xlabel('Tempo (minutos)')
+plt.ylabel('Densidade')
+plt.legend()
+plt.show()
+```
+</details>
+
+> **Em resumo:** As Variáveis Aleatórias Contínuas medem o mundo real (tempo, peso, altura). A chave é entender que a probabilidade de um valor exato é zero, e que a probabilidade real é a **área sob a curva** da função densidade. O quadro resumo e os exemplos acima são o seu guia definitivo para dominar este tópico.

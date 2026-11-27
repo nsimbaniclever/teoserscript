@@ -1,0 +1,298 @@
+---
+title: "ROW_NUMBER, RANK, DENSE_RANK — A fila de senhas do balcão"
+subtitle: "Numerar a fila, dividir a senha nos empates, com buraco ou sem buraco"
+tags: [MySQL, SQL Server, PostgreSQL, SQL, Funções, Window Functions]
+refs:
+  - https://dev.mysql.com/doc/refman/8.0/en/window-functions.html
+  - https://learn.microsoft.com/en-us/sql/t-sql/functions/row-number-transact-sql
+  - https://www.postgresql.org/docs/current/tutorial-window.html
+---
+
+# <center>ROW_NUMBER, RANK, DENSE_RANK</center>
+
+&emsp;&emsp;&emsp;O balcão do armazém tem uma fila de caixas à espera de conferência. A prancheta do fiscal distribui **senhas** — mas a distribuição depende de qual prancheta está na mão:
+
+- A prancheta do **número único**: cada caixa ganha uma senha **diferente** — 1, 2, 3, 4... sem repetição, sem pular. É a `***ROW_NUMBER***`.
+- A prancheta do **empate com buraco**: duas caixas do mesmo peso dividem a senha — 1, **2, 2**, e a próxima pula para **4** (o buraco é o lugar das que dividiram). É a `***RANK***`.
+- A prancheta do **empate sem buraco**: dividem a senha — 1, **2, 2** — e a próxima segue **3**, sem pular. É a `***DENSE_RANK***`.
+
+| Função | Empates | Sequência de exemplo | Metáfora |
+|---|---|---|---|
+| `***ROW_NUMBER***` | nunca | 1, 2, 3, 4, 5 | senha única por caixa |
+| `***RANK***` | mesma senha, **pula** depois | 1, 2, 2, **4**, 5 | o empate deixa um buraco |
+| `***DENSE_RANK***` | mesma senha, **sem pular** | 1, 2, 2, **3**, 4 | o empate sem buraco |
+
+&emsp;&emsp;&emsp;E o aparato novo da série: a **janela**. As ferramentas anteriores olhavam a caixa (o carimbo, o pano, a régua). As funções de janela olham a **fila inteira** — cada caixa é numerada considerando as vizinhas, sempre dentro do quadro declarado no `***OVER***(...)`: **quem participa** da fila (`***PARTITION BY***`) e **qual é a ordem** (`***ORDER BY***`).
+
+&emsp;&emsp;&emsp;A regra de entrada: as três **exigem** o `***OVER***()` — é ele que declara a fila. E sem `***ORDER BY***` dentro dele, a ordem é **arbitrária**: senhas sorteadas, sem significado.
+
+---
+
+## MySQL
+
+&emsp;&emsp;&emsp;A doca MySQL ganhou as funções de janela **na versão 8.0** — antes delas, o ranking era matemática de variáveis de usuário. Hoje a fila é oficial.
+
+### Exemplo 1: as três pranchetas numa só consulta
+
+```sql
+-- Ranking por valor: as três senhas lado a lado
+***SELECT*** Livro, Valor,
+       ***ROW_NUMBER***() ***OVER***(***ORDER BY*** Valor ***DESC***) ***AS*** rn,
+       ***RANK***()       ***OVER***(***ORDER BY*** Valor ***DESC***) ***AS*** rk,
+       ***DENSE_RANK***() ***OVER***(***ORDER BY*** Valor ***DESC***) ***AS*** drk
+***FROM*** Livros;
+```
+
+<details>
+<summary>📋 Saída simulada (mysql CLI)</summary>
+
+```text
+mysql> SELECT Livro, Valor,
+    ->        ROW_NUMBER() OVER (ORDER BY Valor DESC) AS rn,
+    ->        RANK()       OVER (ORDER BY Valor DESC) AS rk,
+    ->        DENSE_RANK() OVER (ORDER BY Valor DESC) AS drk
+    -> FROM Livros;
++-------------------+--------+----+----+-----+
+| Livro             | Valor  | rn | rk | drk |
++-------------------+--------+----+----+-----+
+| Pessoas Efetivas  | 150.00 |  1 |  1 |   1 |
+| Hábitos Saudáveis | 150.00 |  2 |  1 |   1 |
+| A Casa Marrom     |  60.00 |  3 |  3 |   2 |
++-------------------+--------+----+----+-----+
+3 rows in set (0.00 sec)
+
+Os dois empates em 150.00:
+- rn: 1 e 2 — cada caixa sua senha, desempate arbitrário
+- rk: 1 e 1, e o próximo pula para 3 (buraco)
+- drk: 1 e 1, e o próximo segue 2 (sem buraco)
+```
+
+</details>
+
+### Exemplo 2: filas separadas — PARTITION BY
+
+```sql
+-- Uma fila por editora: a senha recomeça em cada prateleira
+***SELECT*** Editora, Livro, Valor,
+       ***ROW_NUMBER***() ***OVER***(
+           ***PARTITION BY*** Editora
+           ***ORDER BY*** Valor ***DESC***
+       ) ***AS*** rn
+***FROM*** Livros;
+```
+
+&emsp;&emsp;&emsp;**O que a aula ensinou para o MySQL:** as funções de janela exigem a **versão 8.0+** — na 5.7, o `***OVER***` não existe e o comando falha com `ERROR 1235`. E o top-N da doca: o `***LIMIT***` corta a **tabela inteira** — para o "top 2 de **cada** editora", a senha vira filtro, e filtro vira subquery (Exemplo 6).
+
+---
+
+## SQL Server
+
+&emsp;&emsp;&emsp;A doca SQL Server é a casa das funções de janela — desde a versão 2005, antes das outras duas existirem. E os dois usos clássicos de T-SQL nasceram aqui: a **desduplicação** por senha e o **top-N por grupo** via CTE.
+
+### Exemplo 3: o desempate declarado — a senha determinística
+
+```sql
+-- Sem desempate: o empate em 150.00 gera senhas ARBITRÁRIAS
+***SELECT*** Livro, Valor,
+       ***ROW_NUMBER***() ***OVER***(***ORDER BY*** Valor ***DESC***) ***AS*** rn
+***FROM*** dbo.Livros;
+
+-- Com desempate: o IdLivro resolve o empate — sempre igual
+***SELECT*** Livro, Valor,
+       ***ROW_NUMBER***() ***OVER***(
+           ***ORDER BY*** Valor ***DESC***, IdLivro ***ASC***
+       ) ***AS*** rn
+***FROM*** dbo.Livros;
+```
+
+<details>
+<summary>📋 Saída simulada (SSMS)</summary>
+
+```text
+Livro              Valor    rn
+------------------ -------- --
+Pessoas Efetivas   150.00   1
+Hábitos Saudáveis  150.00   2
+A Casa Marrom      60.00    3
+
+(3 rows affected)
+
+Sem o desempate (IdLivro), quem fica com a senha 1
+entre os dois empates é LOTERIA — a ordem de leitura
+física decide. Com o desempate, a senha é sempre a mesma:
+o critério de desempate faz parte da consulta.
+```
+
+</details>
+
+### Exemplo 4: o clássico da doca — desduplicar pela senha
+
+```sql
+-- Achar duplicatas: a mesma caixa conferida duas vezes
+***WITH*** Numeradas ***AS*** (
+    ***SELECT*** *,
+           ***ROW_NUMBER***() ***OVER***(
+               ***PARTITION BY*** Livro, Autor
+               ***ORDER BY*** IdLivro ***ASC***
+           ) ***AS*** rn
+    ***FROM*** dbo.Livros
+)
+***DELETE FROM*** Numerados
+***WHERE*** rn > 1;   -- mantém a 1ª, apaga as demais
+```
+
+&emsp;&emsp;&emsp;**O que a aula ensinou para o SQL Server:** o `***ROW_NUMBER***` particionado pela "identidade" da caixa é o padrão de mercado para desduplicação — a primeira senha fica, as demais saem. E o detalhe fino: o `***DELETE***` na CTE funciona porque a CTE é **atualizável** — sem JOIN nem DISTINCT, apagar na senha é apagar na linha.
+
+---
+
+## PostgreSQL
+
+&emsp;&emsp;&emsp;A doca PostgreSQL tem o aparato completo — e o tempero da doca: a **janela nomeada**, que declara a fila uma vez e reutiliza em todas as pranchetas da consulta.
+
+### Exemplo 5: a fila nomeada — declara uma vez, usa em todas
+
+```sql
+-- A fila declarada com nome: menos repetição, menos erro
+***SELECT*** Livro, Valor,
+       ***ROW_NUMBER***() ***OVER***(w) ***AS*** rn,
+       ***RANK***()       ***OVER***(w) ***AS*** rk,
+       ***DENSE_RANK***() ***OVER***(w) ***AS*** drk
+***FROM*** livros
+***WINDOW*** w ***AS*** (***ORDER BY*** valor ***DESC***);
+```
+
+<details>
+<summary>📋 Saída simulada (psql)</summary>
+
+```text
+      Livro       | valor  | rn | rk | drk
+-------------------+--------+----+----+-----
+ Pessoas Efetivas  | 150.00 |  1 |  1 |   1
+ Hábitos Saudáveis | 150.00 |  2 |  1 |   1
+ A Casa Marrom     |  60.00 |  3 |  3 |   2
+(3 rows)
+
+O WINDOW w declara a fila UMA vez — as três funções
+referenciam o mesmo quadro. Trocar a ordem da fila
+vira trocar UMA linha, não três.
+```
+
+</details>
+
+### Exemplo 6: o projeto da fila — top-N por grupo
+
+```sql
+-- Top 2 livros por editora: a senha vira filtro na CTE
+***WITH*** Numeradas ***AS*** (
+    ***SELECT*** Editora, Livro, Valor,
+           ***ROW_NUMBER***() ***OVER***(
+               ***PARTITION BY*** Editora
+               ***ORDER BY*** Valor ***DESC***
+           ) ***AS*** rn
+    ***FROM*** livros
+)
+***SELECT*** Editora, Livro, Valor
+***FROM*** Numeradas
+***WHERE*** rn <= 2;
+```
+
+&emsp;&emsp;&emsp;**O que a aula ensinou para o PostgreSQL:** a função de janela **não entra no WHERE** — o banco calcula as senhas **depois** de filtrar, e o WHERE roda **antes**. O filtro sai da senha, então, por fora: CTE (ou subquery) com o `***WHERE*** rn <= 2` na consulta externa. E o `***QUALIFY***` de outros motores **não existe aqui** — a CTE é o padrão da doca.
+
+---
+
+## Boas práticas da fila
+
+1. **Desempate sempre declarado** — `***ORDER BY*** Valor, IdLivro`: sem o segundo critério, o empate gera senhas de loteria, que mudam entre execuções e entre servidores. Senha não determinística é bug silencioso.
+2. **Filtro na senha sai pela CTE** — as funções de janela não entram no WHERE; o padrão é a CTE numerando e a consulta externa filtrando. Nos três motores — não existe `***QUALIFY***` em nenhum deles.
+3. **`ROW_NUMBER` para desduplicar, `RANK`/`DENSE_RANK` para classificar** — o relatório que precisa mostrar empates e posições reais (medalhas) usa RANK/DENSE_RANK; o filtro que precisa de N linhas exatas usa ROW_NUMBER.
+4. **Escolha o empate pelo significado de negócio** — RANK com buraco reflete "terceiro lugar" real (dois segundos = ninguém é terceiro); DENSE_RANK reflete "terceira posição **distinta**". A dúvida é sempre: buraco ou sem buraco?
+5. **A fila de cada prateleira** — sem `***PARTITION BY***`, a fila é da tabela inteira; com ele, cada grupo recomeça em 1. Esquecer o PARTITION BY é a pegadinha clássica: o "top 1 de cada" vira "o top 1 do armazém".
+6. **Versão mínima na doca MySQL** — 8.0+ obrigatório; em servidores antigos, as variáveis de usuário eram a artimanha — hoje são legado, não ferramenta.
+
+## Comparativo dos três
+
+| Aspecto | MySQL | SQL Server | PostgreSQL |
+|---------|---------|---------|---------|
+| `***ROW_NUMBER***` / `***RANK***` / `***DENSE_RANK***` | Sim (8.0+; antes `ERROR 1235`) | Sim (desde 2005) | Sim |
+| `***OVER***()` obrigatório | ✅ | ✅ | ✅ |
+| `***PARTITION BY***` | ✅ | ✅ | ✅ |
+| Fila nomeada — `***WINDOW***` clause | ✅ (8.0+) | **não** — quadro repetido em cada OVER | ✅ — o tempero da doca |
+| Função de janela no `***WHERE***` | **não** — sai pela CTE/subquery | **não** — sai pela CTE | **não** — sai pela CTE |
+| `***QUALIFY***` | não existe | não existe | não existe |
+| Desduplicação pela senha | via CTE + `***DELETE***` externo | via CTE **atualizável** (DELETE direto na CTE) | via CTE + `***DELETE USING***` externo |
+| `***NTILE***(n)` — fatias da fila | ✅ | ✅ | ✅ |
+| `***PERCENT_RANK***` / `***CUME_DIST***` | ✅ | ✅ | ✅ |
+| Tempero exclusivo | versão 8.0 é o porta de entrada | DELETE na CTE | `***WINDOW***` nomeada |
+
+&emsp;&emsp;&emsp;A linha que fecha a aula: **as senhas são padrão SQL — idênticas nas três docas — e o que muda é a burocracia da fila**: onde a fila pode ser nomeada (MySQL e PostgreSQL sim, SQL Server não) e como o filtro na senha sai de dentro do comando (CTE em todos, com o DELETE direto na CTE como exclusividade da doca burocrática). A janela é o primeiro aparato que olha a **fila inteira** — e ela abre a família: `***LAG***`, `***LEAD***`, `***SUM***() ***OVER***(...)` vêm na próxima aula.
+
+## Exercícios
+
+<details><summary>Duas caixas empatam em 2º lugar. O que as pranchetas RANK e DENSE_RANK dão para a caixa seguinte?</summary>
+
+A) RANK dá 3; DENSE_RANK dá 3<br>
+B) RANK dá 4 (buraco); DENSE_RANK dá 3 (sem buraco)<br>
+C) RANK dá 3; DENSE_RANK dá 4<br>
+D) As duas dão 3 — empate não muda a sequência<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**B** — o `***RANK***` deixa o buraco do empate (1, 2, 2, **4**): as duas senhas 2 "consomem" o lugar 3. O `***DENSE_RANK***` empilha sem buraco (1, 2, 2, **3**). A pergunta de negócio: "3º lugar real" ou "3ª posição distinta"?
+</details></details>
+
+<details><summary>No SQL Server, a consulta usa <code>ROW_NUMBER() OVER (ORDER BY Valor DESC)</code> e duas caixas têm o mesmo Valor. O que acontece?</summary>
+
+A) Erro — o ROW_NUMBER não aceita empates<br>
+B) As duas recebem a mesma senha<br>
+C) As duas recebem senhas diferentes, mas qual recebe qual é ARBITRÁRIO<br>
+D) O comando devolve NULL para as duas<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**C** — o `***ROW_NUMBER***` **nunca repete senha**; mas sem critério de desempate, quem fica com a 1 e quem fica com a 2 é loteria — pode mudar entre execuções. O remédio: `***ORDER BY*** Valor ***DESC***, IdLivro` — o desempate declarado é parte da consulta, não detalhe de implementação.
+</details></details>
+
+<details><summary>Você escreve <code>WHERE ROW_NUMBER() OVER (ORDER BY IdLivro) = 1</code> direto no WHERE. O que acontece?</summary>
+
+A) Roda — e devolve a primeira linha<br>
+B) Erro — função de janela não entra no WHERE<br>
+C) Roda — mas devolve todas as linhas<br>
+D) Roda só no SQL Server<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**B** — nos **três** motores, o WHERE roda **antes** da janela ser calculada: filtrar na senha sem existir é a contradição que o parser recusa (MySQL: `ERROR 3593`; SQL Server: `Msg 4108`; PostgreSQL: `ERROR: window functions are not allowed in WHERE`). O padrão: CTE numerando, WHERE filtrando na consulta externa.
+</details></details>
+
+<details><summary>Você quer os 3 livros mais caros de CADA editora. O comando <code>SELECT ... FROM Livros ORDER BY Valor DESC LIMIT 3</code> resolve?</summary>
+
+A) Sim — LIMIT 3 corta cada editora<br>
+B) Não — o LIMIT corta a tabela inteira; o correto é ROW_NUMBER com PARTITION BY + filtro na CTE<br>
+C) Sim — mas só no MySQL<br>
+D) Não — precisa de DISTINCT<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**B** — o `***LIMIT***`/`***TOP***` é a tesoura do **armazém inteiro**: os 3 mais caros do total, não por prateleira. O top-N por grupo é a fila particionada: `***ROW_NUMBER***() ***OVER***(***PARTITION BY*** Editora ***ORDER BY*** Valor ***DESC***)` na CTE, e o `***WHERE*** rn <= 3` lá fora — a fila recomeça em 1 em cada prateleira e a tesoura corta por prateleira.
+</details></details>
+
+<details><summary>Qual é o papel do <code>PARTITION BY Editora</code> no ROW_NUMBER?</summary>
+
+A) Agrupa as linhas para agregação — como o GROUP BY<br>
+B) Divide a fila por editora — a senha recomeça em 1 em cada grupo<br>
+C) Ordena as linhas dentro de cada editora<br>
+D) Remove duplicatas de editora<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**B** — o `***PARTITION BY***` **divide a fila**: cada editora tem sua própria fila, com senhas de 1 a N locais. Diferença fina com o GROUP BY: o GROUP BY **colapsa** as linhas (uma por grupo); o PARTITION BY **mantém todas** — cada linha continua na saída, só ganha sua senha na fila do seu grupo. A ordem dentro da fila é papel do `***ORDER BY***` do OVER (opção C — mas é o outro quadro).
+</details></details>
+
+---
+
+> &emsp;&emsp;&emsp;Nesta aula vimos a família de senhas do balcão: a `***ROW_NUMBER***` (senha única), a `***RANK***` (empate com buraco) e a `***DENSE_RANK***` (empate sem buraco) — todas declaradas na **janela** do `***OVER***`, com `***PARTITION BY***` dividindo a fila por prateleira e `***ORDER BY***` definindo a ordem de atendimento. Aprendemos que as funções de janela olham a **fila inteira** — e por isso não entram no WHERE: o filtro sai pela CTE; que o desempate é obrigatório para a senha determinística; e que a desduplicação e o top-N por grupo são os dois usos clássicos da fila. A prática-mor: **desempate declarado, filtro na CTE, PARTITION BY consciente** — e a escolha do empate (buraco ou sem buraco) é decisão de negócio, não de sintaxe.

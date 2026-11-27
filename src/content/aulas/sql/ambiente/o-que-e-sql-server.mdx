@@ -1,0 +1,228 @@
+---
+title: "O que é SQL Server?"
+description: "Introdução ao Microsoft SQL Server: o que é, de onde veio, como funciona por dentro, edições, ferramentas e as diferenças fundamentais em relação ao MySQL"
+tags:
+  - sql
+  - sql-server
+  - introducao
+  - banco-de-dados
+  - t-sql
+---
+
+# O que é SQL Server?
+
+## Introdução
+
+&emsp;&emsp;&emsp; **SQL Server** é o Sistema Gerenciador de Banco de Dados Relacional (SGBDR) da Microsoft. Ele é o "motor" que armazena, organiza, protege e entrega os dados do seu sistema — e quem fala com esse motor é a linguagem SQL, mais precisamente o dialeto **T-SQL** (Transact-SQL). <br><br>
+
+&emsp;&emsp;&emsp;Pense em um armazém. O SQL Server é o **armazém completo**: a construção, a segurança, o sistema de prateleiras, os catálogos, as câmeras de vigilância e o gerente que decide quem pode entrar e o que pode ser movido. O **MySQL** é outro armazém, de outra construtora, com regras de operação um pouco diferentes — mas os dois servem para guardar e organizar mercadoria. A linguagem SQL é a linguagem que os dois funcionários falam; o dialeto (T-SQL no SQL Server, MySQL SQL no MySQL) muda o sotaque.<br><br>
+
+&emsp;&emsp;&emsp; Todo sistema que você já usou — banco, e-commerce, app de delivery — tem um banco de dados por trás. O papel do SGBDR é garantir três coisas que um arquivo Excel jamais garantiria com milhões de usuários ao mesmo tempo:
+
+- **Integridade:** os dados seguem as regras (não existe pedido sem cliente, não existe CPF repetido).
+- **Concorrência:** milhares de pessoas lendo e escrevendo ao mesmo tempo, sem que um pise no dado do outro.
+- **Recuperação:** se a luz acabar no meio de uma operação, o banco sabe se recuperar sem corromper nada.
+
+&emsp;&emsp;&emsp;E aqui vai a pergunta que todo iniciante faz: **_por que aprender SQL Server se o mercado também usa MySQL, PostgreSQL e Oracle?_** Porque os fundamentos são os mesmos — o que você aprende em um banco serve nos outros. O que muda é o dialeto, as ferramentas e alguns comportamentos internos. Neste curso, sempre que um comando se comportar de forma diferente entre SQL Server e MySQL, você verá uma tabela de comparação, exatamente como a que vamos construir no final desta aula.
+
+## História de SQL Server
+
+&emsp;&emsp;&emsp;O SQL Server não nasceu 100% Microsoft. Em 1989, a Microsoft fechou parceria com a **Sybase** e a Ashton-Tate para criar um banco para o mundo Windows. A primeira versão, o **SQL Server 1.0**, era essencialmente um port do Sybase SQL Server. A partir da versão **7.0 (1998)**, a Microsoft reescreveu o produto do zero e seguiu caminho próprio — é por isso que, até hoje, muita coisa no SQL Server lembra a herança Sybase (o famoso comando `GO`, por exemplo).
+
+|Versão|Ano|Marco histórico|
+|---|---|---|
+|SQL Server 1.0|1989|Parceria Microsoft + Sybase + Ashton-Tate|
+|SQL Server 6.5|1996|Última baseada em código Sybase|
+|SQL Server 7.0|1998|Reescrita completa, código próprio da Microsoft|
+|SQL Server 2000|2000|Consolidação no mercado corporativo|
+|SQL Server 2005|2005|Chegada do SQL Server Management Studio (SSMS)|
+|SQL Server 2008 / R2|2008|Novos tipos de dados (DATE, TIME separados)|
+|SQL Server 2012|2012|ColumnStore, funções de janela (window functions)|
+|SQL Server 2016|2016|JSON nativo, Always Encrypted|
+|SQL Server 2017|2017|Primeira versão para **Linux**|
+|SQL Server 2019|2019|Big Data Clusters|
+|SQL Server 2022|2022|Integração com Azure, "linked" cloud-native|
+
+&emsp;&emsp;&emsp;O momento que mudou tudo foi **2017**: o SQL Server passou a rodar em **Linux** e em **containers Docker**. Antes disso, era exclusivo do Windows — e essa foi uma das maiores barreiras para quem vinha do mundo open source.
+
+## Arquitetura do SQL Server
+
+&emsp;&emsp;&emsp;A hierarquia de objetos do SQL Server é um dos pontos que mais confundem quem vem do MySQL. É uma hierarquia em **quatro camadas**:
+
+<details>
+<summary>Estrutura Do SQL</summary>
+```mermaid
+graph TD
+    A[Servidor / Instância] --> B[Banco de Dados]
+    B --> C[Schema]
+    C --> D[Tabela]
+    D --> E[Colunas e Linhas]
+```
+</details>
+
+Pense em um prédio de escritórios:
+
+- A **instância** é o prédio inteiro.
+- Cada **banco de dados** é um andar (um andar pode ser a Contabilidade, outro o RH).
+- Cada **schema** é uma gaveta dentro do andar (e lá dentro ficam as pastas: tabelas, views, procedures).
+- Cada **tabela** é uma pasta com os documentos (as linhas).
+
+&emsp;&emsp;&emsp;No MySQL **não existe essa gaveta dentro do andar**: lá, `SCHEMA` é sinônimo de `DATABASE`. No SQL Server, um banco pode conter vários schemas (`dbo`, `Vendas`, `RH`, `Log`). A referência completa a uma tabela no SQL Server tem 4 partes:
+<details>
+  <summary>Exemplo de T-SQL</summary>
+```sql
+-- Servidor.Banco.Schema.Tabela
+SELECT * FROM Empresa.dbo.Clientes;
+```
+
+No MySQL, a referência tem apenas 2 partes:
+
+```sql
+-- Banco.Tabela
+SELECT * FROM Empresa.Clientes;
+```
+</details>
+
+### Os arquivos físicos do banco
+
+&emsp;&emsp;&emsp;No SQL Server, **você** gerencia os arquivos físicos do banco diretamente — diferentemente do MySQL, onde o servidor cuida de tudo sozinho. Cada banco SQL Server é composto por:
+
+|Arquivo|Função|
+|---|---|
+|**.mdf**|Arquivo de dados primário: esquemas, tabelas, índices e dados|
+|**.ndf**|Arquivos secundários (opcionais), para distribuir dados em vários discos|
+|**.ldf**|Log de transações: registra **toda** alteração para permitir recuperação após falhas|
+
+&emsp;&emsp;&emsp;O `.ldf` é o coração da confiabilidade do SQL Server. Toda alteração passa **primeiro** pelo log, depois vai para o arquivo de dados. É por isso que, mesmo que a energia caia no meio de um `UPDATE`, o banco sabe exatamente o que estava fazendo e consegue refazer (ou desfazer) a operação na reinicialização. No MySQL, esse papel é dividido entre o redo log global do InnoDB e o binlog do servidor.
+
+## T-SQL: O Dialeto do SQL Server
+
+&emsp;&emsp;&emsp;**T-SQL (Transact-SQL)** é a extensão da Microsoft da linguagem SQL padrão (ANSI SQL). O SQL "puro" é só o esqueleto — `SELECT`, `INSERT`, `UPDATE`, `DELETE` funcionam em todos os bancos. O T-SQL adiciona os músculos: variáveis, condicionais, loops, tratamento de erros, funções próprias.
+<details>
+  <summary>Exemplo de T-SQL</summary>
+```sql
+-- Exemplo de T-SQL: variáveis e lógica de negócio
+DECLARE @Nome VARCHAR(100) = 'Maria';
+DECLARE @Idade INT = 30;
+
+IF @Idade >= 18
+    PRINT 'Acesso permitido';
+ELSE
+    PRINT 'Acesso negado';
+```
+</details>
+
+&emsp;&emsp;&emsp;Alguns "sotaques" do T-SQL que você vai encontrar o tempo todo:
+
+|T-SQL (SQL Server)|MySQL|O que faz|
+|---|---|---|
+|`SELECT TOP 10 ...`|`SELECT ... LIMIT 10`|Limita o número de linhas|
+|`GETDATE()`|`NOW()` / `CURRENT_TIMESTAMP`|Data e hora atuais|
+|`IDENTITY(1,1)`|`AUTO_INCREMENT`|Coluna auto-incremento|
+|`ISNULL(x, 0)`|`IFNULL(x, 0)` / `COALESCE(x, 0)`|Substitui NULL por valor padrão|
+|`LEN(texto)`|`LENGTH(texto)`|Tamanho do texto|
+|`NVARCHAR(n)`|`VARCHAR(n)` com charset `utf8mb4`|Texto Unicode|
+|`GO`|(não existe)|Separador de lote de comandos|
+
+&emsp;&emsp;&emsp;**Atenção:** o `GO` não é um comando SQL — é um comando do **cliente** (SSMS) que diz "envie até aqui". Você o verá em todo script SQL Server, mas o MySQL não o conhece.
+
+## Edições Do SQL Server
+
+&emsp;&emsp;&emsp;Uma diferença prática enorme em relação ao MySQL (que é 100% gratuito e open source): o SQL Server tem **edições pagas**, mas também tem versões gratuitas que resolvem a maior parte dos cenários de estudo e até de produção pequena.
+
+|Edição|Custo|Uso típico|
+|---|---|---|
+|**Express**|Gratuito|Estudo, projetos pequenos. Limite de 10 GB por banco e menos memória/CPU|
+|**Developer**|Gratuito|Desenvolvimento e teste. Tem **todas** as funcionalidades da Enterprise — só não pode ir para produção|
+|**Web**|Pago|Hospedagem de sites e aplicações web|
+|**Standard**|Pago|Empresas de médio porte. Recursos essenciais completos|
+|**Enterprise**|Pago|Grandes corporações. Performance ilimitada, alta disponibilidade total|
+
+&emsp;&emsp;&emsp;**Boa prática para estudar:** instale a edição **Developer** (gratuita e completa) junto com o **SQL Server Management Studio (SSMS)**, a ferramenta gráfica oficial. É o equivalente do MySQL Workbench no mundo Microsoft.
+
+## As Ferramentas de SQL
+
+- **SSMS (SQL Server Management Studio)** — a ferramenta clássica. Escrever queries, gerenciar segurança, visualizar planos de execução, fazer backup. O "canivete suíço" do DBA SQL Server.
+- **Azure Data Studio** — alternativa mais leve e multiplataforma (roda no Windows, Linux e Mac), com editor moderno e notebooks.
+- **SQL Server Data Tools (SSDT)** — dentro do Visual Studio, para quem trabalha com projetos de banco de dados e BI.
+
+&emsp;&emsp;&emsp;No MySQL, o equivalente do SSMS é o **MySQL Workbench** — e a lógica de uso é a mesma: você conecta na instância, escreve SQL no editor, executa e vê o resultado em grade.
+
+## Difirença entre SQL SERVER vs MYSQL
+
+&emsp;&emsp;&emsp;**Conceito fundamental para não errar nunca:** quando você sair do SQL Server para o MySQL (ou o contrário), os comandos `CREATE TABLE`, `SELECT`, `JOIN`, `WHERE` funcionam praticamente iguais. O que muda são os detalhes: tipos de dados, funções de data, hierarquia de schemas e como cada banco trata transações. Guarde a tabela abaixo — ela é seu mapa de tradução entre os dois mundos.
+
+|Conceito|SQL Server|MySQL|
+|---|---|---|
+|Criar banco|`CREATE DATABASE`|`CREATE DATABASE`|
+|Hierarquia|Servidor → Banco → Schema → Tabela|Servidor → Banco (Schema) → Tabela|
+|Schema|Container dentro do banco (dbo, Vendas...)|Sinônimo de DATABASE|
+|Auto-incremento|`IDENTITY(1,1)`|`AUTO_INCREMENT`|
+|Texto Unicode|`NVARCHAR(n)`|`VARCHAR(n)` com `utf8mb4`|
+|Data/hora atual|`GETDATE()`|`NOW()` / `CURRENT_TIMESTAMP`|
+|Limitar linhas|`SELECT TOP 10`|`SELECT ... LIMIT 10`|
+|Separador de lote|`GO` (do cliente SSMS)|(não existe)|
+|Arquivos físicos|.mdf, .ndf, .ldf (gerenciados por você)|Gerenciados pelo servidor (InnoDB)|
+|Log de transações|.ldf por banco|Redo log global do InnoDB + binlog|
+|Edição gratuita completa|Developer (sem produção)|Community Server (produção liberada)|
+
+## Exercicios
+
+<details>
+  <summary>1. Qual é a diferença fundamental entre SQL e T‑SQL?</summary>
+  A) SQL é usado apenas em MySQL, e T‑SQL apenas em SQL Server.  <br>
+  B) T‑SQL é uma extensão da Microsoft que adiciona recursos como variáveis, condicionais e tratamento de erros ao SQL padrão.  <br>
+  C) Não há diferença: são nomes diferentes para a mesma linguagem.  <br>
+  D) SQL é para criação de bancos, e T‑SQL para consultas. <br>
+  <details><summary>Resposta Correcta</summary> 
+  ***resultado certo: B***
+   </details>
+</details>
+
+<details>
+  <summary>2. Em qual ordem correta está a hierarquia de objetos no SQL Server?</summary>
+  A) Schema → Banco → Servidor → Tabela  <br>
+  B) Servidor → Banco → Schema → Tabela  <br>
+  C) Banco → Servidor → Schema → Tabela  <br>
+  D) Servidor → Schema → Banco → Tabela  <br>
+  <details><summary>Resposta Correcta</summary>
+  ***resultado certo: B***
+   </details>
+</details>
+
+<details>
+  <summary>3. Para que serve o arquivo .ldf em um banco SQL Server?</summary>
+  A) Armazena os dados das tabelas de forma permanente.  <br>
+  B) Guarda os índices para acelerar as consultas.  <br>
+  C) Registra todas as alterações para permitir recuperação após falhas.  <br>
+  D) Contém os scripts de criação das tabelas e views.  <br>
+  <details><summary>Resposta Correcta</summary>
+  ***resultado certo: C***
+   </details>
+</details>
+
+<details>
+  <summary>4. Qual edição do SQL Server é gratuita, tem todas as funcionalidades da Enterprise, mas não pode ser usada em produção?</summary>
+  A) Express  <br>
+  B) Web  <br>
+  C) Standard  <br>
+  D) Developer  <br>
+  <details><summary>Resposta Correcta</summary>
+  ***resultado certo: D***
+   </details>
+</details>
+
+<details>
+  <summary>5. Qual comando/recurso é específico do cliente SSMS (e não é parte da linguagem SQL ou T‑SQL)?</summary>
+  A) SELECT  <br>
+  B) GO  <br>
+  C) INSERT  <br>
+  D) UPDATE  <br>
+  <details><summary>Resposta Correcta</summary>
+  ***resultado certo: B***
+  </details>
+</details>
+
+
+
+> SQL Server é o SGBDR da Microsoft em T‑SQL — com hierarquia de quatro camadas ***(servidor → banco → schema → tabela),*** arquivos físicos gerenciáveis (.mdf e .ldf) e funcionalidades avançadas, sendo a edição Developer ideal para estudos; os fundamentos de SQL são comuns a todos os bancos, mas cada um tem seu “sotaque” e particularidades arquitetônicas.

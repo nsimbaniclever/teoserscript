@@ -1,0 +1,341 @@
+---
+title: "Sua Aula de SQL Server"
+description: "Introdução ao SSMS"
+references:
+  - author: "BEN-GAN, Itzik"
+    title: "T-SQL Fundamentals"
+    year: 2015
+    edition: "3. ed."
+    publisher: "Microsoft Press"
+    url: "https://learn.microsoft.com/en-us/ssms/sql-server-management-studio-ssms"
+  - author: "MICROSOFT"
+    title: "SQL Server Management Studio keyboard shortcuts"
+    year: 2015
+    url: "https://learn.microsoft.com/en-us/ssms/sql-server-management-studio-keyboard-shortcuts"
+  - author: "ORACLE"
+    title: "MySQL Workbench Manual"
+    year: 2026
+    url: "https://dev.mysql.com/doc/workbench/en/"
+---
+
+
+# Como Usar o SSMS: A Interface
+
+## Introdução
+
+&emsp;&emsp;&emsp; Após instalação do SQL Server e o **SSMS (SQL Server Management Studio)** instalados na máquina. Agora vem a parte que trava todo iniciante: **abrir o programa e não fazer ideia de onde clicar**. Esta aula existe para resolver exatamente isso — ela é um passeio guiado, passo a passo, pela interface do SSMS, com figuras que mostram **exatamente onde está cada coisa**. <br><br>
+
+&emsp;&emsp;&emsp;Pense no SSMS como a **cabine de pilotagem de um avião**. O avião (o SQL Server) é o motor que faz o trabalho pesado. A cabine (o SSMS) é onde o leitor senta, lê os instrumentos, aperta os botões e toma as decisões. Quem não conhece os instrumentos da cabine voa "no escuro" — mesmo com o avião perfeito. A regra desta aula é simples: em cada figura, o elemento que estamos explicando está **destacado com um retângulo vermelho** (ou verde, quando for uma região geral). Olhe o destaque, compare com a sua tela, localize o mesmo elemento no seu SSMS — e só depois continue a leitura. <br><br>
+
+&emsp;&emsp;&emsp;**Atenção à pegadinha clássica de iniciante:** o SSMS **não é** o SQL Server. Ele é apenas um **cliente** — um controle remoto apontando para a TV. Se o serviço do SQL Server estiver parado, o SSMS abre normalmente, mas nenhuma conexão funciona. O equivalente no mundo MySQL é o **MySQL Workbench**: cliente de um lado, servidor (`mysqld`) do outro. <br><br>
+
+&emsp;&emsp;&emsp;Duas observações antes de começar. Primeira: as figuras desta aula foram feitas no **tema escuro** e em **português** — se o seu SSMS estiver em outro tema ou idioma, os nomes podem variar um pouco, mas a posição dos elementos é a mesma. Segunda: esta aula segue a lógica de um professor experiente — **primeiro o básico** (conectar, conhecer a tela, escrever, executar, salvar), **depois os conceitos avançados** (atalhos de profissional, comparação com o Workbench). Não pule etapas: cada passo usa o anterior.
+
+## Primeiro Passo: Conectar ao Servidor
+
+&emsp;&emsp;&emsp;Você acabou de instalar o SSMS e abre o programa pela primeira vez. O que aparece? Uma janela pedindo para **conectar** a um servidor — porque, como vimos, o SSMS é só o cliente: antes de fazer qualquer coisa, ele precisa saber **qual servidor** ele vai comandar. <br><br>
+
+<details>
+  <summary>Ver a Janela de Conectar</summary>
+<img src="/imagens/ssms-01-conectar.png" alt="Janela Conectar do SSMS" style="max-width: 100%; height: auto; border-radius: 8px; margin: 1.5rem auto; display: block; box-shadow: 0 4px 12px rgba(0,0,0,0.15);" />
+</details>
+
+&emsp;&emsp;&emsp;Observe a figura acima. Os três elementos que importam neste momento estão numerados:
+
+- ***① Nome do Servidor:*** o endereço do SQL Server que está rodando na sua máquina. Em uma instalação padrão com SQL Server Express ou LocalDB, o nome geralmente é `(localdb)\MSSQLLocalDB`, `localhost` ou `SEUNOME-PC\SQLEXPRESS`. O SSMS normalmente já preenche com a conexão mais recente — se aparecer algo na caixa, teste com o que está lá.
+- ***② Autenticação:** **Autenticação do Windows*** usa o seu login do Windows — sem digitar senha. É o padrão mais simples para estudar. A alternativa é a **Autenticação do SQL Server** (login `sa` e senha definidos na instalação), que você usará quando o servidor estiver em outra máquina ou em hospedagem.
+- ***③ Botão Conectar:*** quando o nome e a autenticação estiverem certos, clique nele — é o botão destacado em vermelho na figura.
+
+|Campo|O que colocar|Explicação|
+|---|---|---|
+|**Tipo de servidor**|Database Engine|O tipo de serviço. Database Engine é o motor SQL propriamente dito|
+|**Nome do Servidor**|`localhost` ou `.\SQLEXPRESS`|`localhost` para a instância padrão; `.\SQLEXPRESS` para a instância Express|
+|**Autenticação**|Autenticação do Windows|Usa seu login do Windows — ideal para estudo, sem digitar senha|
+|**Autenticação**|Autenticação do SQL Server|Login e senha criados no próprio SQL Server (ex.: usuário `sa`)|
+
+&emsp;&emsp;&emsp;**Analogia:** o Nome do Servidor é o **endereço do prédio**, a Autenticação é o **crachá na portaria**. Endereço errado, você bate na porta errada; crachá inválido, a portaria barra você — mesmo no prédio certo. <br><br>
+
+&emsp;&emsp;&emsp;**Se der erro de conexão**, não entre em pânico: 90% dos casos são um destes três problemas — o nome do servidor está errado (experimente `(localdb)\MSSQLLocalDB` ou `localhost\SQLEXPRESS`), o **serviço** do SQL Server está parado (verifique em Serviços do Windows, como vimos na aula de instalação), ou você está usando Autenticação do SQL Server com uma senha que não definiu (troque para Autenticação do Windows). A mensagem de erro que aparece costuma dizer qual dos três é o seu caso.
+
+## Conhecendo a Tela: Visão Geral
+
+&emsp;&emsp;&emsp;Conexão feita, o SSMS abre a tela principal. À primeira vista são muitos elementos — mas na verdade a interface tem **quatro regiões funcionais**, e é só isso que você precisa enxergar agora.
+
+<details>
+  <summary>Ver a Visão Geral da Tela</summary>
+<img src="/imagens/ssms-02-visao-geral.png" alt="Visão geral da tela do SSMS com a barra de menus e ferramentas destacada em verde" style="max-width: 100%; height: auto; border-radius: 8px; margin: 1.5rem auto; display: block; box-shadow: 0 4px 12px rgba(0,0,0,0.15);" />
+</details>
+
+&emsp;&emsp;&emsp;Na figura acima, o retângulo verde destaca a **região de comandos**: a barra de menus (Arquivo, Editar, Exibir, Ferramentas...) e logo abaixo a **barra de ferramentas**, com os botões que você mais vai usar — inclusive a Nova Consulta, que é o próximo passo. O restante da tela se divide em: à esquerda, o **Pesquisador de Objetos** (a árvore do servidor, que veremos em detalhe mais adiante); ao centro, a grande área em branco — é lá que o **editor de consultas** abre quando você pede; e embaixo, quando existir, o painel de **resultados e mensagens**. <br><br>
+
+&emsp;&emsp;&emsp;O mesmo mapa, em versão esquemática:
+
+<details>
+<summary>Layout Do SSMS</summary>
+
+```text
++--------------------------------------------------------------+
+|  [Menus e Barra de Ferramentas: Nova Consulta, Executar ...] |
++---------------------------+----------------------------------+
+|                           |                                  |
+|   PESQUISADOR DE OBJETOS  |      EDITOR DE CONSULTAS         |
+|   (árvore do servidor)    |      (onde você escreve SQL)     |
+|   - Bancos de Dados       |                                  |
+|   - Segurança             |                                  |
+|   - Objetos de Servidor   |                                  |
+|   - Replicação            |                                  |
+|                           |                                  |
++---------------------------+----------------------------------+
+|   RESULTADOS | MENSAGENS  (resultados das queries)          |
++--------------------------------------------------------------+
+|   Propriedades / Gerenciador de Soluções                     |
++--------------------------------------------------------------+
+```
+</details>
+
+&emsp;&emsp;&emsp;**Analogia:** a barra de ferramentas é a mesa de um marceneiro — cada ferramenta tem um lugar fixo, e com o tempo sua mão vai direto nela sem pensar. Ninguém decora a cabine de um dia para o outro; você usa, e a interface vai ficando familiar. <br><br>
+
+&emsp;&emsp;&emsp;**Dica de sobrevivência:** se algum painel sumir (acontece!), recupere pelo menu **Exibir**: Pesquisador de Objetos, Gerenciador de Soluções, Janela de Propriedades — todos estão lá. O **F7** abre os Detalhes do Pesquisador de Objetos, a versão "detalhada" da árvore, em grade.
+
+## Onde Se Escreve SQL: Nova Consulta
+
+&emsp;&emsp;&emsp;O SQL Server está conectado, a tela está mapeada — e agora, onde se digita SQL? A resposta é: no **editor de consultas**. Para abrir ele, existe um botão que você vai clicar milhares de vezes na vida: o botão **Nova Consulta**.
+
+<details>
+  <summary>Ver o Botão Nova Consulta</summary>
+<img src="/imagens/ssms-03-nova-consulta.png" alt="Botão Nova Consulta destacado em vermelho na barra de ferramentas" style="max-width: 100%; height: auto; border-radius: 8px; margin: 1.5rem auto; display: block; box-shadow: 0 4px 12px rgba(0,0,0,0.15);" />
+</details>
+
+&emsp;&emsp;&emsp;Na figura acima, o retângulo vermelho está sobre o botão **Nova Consulta**, na barra de ferramentas (em versões do SSMS no idioma inglês, ele aparece como *New Query*; o atalho é `Ctrl+N`). Clique nele e observe duas coisas acontecendo: uma **aba nova** abre na área central do programa, com um cursor piscando esperando o seu SQL — e, junto com a aba, aparece a **barra do editor de consultas**, com dois elementos que valem ouro: um **menu suspenso** onde você escolhe em qual banco de dados a consulta vai rodar (o padrão é `master`) e os botões **Executar** e **Analisar**, que veremos já já. <br><br>
+
+&emsp;&emsp;&emsp;O editor ainda tem dois aliados que você vai agradecer para sempre. O **IntelliSense** completa nomes de tabelas e colunas enquanto você digita — como o autocomplete do celular. E a **coloração de sintaxe** separa o código aos olhos: palavras-chave em azul, strings em vermelho, comentários em verde. Cada aba é um script independente — você pode ter vários abertos ao mesmo tempo (por exemplo, um script de criação de tabelas e outro de testes). O nome da aba começa como `SQLQuery1.sql`, `SQLQuery2.sql` e assim por diante, na ordem em que você abre.
+
+## A Primeira Consulta: Escrever e Executar
+
+&emsp;&emsp;&emsp;Hora do momento que separa o curioso do usuário de banco de dados: digitar SQL e executar. Para não depender de tabelas que ainda não existem, vamos usar uma consulta contra o banco do sistema — sem risco de quebrar nada.
+
+<details>
+  <summary>Ver o Editor com a Primeira Query</summary>
+<img src="/imagens/ssms-04-editor-executar.png" alt="Editor de consultas com SQL digitado e o botão Executar destacado em vermelho" style="max-width: 100%; height: auto; border-radius: 8px; margin: 1.5rem auto; display: block; box-shadow: 0 4px 12px rgba(0,0,0,0.15);" />
+</details>
+
+<details>
+  <summary>Exemplo de T-SQL</summary>
+
+```sql
+-- Primeira consulta: o que existe neste servidor?
+SELECT @@VERSION AS VersaoDoServidor;
+GO
+SELECT name FROM sys.databases;
+```
+
+</details>
+
+&emsp;&emsp;&emsp;Na figura acima, o editor já tem o SQL digitado e o retângulo vermelho marca o botão **Executar** — o mesmo que o atalho **F5** aciona. Clique nele (ou aperte F5) e o SSMS envia o lote inteiro ao servidor, que devolve o resultado. Se preferir conferir o código antes de gastar o processamento, use o botão ao lado, **Analisar** (*Parse*): ele só valida a sintaxe, sem executar. <br><br>
+
+&emsp;&emsp;&emsp;**Regra de segurança de iniciante:** **selecione** o trecho que quer executar antes de apertar F5. Se o script tem 200 linhas e você quer testar só 3, executar sem selecionar roda tudo — inclusive aquele `DELETE` de teste que estava no fim do arquivo. <br><br>
+
+&emsp;&emsp;&emsp;**Atenção à pegadinha clássica:** executou a query e apareceu "Consultas concluídas com êxito", mas nenhuma tabela apareceu? Verifique qual banco está selecionado no menu suspenso do editor. O erro clássico "NomeDeObjeto inválido" acontece simplesmente porque o objeto existe no banco `Loja`, mas o editor está apontando para `master`. Sempre confira o dropdown antes de culpar o comando.
+
+## Lendo o Resultado: Grade e Mensagens
+
+&emsp;&emsp;&emsp;A consulta executou — e o resultado aparece **embaixo do editor**, dividido em painéis que você precisa saber interpretar desde o primeiro dia.
+
+<details>
+  <summary>Ver a Grade de Resultados</summary>
+<img src="/imagens/ssms-05-resultados.png" alt="Grade de resultados destacada em vermelho abaixo do editor de consultas" style="max-width: 100%; height: auto; border-radius: 8px; margin: 1.5rem auto; display: block; box-shadow: 0 4px 12px rgba(0,0,0,0.15);" />
+</details>
+
+&emsp;&emsp;&emsp;Na figura acima, o retângulo vermelho está na **grade de resultados** (painel *Resultados*): cada consulta que devolve linhas aparece ali, com os nomes das colunas no cabeçalho. Ao lado dela fica a aba **Mensagens** — onde o servidor conversa com você: contagem de linhas afetadas, avisos, erros. Regra de ouro: **quando algo falha, a resposta está em Mensagens**, não na grade. <br><br>
+
+&emsp;&emsp;&emsp;**Atenção:** a mensagem clássica *"(1 linha afetada)"* na aba Mensagens é o recibo da sua operação — é por ela que você confirma que o `UPDATE` afetou 1 linha e não 1 milhão. Quem aperta F5 e só olha a grade sem ler Mensagens perde erros silenciosos. <br><br>
+
+&emsp;&emsp;&emsp;Três recursos da grade que economizam horas: clicar com o botão direito na grade e escolher **Copiar com Cabeçalhos** para levar os dados ao Excel já com nomes de coluna; o botão de **salvar em arquivo** (CSV ou texto) na mesma janela de contexto, para entregar relatórios; e o painel **Propriedades** (tecla F4), que mostra os detalhes do objeto selecionado — tabela, coluna ou conexão. <br><br>
+
+&emsp;&emsp;&emsp;E, para você entender o que acabou de acontecer, este é o caminho que o seu comando percorreu:
+
+<details>
+<summary>Fluxo de Execução no SSMS</summary>
+
+```mermaid
+graph LR
+    A[Editor de Consultas] -->|F5 / Executar| B[Cliente SSMS]
+    B -->|Lote T-SQL| C[Servidor SQL Server]
+    C -->|Resultado| D[Painel Resultados]
+    C -->|Mensagens e erros| E[Painel Mensagens]
+```
+</details>
+
+## A Árvore Do Servidor: Pesquisador de Objetos
+
+&emsp;&emsp;&emsp;O editor é onde você **escreve**; o **Pesquisador de Objetos** (à esquerda, atalho F8) é onde você **enxerga o servidor**. Ele é uma árvore hierárquica — e ela reproduz exatamente a hierarquia que você aprendeu: Servidor → Banco de Dados → Schema → Tabela.
+
+<details>
+  <summary>Ver o Pesquisador de Objetos</summary>
+<img src="/imagens/ssms-06-object-explorer.png" alt="Árvore do Pesquisador de Objetos com o nó Bancos de Dados destacado em vermelho" style="max-width: 100%; height: auto; border-radius: 8px; margin: 1.5rem auto; display: block; box-shadow: 0 4px 12px rgba(0,0,0,0.15);" />
+</details>
+
+&emsp;&emsp;&emsp;Na figura acima, o retângulo vermelho marca o nó **Bancos de Dados** — expanda-o (clique no sinal **+** ao lado) e você verá os bancos do sistema (`master`, `model`, `msdb`, `tempdb`) e, mais adiante no curso, os seus próprios bancos. No topo da árvore ficam as pastas de nível de servidor — cada uma com um papel:
+
+- **Bancos de Dados** — os bancos do servidor (os "andares" do prédio).
+- **Segurança** — logins do servidor e papéis. Aqui mora a segurança: quem pode entrar.
+- **Objetos de Servidor** — servidores vinculados (conexões com outros servidores).
+- **Replicação** — configurações de replicação de dados entre servidores.
+- **Gerenciamento** — planos de manutenção, backups, monitor de atividade.
+- **XEvent Profiler** — rastreamento de eventos para diagnóstico avançado.
+
+&emsp;&emsp;&emsp;**Analogia:** o Pesquisador de Objetos é a **planta do prédio na parede da portaria** — você navega pelos andares (bancos), pelas gavetas (schemas) e pelas pastas (tabelas) sem digitar nada. <br><br>
+
+&emsp;&emsp;&emsp;O botão direito do mouse é o coração do Pesquisador de Objetos. Em cima de um banco: **Nova Consulta** abre o editor já apontando para aquele banco (adeus, erro de dropdown), **Tarefas → Backup** dispara o backup que estudaremos no bloco de administração. Em cima de uma tabela: **Scriptar Tabela como → CREATE para → Nova Janela** faz o SSMS escrever o SQL da tabela para você — o melhor jeito de **aprender SQL lendo SQL que funciona**. O botão de **atualizar** (o ícone de reciclagem no topo da árvore) refresca a visão quando você criou algo fora dele.
+
+## Protegendo Seu Trabalho: Salvar o Script
+
+&emsp;&emsp;&emsp;Detalhe pequeno que já derrubou muitos iniciantes: o que você digita no editor **não fica salvo sozinho**. A aba `SQLQuery1.sql*` com um **asterisco** no nome é o aviso do SSMS de que há alterações não salvas — feche a janela e o seu SQL vai embora, sem diálogo de confirmação.
+
+<details>
+  <summary>Ver o Botão Salvar</summary>
+<img src="/imagens/ssms-07-salvar.png" alt="Aba do script com asterisco e o botão Salvar destacado em vermelho" style="max-width: 100%; height: auto; border-radius: 8px; margin: 1.5rem auto; display: block; box-shadow: 0 4px 12px rgba(0,0,0,0.15);" />
+</details>
+
+&emsp;&emsp;&emsp;Na figura acima, o retângulo vermelho está sobre o ícone de **disquete (Salvar)** na barra de ferramentas — o equivalente do **Ctrl+S**. O script sai como arquivo `.sql`, que abre em qualquer ferramenta de banco do mundo. **Boa prática desde o primeiro dia:** crie uma pasta para os seus scripts (algo como `MeusScripts`) e salve cada exercício com nome que diga o que ele faz — `aula01-primeira-consulta.sql`. Daqui a seis meses, esse hábito vale um curso inteiro. <br><br>
+
+&emsp;&emsp;&emsp;**Atenção:** salvar o **script** não tem nada a ver com salvar os **dados**. O arquivo `.sql` guarda apenas o seu código; os dados moram no banco, no servidor — e a proteção deles é o **backup**, que já ganhou destaque nas aulas anteriores e tem aula própria no bloco de administração.
+
+## Atalhos Que Valem Por Dia
+
+&emsp;&emsp;&emsp;Com o básico dominado, chegou a hora dos recursos de profissional. Todo profissional tem um mantra: **pare de usar o mouse para tudo**. Agora que você já usou cada recurso na prática, os atalhos se fixam sozinhos:
+
+|Atalho|O que faz|Quando usar|
+|---|---|---|
+|**F5** ou `Ctrl+Shift+E`|Executa o lote selecionado (ou o inteiro)|Depois de digitar ou revisar SQL|
+|**Ctrl+N**|Nova consulta (nova aba)|Cada tarefa nova merece aba nova|
+|**F8**|Abre o Pesquisador de Objetos|Quando o painel da esquerda sumir|
+|**F7**|Detalhes do Pesquisador de Objetos (visão em grade)|Inspecionar muitos objetos de uma vez|
+|**F4**|Janela de Propriedades|Inspecionar tabela, coluna ou conexão|
+|**Ctrl+K, Ctrl+C** / `Ctrl+K, Ctrl+U`|Comenta / descomenta o trecho selecionado|Desativar temporariamente uma linha de código|
+|**Ctrl+F**|Busca dentro do editor|Localizar um objeto ou comando no script|
+|**Ctrl+L**|Mostra o plano de execução estimado|Antes de rodar query pesada (Bloco de performance)|
+|**Ctrl+Shift+R**|Atualiza o cache local (refresh IntelliSense)|Quando o IntelliSense insiste em erro que não existe|
+|**Ctrl+S**|Salva o script atual|Sempre — antes de fechar qualquer aba|
+
+&emsp;&emsp;&emsp;Um hábito profissional que vale ouro: **selecione um trecho** do script e aperte F5 — o SSMS executa **só a seleção**. É assim que se testa um `UPDATE` arriscado isolado do resto do script, sem rodar 200 linhas por engano.
+
+## Duas Cabines, Mesma Lógica: SSMS e MySQL Workbench
+
+&emsp;&emsp;&emsp;Agora que você conhece a cabine por dentro, a comparação com o mundo MySQL fica fácil de enxergar — e ela é o seu mapa quando trocar de ferramenta:
+
+|Conceito|SSMS|MySQL Workbench|
+|---|---|---|
+|O que é|Cliente do SQL Server|Cliente do MySQL Server|
+|Árvore de objetos|Pesquisador de Objetos (com Segurança, Replicação...)|Painel Navigator/SCHEMAS (só bancos e tabelas)|
+|Executar query|`F5` / botão Executar|`Ctrl+Enter` (seleção) / `Ctrl+Shift+Enter` (tudo)|
+|Hierarquia mostrada|Servidor → Banco → Schema → Tabela|Servidor → Banco (Schema) → Tabela|
+|Visualizar plano de execução|Botão de plano de execução estimado (Ctrl+L)|Visual Explain (com uma clicada na barra)|
+|Ferramenta adicional|Backup/restauração gráfico, Activity Monitor|Administração de usuários, Modelagem (EER)|
+|Peso e velocidade|Mais pesado (ferramenta completa)|Mais leve e multiplataforma|
+
+&emsp;&emsp;&emsp;Repare na hierarquia: no Workbench, o painel SCHEMAS mostra `Empresa` → `Clientes` diretamente, sem a gaveta do schema entre o banco e a tabela. O trabalho mental é o mesmo — muda só o teclado e o número de camadas.
+
+## Erros Clássicos Da Primeira Semana
+
+- **"Não consigo conectar"** — o serviço está parado ou o nome do servidor está errado. Revise o primeiro passo: teste `(localdb)\MSSQLLocalDB` e `localhost\SQLEXPRESS`.
+- **"NomeDeObjeto inválido"** — a tabela existe, mas o editor aponta para o banco errado. Olhe o dropdown acima do editor e o truque do botão direito no banco → Nova Consulta.
+- **Executar sem selecionar** — apertar F5 com o script inteiro carregado roda tudo, inclusive comandos perigosos. Sempre selecione o que quer testar.
+- **Achei que o GO era SQL** — não é: é comando do cliente, instrução para o SSMS separar o lote. O MySQL não o conhece — como vimos na aula do GO.
+- **Conectar no servidor errado** — a barra de cor no canto do Pesquisador de Objetos indica a instância. Duas conexões abertas (local e do trabalho) e o comando no banco errado — clássico.
+- **Perdi o script** — a aba com asterisco não estava salva. Ctrl+S desde já, e a pasta `MeusScripts`.
+- **Coletei tudo, nada executou** — você apertou o botão Analisar (Parse), não o Executar. Analisar valida; Executar roda.
+- **Ignorar a aba Mensagens** — erros e avisos moram lá. Grade vazia + mensagem de erro = query falhou, não "não tem dados".
+- **Usar a interface para tudo** — clicar em Nova Tabela e preencher formulários parece fácil, mas o SQL gerado é genérico. O profissional escreve o DDL à mão — e aprende de verdade.
+
+## Exercicios
+
+<details>
+  <summary>1. O SSMS é o SQL Server em si?</summary>
+  A) Sim: SSMS e SQL Server são o mesmo programa com nomes diferentes.  <br>
+  B) Não: o SSMS é um cliente gráfico; o SQL Server é o serviço (servidor) que armazena os dados.  <br>
+  C) Sim, mas apenas na edição Express.  <br>
+  D) Não: o SSMS é o servidor, e o SQL Server é o cliente.  <br>
+  <details><summary>Resposta Correcta</summary>
+  ***resultado certo: B***
+   </details>
+</details>
+
+<details>
+  <summary>2. Qual botão da barra de ferramentas abre o editor onde você digita SQL?</summary>
+  A) Conectar  <br>
+  B) Nova Consulta  <br>
+  C) Executar  <br>
+  D) Analisar  <br>
+  <details><summary>Resposta Correcta</summary>
+  ***resultado certo: B***
+   </details>
+</details>
+
+<details>
+  <summary>3. Ao instalar a edição Express do SQL Server, qual é o formato do nome do servidor na conexão?</summary>
+  A) `localhost:1433`  <br>
+  B) `.\SQLEXPRESS`  <br>
+  C) `sqlserver.local`  <br>
+  D) `sa@localhost`  <br>
+  <details><summary>Resposta Correcta</summary>
+  ***resultado certo: B***
+   </details>
+</details>
+
+<details>
+  <summary>4. Qual é a diferença entre os botões Executar e Analisar?</summary>
+  A) Analisar executa mais rápido; Executar executa com mais segurança.  <br>
+  B) Executar salva o script; Analisar envia ao servidor.  <br>
+  C) Executar envia e roda o SQL no servidor; Analisar apenas valida a sintaxe, sem executar.  <br>
+  D) São dois nomes para o mesmo botão.  <br>
+  <details><summary>Resposta Correcta</summary>
+  ***resultado certo: C***
+   </details>
+</details>
+
+<details>
+  <summary>5. Onde você lê as mensagens de erro do servidor quando algo falha?</summary>
+  A) Na grade de Resultados, sempre.  <br>
+  B) Na aba Mensagens, ao lado da grade de Resultados.  <br>
+  C) No Pesquisador de Objetos.  <br>
+  D) No menu Arquivo → Propriedades.  <br>
+  <details><summary>Resposta Correcta</summary>
+  ***resultado certo: B***
+   </details>
+</details>
+
+<details>
+  <summary>6. Por que é importante selecionar o trecho da query antes de apertar F5?</summary>
+  A) Porque sem seleção o SSMS não executa nada.  <br>
+  B) Porque sem seleção o SSMS executa o lote inteiro — inclusive comandos perigosos como DELETE de teste.  <br>
+  C) Porque a seleção ativa o IntelliSense.  <br>
+  D) Porque o SSMS salva automaticamente o que está selecionado.  <br>
+  <details><summary>Resposta Correcta</summary>
+  ***resultado certo: B***
+   </details>
+</details>
+
+<details>
+  <summary>7. O asterisco no nome da aba do editor (SQLQuery1.sql*) significa que:</summary>
+  A) O script contém comandos perigosos.  <br>
+  B) O script é somente leitura.  <br>
+  C) Há alterações não salvas no script.  <br>
+  D) O script já foi executado com sucesso.  <br>
+  <details><summary>Resposta Correcta</summary>
+  ***resultado certo: C***
+  </details>
+</details>
+
+<details>
+  <summary>8. Qual o equivalente do Pesquisador de Objetos no MySQL Workbench?</summary>
+  A) O painel Navigator/SCHEMAS, à esquerda.  <br>
+  B) O painel Output, abaixo do editor.  <br>
+  C) O Visual Explain.  <br>
+  D) O MySQL Server Configuration Tool.  <br>
+  <details><summary>Resposta Correcta</summary>
+  ***resultado certo: A***
+  </details>
+</details>
+
+> Agora você sabe usar o SSMS de verdade: conectar ao servidor pela janela Conectar, enxergar as quatro regiões da tela, abrir o editor com **Nova Consulta**, digitar SQL e rodar com **Executar (F5)**, ler os resultados na grade e os erros em **Mensagens**, explorar o servidor pelo **Pesquisador de Objetos** e proteger cada script com **Ctrl+S**. Com o básico no bolso, você também conheceu os atalhos de profissional e a cabine irmã do mundo MySQL, o Workbench. A interface deixou de ser um obstáculo — virou sua cabine de pilotagem. Na próxima aula, ela finalmente recebe o primeiro comando de construção do curso: o `CREATE DATABASE`, o primeiro tijolo do seu armazém.

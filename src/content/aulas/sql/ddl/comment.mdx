@@ -1,0 +1,390 @@
+---
+title: "Documentando o Armazém: Comentários no MySQL, SQL Server e PostgreSQL"
+description: "Aula sobre COMMENT nos três principais SGBDs: comentários de código (--, #, /* */), comentários de documentação de objetos (COMMENT, Extended Properties) e como consultá-los — porque armazém bem etiquetado é armazém que sobrevive ao próximo turno."
+
+references:
+  - author: "Oracle / MySQL Documentation"
+    title: "Comment Syntax — MySQL 8.0 Reference Manual"
+    url: "https://dev.mysql.com/doc/refman/8.0/en/comments.html"
+  - author: "Microsoft Documentation"
+    title: "sp_addextendedproperty (Transact-SQL) — SQL Server"
+    url: "https://learn.microsoft.com/en-us/sql/relational-databases/system-stored-procedures/sp-addextendedproperty-transact-sql"
+  - author: "PostgreSQL Documentation"
+    title: "COMMENT — PostgreSQL 17 Documentation"
+    url: "https://www.postgresql.org/docs/current/sql-comment.html"
+---
+
+# <center>COMMENT</center>
+
+## O Que É COMMENT?
+
+&emsp;&emsp;&emsp;Comentário é **texto que o banco ignora na execução** — mas que
+as pessoas leem. E no mundo dos bancos de dados existem **duas camadas de
+etiqueta** no armazém: a **nota no caderno de turno** (os comentários dentro
+do código SQL, que só quem lê o script enxerga) e a **placa gravada na
+prateleira** (a documentação que fica presa ao objeto — tabela, coluna,
+view — e pode ser consultada por qualquer pessoa que inspecionar a estrutura).
+
+&emsp;&emsp;&emsp;As duas camadas resolvem problemas diferentes:
+
+| Camada | Onde vive | Quem lê | Para que serve |
+|---|---|---|---|
+| **Comentário de código** | Dentro do script (`--`, `#`, `/* */`) | Quem lê o código | Explicar o **porquê** de uma decisão, avisar pegadinhas |
+| **Comentário de objeto** | Gravado no catálogo do banco | Quem inspeciona a estrutura (desenvolvedores, DBAs, ferramentas) | Documentar o **que é** a tabela/coluna para sempre |
+
+&emsp;&emsp;&emsp;Nesta aula, vamos dominar as duas camadas nos três SGBDs — porque
+cada um tem sua própria gramática para etiquetar o armazém.
+
+---
+
+## COMMENT no MySQL
+
+### Comentários de código: as três formas
+
+&emsp;&emsp;&emsp;O MySQL aceita **três estilos** de comentário no código:
+
+```sql
+-- Este é um comentário de linha (padrão ANSI SQL)
+# Este também é um comentário de linha (estilo exclusivo do MySQL)
+/* Este é um comentário de bloco,
+   que atravessa várias linhas */
+***SELECT*** 1; -- comentário no fim da linha
+```
+
+&emsp;&emsp;&emsp;**Pegadinha clássica:** o `--` exige **um espaço depois dos dois
+traços**. Sem o espaço, o MySQL não reconhece como comentário:
+
+```sql
+***SELECT*** 1; --comentario SEM espaço: ERRO de sintaxe
+***SELECT*** 1; -- comentario COM espaço: funciona
+```
+
+&emsp;&emsp;&emsp;**Detalhe que você vai encontrar no mundo real:** ao abrir um dump
+gerado pelo `mysqldump`, você verá comentários estranhos como
+`/*!40101 SET ...*/`. São os **comentários executáveis**: o conteúdo entre
+`/*!` e `*/` é **executado** pelo MySQL (o número indica a versão mínima),
+mas ignorado por outros bancos — o truque que torna os dumps portáveis.
+
+### COMMENT em tabela e coluna
+
+&emsp;&emsp;&emsp;A placa gravada na prateleira: o MySQL permite anexar um
+`COMMENT` diretamente na criação da tabela e de cada coluna:
+
+```sql
+***CREATE TABLE*** livros (
+    id        ***INT*** COMMENT 'Identificador único do livro',
+    titulo    ***VARCHAR(100)*** COMMENT 'Título completo da obra',
+    valor     ***DECIMAL(10,2)*** COMMENT 'Preço de capa em reais'
+) COMMENT = 'Catálogo de livros da livraria';
+```
+
+&emsp;&emsp;&emsp;E para atualizar depois, o `ALTER TABLE`:
+
+```sql
+-- Alterar o comentário da tabela
+***ALTER TABLE*** livros COMMENT = 'Catálogo principal — atualizado em 2025';
+
+-- Alterar o comentário de uma coluna
+***ALTER TABLE*** livros
+    ***MODIFY COLUMN*** valor ***DECIMAL(10,2)*** COMMENT 'Preço promocional em reais';
+```
+
+> **Atenção:** para alterar **só o comentário** de uma coluna, o `MODIFY
+> COLUMN` exige a **definição completa** da coluna de novo — tipo incluído.
+> E se você redefinir a coluna **sem** repetir o `COMMENT`, o comentário
+> antigo **some**: o MODIFY substitui a definição inteira.
+
+```sql
+-- ERRO comum: redefinir sem o COMMENT apaga a etiqueta
+***ALTER TABLE*** livros
+    ***MODIFY COLUMN*** valor ***DECIMAL(10,3)***; -- o COMMENT anterior foi perdido
+
+-- Para limpar um comentário: string vazia
+***ALTER TABLE*** livros
+    ***MODIFY COLUMN*** valor ***DECIMAL(10,2)*** COMMENT '';
+```
+
+### Consultando os comentários
+
+```sql
+-- A forma mais direta: ver o CREATE completo, etiquetas inclusas
+***SHOW CREATE TABLE*** livros;
+
+-- Colunas com os comentários visíveis
+***SHOW FULL COLUMNS FROM*** livros;
+
+-- Via INFORMATION_SCHEMA (o dicionário de dados)
+***SELECT*** COLUMN_NAME, COLUMN_COMMENT
+***FROM*** INFORMATION_SCHEMA.COLUMNS
+***WHERE*** TABLE_NAME = 'livros';
+```
+
+---
+
+## COMMENT no SQL Server
+
+### Comentários de código: com aninhamento
+
+&emsp;&emsp;&emsp;O T-SQL aceita `--` e `/* */` — **sem** o `#` do MySQL. E tem uma
+particularidade que o diferencia dos outros dois: **permite aninhar** blocos
+`/* */`:
+
+```sql
+-- Comentário de linha (padrão ANSI SQL)
+/* Bloco de comentário
+   em várias linhas */
+
+/* E o SQL Server aceita aninhamento:
+   /* bloco interno */
+   o bloco externo continua aqui */
+***SELECT*** 1;
+```
+
+&emsp;&emsp;&emsp;Nos outros dois SGBDs, o **primeiro** `*/` fecha o comentário — o
+aninhamento só existe no T-SQL.
+
+### Documentação de objetos: Extended Properties
+
+&emsp;&emsp;&emsp;Aqui está a diferença de arquitetura: o SQL Server **não tem** um
+comando `COMMENT ON`. A placa gravada na prateleira vive nas **Extended
+Properties** — propriedades estendidas que podem ser anexadas a quase
+qualquer objeto, com o nome de propriedade **`MS_Description`** como padrão
+de mercado (é o nome que o SSMS usa no campo *Description*).
+
+```sql
+-- Documentar a tabela
+***EXEC*** sp_addextendedproperty
+    @name      = N'MS_Description',
+    @value     = N'Catálogo de livros da livraria',
+    @level0type = N'SCHEMA',  @level0name = N'dbo',
+    @level1type = N'TABLE',   @level1name = N'livros';
+
+-- Documentar uma coluna (repare na hierarquia: schema -> tabela -> coluna)
+***EXEC*** sp_addextendedproperty
+    @name      = N'MS_Description',
+    @value     = N'Preço de capa em reais',
+    @level0type = N'SCHEMA',  @level0name = N'dbo',
+    @level1type = N'TABLE',   @level1name = N'livros',
+    @level2type = N'COLUMN',  @level2name = N'valor';
+```
+
+&emsp;&emsp;&emsp;A hierarquia de níveis é o coração do mecanismo: **nível 0** (o
+schema), **nível 1** (a tabela), **nível 2** (a coluna) — cada propriedade
+fica presa à cadeia completa de donos.
+
+```sql
+-- Atualizar uma descrição existente
+***EXEC*** sp_updateextendedproperty
+    @name      = N'MS_Description',
+    @value     = N'Preço promocional em reais',
+    @level0type = N'SCHEMA',  @level0name = N'dbo',
+    @level1type = N'TABLE',   @level1name = N'livros',
+    @level2type = N'COLUMN',  @level2name = N'valor';
+
+-- Remover uma descrição
+***EXEC*** sp_dropextendedproperty
+    @name      = N'MS_Description',
+    @level0type = N'SCHEMA',  @level0name = N'dbo',
+    @level1type = N'TABLE',   @level1name = N'livros',
+    @level2type = N'COLUMN',  @level2name = N'valor';
+```
+
+### Consultando as descrições
+
+```sql
+-- Via função nativa
+***SELECT*** objname, value
+***FROM*** ::fn_listextendedproperty(
+    'MS_Description', 'schema', 'dbo', 'table', 'livros', 'column', ***DEFAULT***);
+
+-- Via views de catálogo (mais flexível)
+***SELECT*** p.name, p.value
+***FROM*** sys.extended_properties p
+***WHERE*** p.major_id = OBJECT_ID('dbo.livros');
+```
+
+&emsp;&emsp;&emsp;E no **SSMS**: clique com o botão direito na tabela ou coluna →
+*Propriedades* → o campo **Description** mostra (e permite editar) a
+descrição. O atalho gráfico existe — mas vale o aviso de sempre: o que você
+clica no gráfico não entra no versionamento do projeto; o script sim.
+
+---
+
+## COMMENT no PostgreSQL
+
+### Comentários de código: sem aninhamento
+
+&emsp;&emsp;&emsp;O PostgreSQL aceita `--` e `/* */` — e aqui vale o comportamento
+do padrão SQL: o **primeiro** `*/` fecha o comentário, sem aninhamento:
+
+```sql
+-- Comentário de linha (padrão ANSI SQL)
+/* Bloco de comentário em várias linhas */
+
+/* O primeiro */ encerra o comentário
+***SELECT*** 1; -- e esta linha NÃO está dentro de comentário nenhum
+```
+
+&emsp;&emsp;&emsp;Esse detalhe derruba scripts no mundo real: alguém "desativa" um
+bloco com `/*` para testar, e uma linha que parecia comentada continua
+**executando**.
+
+### COMMENT ON: a placa nativa e uniforme
+
+&emsp;&emsp;&emsp;O PostgreSQL tem o que os outros não têm: um comando **`COMMENT ON`**
+nativo, com a mesma gramática para **todos** os tipos de objeto:
+
+```sql
+***COMMENT ON TABLE*** livros ***IS*** 'Catálogo de livros da livraria';
+***COMMENT ON COLUMN*** livros.valor ***IS*** 'Preço de capa em reais';
+***COMMENT ON COLUMN*** livros.titulo ***IS*** 'Título completo da obra';
+***COMMENT ON SCHEMA*** vendas ***IS*** 'Esquema comercial';
+***COMMENT ON VIEW*** vw_livros_caros ***IS*** 'Livros com preço acima de 100';
+```
+
+&emsp;&emsp;&emsp;Para apagar uma etiqueta, o valor especial é **`IS NULL`** — a
+placa sai, o objeto fica:
+
+```sql
+***COMMENT ON COLUMN*** livros.valor ***IS NULL***;
+```
+
+### Consultando os comentários
+
+```sql
+-- No psql: o + mostra as descrições de tabela...
+\d+ livros
+
+-- ...e de colunas
+\d+ livros
+
+-- Via SQL: o catálogo interno pg_description
+***SELECT*** c.column_name, col_description(c.ordinal_position::regclass, c.ordinal_position)
+***FROM*** information_schema.columns c
+***WHERE*** c.table_name = 'livros';
+
+-- Ou, de forma mais direta:
+***SELECT*** obj_description('livros'::regclass) ***AS*** comentario_tabela;
+```
+
+&emsp;&emsp;&emsp;Repare: o mesmo comando serve para tabela, coluna, view, schema
+e função — **uma gramática só**, no melhor estilo do padrão SQL.
+
+---
+
+## Regras e boas práticas (vale para os três)
+
+- **O comentário explica o PORQUÊ, não o que é óbvio.** `-- incrementa o
+  contador` ao lado de `contador = contador + 1` é ruído. `-- o estoque
+  pode ficar negativo por causa das vendas agendadas` é informação.
+- **Objeto sem descrição é dívida.** Toda tabela e toda coluna "de negócio"
+  merecem a placa gravada — quem chega depois (e você mesmo, em seis meses)
+  agradece.
+- **O comentário de código morre com o script; o de objeto fica no banco.**
+  Decisões permanentes vão no objeto; notas de passagem, no código.
+- **Nunca guarde segredo em comentário** — senhas, chaves de API e dados
+  sensíveis em comentário ficam visíveis em dumps, logs e versionamento.
+- **No MySQL, cuidado com o MODIFY COLUMN:** redefinir a coluna sem repetir
+  o `COMMENT` apaga a etiqueta.
+- **No SQL Server, prefira o script ao clique:** a Description editada no
+  SSMS não entra no versionamento; o `sp_addextendedproperty` sim.
+- **No PostgreSQL, o primeiro `*/` fecha tudo:** cuidado ao "desativar"
+  blocos grandes de código.
+
+## Comparativo final: etiquetar o armazém, três realidades
+
+| Aspecto | MySQL | SQL Server | PostgreSQL |
+|---|---|---|---|
+| Comentário de linha | `--` (com espaço) e `#` | `--` | `--` |
+| Comentário de bloco | `/* */` | `/* */` com aninhamento | `/* */` sem aninhamento |
+| Comando de documentação | `COMMENT =` no CREATE/ALTER | Extended Properties (`sp_addextendedproperty`) | `COMMENT ON ... IS` |
+| Aplica-se a | Tabela, coluna | Praticamente qualquer objeto | Tabela, coluna, view, schema, função... |
+| Como remover | `COMMENT = ''` | `sp_dropextendedproperty` | `IS NULL` |
+| Consulta | `SHOW CREATE TABLE`, `INFORMATION_SCHEMA` | `fn_listextendedproperty`, SSMS | `\d+`, `pg_description` |
+
+Repare: a intenção é a mesma nos três — deixar o armazém legível para quem
+vem depois — mas **cada SGBD tem sua própria gramática de etiqueta**: o
+MySQL grava a placa junto do `CREATE`, o SQL Server exige o mecanismo de
+propriedades estendidas com sua hierarquia de níveis, e o PostgreSQL
+centraliza tudo num único `COMMENT ON`. Saber mapear um conceito entre os
+três é o que distingue quem decora comandos de quem documenta de verdade.
+
+## Exercícios
+
+<details><summary>No MySQL, qual das linhas abaixo é um **comentário de linha
+válido**?</summary>
+
+A) `SELECT 1; --comentario`<br>
+B) `SELECT 1; # comentario`<br>
+C) `SELECT 1; -- comentario` e `SELECT 1; # comentario`<br>
+D) `SELECT 1; ** comentario`<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**C** — tanto o `--` (com o espaço obrigatório depois dos dois traços) quanto o `#` funcionam no MySQL. A opção A falha justamente por falta do espaço após o `--`.
+</details></details>
+
+<details><summary>Em um dump gerado pelo mysqldump, o que significa o comentário
+`/*!40101 SET @OLD_CHARACTER_SET_CLIENT=@@CHARACTER_SET_CLIENT */`?</summary>
+
+A) Um comentário que o MySQL ignora completamente<br>
+B) Um **comentário executável** — o MySQL executa o conteúdo; outros bancos ignoram<br>
+C) Um marcador de versão sem efeito algum<br>
+D) Um erro de sintaxe que o mysqldump deveria ter evitado<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**B** — os comentários executáveis `/*!...*/` são executados pelo MySQL (o número 40101 indica a versão mínima 4.1.1) e ignorados por outros SGBDs — é o que torna os dumps portáveis.
+</details></details>
+
+<details><summary>No SQL Server, qual mecanismo grava a documentação de uma tabela
+que fica visível no campo *Description* do SSMS?</summary>
+
+A) `COMMENT ON TABLE livros IS '...'`<br>
+B) `ALTER TABLE livros ADD COMMENT '...'`<br>
+C) **Extended Properties** com a propriedade `MS_Description` via `sp_addextendedproperty`<br>
+D) `EXEC sp_comment 'livros', '...'`<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**C** — o SQL Server não tem `COMMENT ON`; a documentação de objetos vive nas Extended Properties, e `MS_Description` é a propriedade que o SSMS exibe como *Description*.
+</details></details>
+
+<details><summary>No SQL Server, ao documentar uma **coluna**, a hierarquia de níveis
+do `sp_addextendedproperty` é:</summary>
+
+A) Coluna → Tabela (dois níveis, do mais específico para o geral)<br>
+B) **SCHEMA (nível 0) → TABLE (nível 1) → COLUMN (nível 2)**<br>
+C) Banco → Coluna (dois níveis)<br>
+D) Não existe hierarquia — basta o nome da coluna<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**B** — cada propriedade fica presa à cadeia completa de donos: nível 0 (schema), nível 1 (tabela) e nível 2 (coluna).
+</details></details>
+
+<details><summary>No PostgreSQL, como **remover** o comentário de uma coluna sem
+apagar a coluna?</summary>
+
+A) `DROP COMMENT ON COLUMN livros.valor;`<br>
+B) `ALTER COLUMN livros.valor REMOVE COMMENT;`<br>
+C) **`COMMENT ON COLUMN livros.valor IS NULL;`**<br>
+D) `COMMENT ON COLUMN livros.valor DELETE;`<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**C** — no PostgreSQL, `COMMENT ON ... IS NULL` remove a placa mantendo o objeto intacto.
+</details></details>
+
+---
+
+> "`COMMENT` é a etiqueta que sobrevive ao próximo turno: a nota no caderno de
+> turno explica o porquê para quem lê o script, e a placa gravada na prateleira
+> — `COMMENT` no MySQL, Extended Property no SQL Server, `COMMENT ON` no
+> PostgreSQL — documenta o objeto para sempre. Um armazém sem etiqueta funciona
+> até o dia em que alguém novo precisa encontrar as caixas."

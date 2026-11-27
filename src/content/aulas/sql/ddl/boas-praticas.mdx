@@ -1,0 +1,738 @@
+---
+title: "Simulado DDL - Salada Russa (90 Questões)"
+description: "90 Exercícios de DDL totalmente aleatórios: temas, bancos e níveis misturados"
+---
+
+# 🎲 Simulado DDL - Salada Russa
+
+> Resolva os exercícios abaixo. A ordem é completamente aleatória.
+> **Legenda:** 🟢 Básica | 🟡 Média | 🔴 Avançada
+
+## 🎯 Desafios Aleatórios
+
+### 1. TRUNCATE com FK (PostgreSQL)
+<Exercicio 
+  id="ex-1"
+  nivel="avancada"
+  pergunta="No PostgreSQL, você tentou executar <code>TRUNCATE TABLE clientes;</code>, mas recebeu erro porque a tabela <code>pedidos</code> tem uma FK apontando para ela. Como resolver com um único comando?"
+  respostaOficial="TRUNCATE TABLE clientes CASCADE;"
+/>
+
+### 2. Criar Banco Case-Insensitive (MySQL)
+<Exercicio 
+  id="ex-2"
+  nivel="basica"
+  pergunta="No MySQL, crie um banco de dados chamado <code>escola</code> que considere a palavra <code>casa</code> e <code>CASA</code> como a mesma."
+  respostaOficial="CREATE DATABASE escola <br> CHARACTER SET utf8mb4 <br> COLLATE utf8mb4_0900_ai_ci;"
+/>
+
+### 3. Adicionar Coluna com Posição (SQL Server)
+<Exercicio 
+  id="ex-3"
+  nivel="media"
+  pergunta="No SQL Server, adicione a coluna <code>matricula</code> na tabela <code>alunos</code>."
+  respostaOficial="ALTER TABLE alunos <br> ADD matricula VARCHAR(20);"
+/>
+
+### 4. Criar Índice GIN (PostgreSQL)
+<Exercicio 
+  id="ex-4"
+  nivel="avancada"
+  pergunta="No PostgreSQL, crie um índice do tipo <code>GIN</code> na coluna <code>documento</code> (JSONB) da tabela <code>arquivos</code>."
+  respostaOficial="CREATE INDEX idx_doc_gin <br> ON arquivos USING GIN (documento);"
+/>
+
+### 5. Comentário de Linha (MySQL)
+<Exercicio 
+  id="ex-5"
+  nivel="basica"
+  pergunta="No MySQL, escreva um SQL que selecione todos os alunos e tenha um comentário explicando o que ele faz."
+  respostaOficial="-- Seleciona todos os alunos <br> SELECT * FROM alunos;"
+/>
+
+### 6. Renomear Coluna (SQL Server)
+<Exercicio 
+  id="ex-6"
+  nivel="media"
+  pergunta="No SQL Server, renomeie a coluna <code>nome</code> para <code>nome_completo</code> na tabela <code>clientes</code>."
+  respostaOficial="EXEC sp_rename 'clientes.nome', <br> 'nome_completo', 'COLUMN';"
+/>
+
+### 7. Drop If Exists (PostgreSQL)
+<Exercicio 
+  id="ex-7"
+  nivel="basica"
+  pergunta="No PostgreSQL, remova a tabela <code>tabela_antiga</code> apenas se ela existir."
+  respostaOficial="DROP TABLE IF EXISTS tabela_antiga;"
+/>
+
+### 8. ON DELETE CASCADE (MySQL)
+<Exercicio 
+  id="ex-8"
+  nivel="avancada"
+  pergunta="No MySQL, crie a tabela <code>pedidos</code> que referencia <code>clientes</code>. Se um cliente for deletado, todos os seus pedidos também devem ser deletados."
+  respostaOficial="CREATE TABLE pedidos <br> (id INT AUTO_INCREMENT PRIMARY KEY, <br> cliente_id INT, <br> valor DECIMAL(10,2), <br> FOREIGN KEY (cliente_id) <br> REFERENCES clientes(id) <br> ON DELETE CASCADE);"
+/>
+
+### 9. Truncate Table (SQL Server)
+<Exercicio 
+  id="ex-9"
+  nivel="basica"
+  pergunta="No SQL Server, esvazie completamente a tabela <code>logs_acesso</code>, mantendo sua estrutura."
+  respostaOficial="TRUNCATE TABLE logs_acesso;"
+/>
+
+### 10. Criar Tabela com SERIAL (PostgreSQL)
+<Exercicio 
+  id="ex-10"
+  nivel="media"
+  pergunta="No PostgreSQL, crie a tabela <code>categorias</code> onde o <code>id</code> deve ser gerado automaticamente."
+  respostaOficial="CREATE TABLE categorias <br> (id SERIAL PRIMARY KEY, <br> nome VARCHAR(100) NOT NULL);"
+/>
+
+### 11. Adicionar PK (MySQL)
+<Exercicio 
+  id="ex-11"
+  nivel="avancada"
+  pergunta="No MySQL, a tabela <code>categorias</code> já existe, mas sem chave primária. Adicione uma PK na coluna <code>id</code>."
+  respostaOficial="ALTER TABLE categorias <br> ADD PRIMARY KEY (id);"
+/>
+
+### 12. Criar Banco Simples (SQL Server)
+<Exercicio 
+  id="ex-12"
+  nivel="basica"
+  pergunta="No SQL Server, crie um banco de dados chamado <code>escola</code>."
+  respostaOficial="CREATE DATABASE escola;"
+/>
+
+### 13. Criar Índice Único (PostgreSQL)
+<Exercicio 
+  id="ex-13"
+  nivel="media"
+  pergunta="No PostgreSQL, crie um índice único na coluna <code>email</code> da tabela <code>usuarios</code>."
+  respostaOficial="CREATE UNIQUE INDEX idx_email_usuarios <br> ON usuarios(email);"
+/>
+
+### 14. Criar Tabela com BLOB (MySQL)
+<Exercicio 
+  id="ex-14"
+  nivel="avancada"
+  pergunta="No MySQL, crie a tabela <code>documentos</code> que armazena arquivos PDF em formato binário."
+  respostaOficial="CREATE TABLE documentos <br> (id INT AUTO_INCREMENT PRIMARY KEY, <br> nome_arquivo VARCHAR(255), <br> arquivo BLOB);"
+/>
+
+### 15. Adicionar Coluna (PostgreSQL)
+<Exercicio 
+  id="ex-15"
+  nivel="basica"
+  pergunta="No PostgreSQL, adicione a coluna <code>telefone</code> (VARCHAR(20)) na tabela <code>alunos</code>."
+  respostaOficial="ALTER TABLE alunos <br> ADD COLUMN telefone VARCHAR(20);"
+/>
+
+### 16. Índice com INCLUDE (SQL Server)
+<Exercicio 
+  id="ex-16"
+  nivel="media"
+  pergunta="No SQL Server, crie um índice na coluna <code>departamento_id</code> e inclua a coluna <code>salario</code> para evitar leitura da tabela."
+  respostaOficial="CREATE INDEX idx_depto_salario <br> ON funcionarios(departamento_id) <br> INCLUDE (salario);"
+/>
+
+### 17. Comentário em Coluna (MySQL)
+<Exercicio 
+  id="ex-17"
+  nivel="avancada"
+  pergunta="No MySQL, crie a tabela <code>usuarios</code> com uma coluna <code>status</code> que tenha um comentário explicando seus valores ('1=Ativo, 0=Inativo')."
+  respostaOficial="CREATE TABLE usuarios <br> (id INT AUTO_INCREMENT PRIMARY KEY, <br> status TINYINT COMMENT '1=Ativo, 0=Inativo');"
+/>
+
+### 18. Drop Table (PostgreSQL)
+<Exercicio 
+  id="ex-18"
+  nivel="basica"
+  pergunta="No PostgreSQL, remova completamente a tabela <code>logs_acesso</code> do banco de dados."
+  respostaOficial="DROP TABLE logs_acesso;"
+/>
+
+### 19. Criar Tabela com Identity (SQL Server)
+<Exercicio 
+  id="ex-19"
+  nivel="media"
+  pergunta="No SQL Server, crie a tabela <code>categorias</code> onde o <code>id</code> deve ser gerado automaticamente pelo banco."
+  respostaOficial="CREATE TABLE categorias <br> (id INT IDENTITY(1,1) PRIMARY KEY, <br> nome VARCHAR(100) NOT NULL);"
+/>
+
+### 20. Chave Estrangeira (MySQL)
+<Exercicio 
+  id="ex-20"
+  nivel="avancada"
+  pergunta="No MySQL, crie a tabela <code>telefones</code> que possui <code>id</code> (PK) e <code>aluno_id</code> (FK que aponta para a tabela <code>alunos</code>)."
+  respostaOficial="CREATE TABLE telefones <br> (id INT AUTO_INCREMENT PRIMARY KEY, <br> aluno_id INT, <br> FOREIGN KEY (aluno_id) <br> REFERENCES alunos(id));"
+/>
+
+### 21. Criar Banco IF NOT EXISTS (PostgreSQL)
+<Exercicio 
+  id="ex-21"
+  nivel="basica"
+  pergunta="No PostgreSQL, crie o banco <code>rh</code> apenas se ele ainda não existir. (Dica: o comando não suporta IF NOT EXISTS, então use o comando base)."
+  respostaOficial="CREATE DATABASE rh;"
+/>
+
+### 22. Modificar Tipo de Dado (SQL Server)
+<Exercicio 
+  id="ex-22"
+  nivel="media"
+  pergunta="No SQL Server, o campo <code>nome</code> da tabela <code>alunos</code> era VARCHAR(100). Aumente para VARCHAR(200)."
+  respostaOficial="ALTER TABLE alunos <br> ALTER COLUMN nome VARCHAR(200);"
+/>
+
+### 23. Truncate vs Delete (MySQL)
+<Exercicio 
+  id="ex-23"
+  nivel="avancada"
+  pergunta="No MySQL, qual a diferença principal entre <code>TRUNCATE TABLE alunos;</code> e <code>DELETE FROM alunos;</code>?"
+  respostaOficial="O TRUNCATE é DDL, remove todas as linhas de forma rápida e não pode ser desfeito. <br> O DELETE é DML, remove linha a linha e pode ser desfeito com ROLLBACK."
+/>
+
+### 24. Renomear Tabela (PostgreSQL)
+<Exercicio 
+  id="ex-24"
+  nivel="basica"
+  pergunta="No PostgreSQL, renomeie a tabela <code>alunos</code> para <code>estudantes</code>."
+  respostaOficial="ALTER TABLE alunos <br> RENAME TO estudantes;"
+/>
+
+### 25. Criar Tabela com Check (MySQL)
+<Exercicio 
+  id="ex-25"
+  nivel="media"
+  pergunta="No MySQL, crie a tabela <code>produtos</code> onde o <code>preco</code> deve ser sempre maior que zero."
+  respostaOficial="CREATE TABLE produtos <br> (id INT AUTO_INCREMENT PRIMARY KEY, <br> nome VARCHAR(100), <br> preco DECIMAL(10,2) <br> CHECK (preco > 0));"
+/>
+
+### 26. Drop Database (SQL Server)
+<Exercicio 
+  id="ex-26"
+  nivel="avancada"
+  pergunta="No SQL Server, remova completamente o banco de dados <code>escola_teste</code>. (Dica: você não pode estar conectado a ele)."
+  respostaOficial="DROP DATABASE escola_teste;"
+/>
+
+### 27. Adicionar Coluna (MySQL)
+<Exercicio 
+  id="ex-27"
+  nivel="basica"
+  pergunta="No MySQL, adicione a coluna <code>telefone</code> (VARCHAR(20)) na tabela <code>alunos</code>."
+  respostaOficial="ALTER TABLE alunos <br> ADD telefone VARCHAR(20);"
+/>
+
+### 28. Criar Índice Composto (PostgreSQL)
+<Exercicio 
+  id="ex-28"
+  nivel="media"
+  pergunta="No PostgreSQL, crie um índice composto nas colunas <code>sobrenome</code> e <code>nome</code> da tabela <code>funcionarios</code>."
+  respostaOficial="CREATE INDEX idx_nome_completo_func <br> ON funcionarios(sobrenome, nome);"
+/>
+
+### 29. Extended Properties (SQL Server)
+<Exercicio 
+  id="ex-29"
+  nivel="avancada"
+  pergunta="No SQL Server, adicione uma descrição (<code>MS_Description</code>) à tabela <code>clientes</code>."
+  respostaOficial="EXEC sp_addextendedproperty <br> @name = N'MS_Description', <br> @value = N'Tabela de clientes', <br> @level0type = N'SCHEMA', @level0name = dbo, <br> @level1type = N'TABLE', @level1name = clientes;"
+/>
+
+### 30. Comentário de Bloco (MySQL)
+<Exercicio 
+  id="ex-30"
+  nivel="basica"
+  pergunta="No MySQL, escreva um SQL com um bloco de comentário de múltiplas linhas."
+  respostaOficial="/* Este script cria a estrutura inicial */ <br> CREATE DATABASE escola;"
+/>
+
+### 31. Renomear Tabela (SQL Server)
+<Exercicio 
+  id="ex-31"
+  nivel="basica"
+  pergunta="No SQL Server, renomeie a tabela <code>alunos</code> para <code>estudantes</code>."
+  respostaOficial="EXEC sp_rename 'alunos', 'estudantes';"
+/>
+
+### 32. Criar Tabela com Unique Composto (PostgreSQL)
+<Exercicio 
+  id="ex-32"
+  nivel="avancada"
+  pergunta="No PostgreSQL, crie a tabela <code>avaliacoes</code> onde um mesmo <code>usuario_id</code> não pode avaliar o mesmo <code>filme_id</code> duas vezes."
+  respostaOficial="CREATE TABLE avaliacoes <br> (id SERIAL PRIMARY KEY, <br> usuario_id INT, <br> filme_id INT, <br> nota INT, <br> UNIQUE (usuario_id, filme_id));"
+/>
+
+### 33. Criar Banco Case-Insensitive (MySQL)
+<Exercicio 
+  id="ex-33"
+  nivel="media"
+  pergunta="No MySQL, crie um banco de dados chamado <code>escola</code> que considere a palavra <code>casa</code> e <code>CASA</code> como a mesma."
+  respostaOficial="CREATE DATABASE escola <br> CHARACTER SET utf8mb4 <br> COLLATE utf8mb4_0900_ai_ci;"
+/>
+
+### 34. Truncate Table (PostgreSQL)
+<Exercicio 
+  id="ex-34"
+  nivel="basica"
+  pergunta="No PostgreSQL, esvazie completamente a tabela <code>logs_acesso</code>, mantendo sua estrutura."
+  respostaOficial="TRUNCATE TABLE logs_acesso;"
+/>
+
+### 35. Adicionar Constraint (SQL Server)
+<Exercicio 
+  id="ex-35"
+  nivel="avancada"
+  pergunta="No SQL Server, adicione uma constraint <code>CHECK</code> na tabela <code>produtos</code> para garantir que <code>estoque >= 0</code>."
+  respostaOficial="ALTER TABLE produtos <br> ADD CONSTRAINT chk_estoque <br> CHECK (estoque >= 0);"
+/>
+
+### 36. Criar Índice (MySQL)
+<Exercicio 
+  id="ex-36"
+  nivel="media"
+  pergunta="No MySQL, crie um índice na coluna <code>nome</code> da tabela <code>clientes</code>."
+  respostaOficial="CREATE INDEX idx_nome_clientes <br> ON clientes(nome);"
+/>
+
+### 37. Criar Tabela com Default (SQL Server)
+<Exercicio 
+  id="ex-37"
+  nivel="basica"
+  pergunta="No SQL Server, crie a tabela <code>usuarios</code> com <code>id</code> (IDENTITY), <code>nome</code> e <code>data_cadastro</code> que deve ser preenchida com a data atual se nada for passado."
+  respostaOficial="CREATE TABLE usuarios <br> (id INT IDENTITY(1,1) PRIMARY KEY, <br> nome VARCHAR(100), <br> data_cadastro DATETIME DEFAULT GETDATE());"
+/>
+
+### 38. Drop Table (MySQL)
+<Exercicio 
+  id="ex-38"
+  nivel="avancada"
+  pergunta="No MySQL, remova completamente a tabela <code>logs_acesso</code> do banco de dados."
+  respostaOficial="DROP TABLE logs_acesso;"
+/>
+
+### 39. Renomear Coluna (PostgreSQL)
+<Exercicio 
+  id="ex-39"
+  nivel="media"
+  pergunta="No PostgreSQL, renomeie a coluna <code>nome</code> para <code>nome_completo</code> na tabela <code>clientes</code>."
+  respostaOficial="ALTER TABLE clientes <br> RENAME COLUMN nome TO nome_completo;"
+/>
+
+### 40. Criar Tabela com FK (SQL Server)
+<Exercicio 
+  id="ex-40"
+  nivel="basica"
+  pergunta="No SQL Server, crie a tabela <code>telefones</code> que possui <code>id</code> (PK) e <code>aluno_id</code> (FK que aponta para a tabela <code>alunos</code>)."
+  respostaOficial="CREATE TABLE telefones <br> (id INT IDENTITY(1,1) PRIMARY KEY, <br> aluno_id INT, <br> FOREIGN KEY (aluno_id) <br> REFERENCES alunos(id));"
+/>
+
+### 41. Criar Banco IF NOT EXISTS (PostgreSQL)
+<Exercicio 
+  id="ex-41"
+  nivel="avancada"
+  pergunta="No PostgreSQL, crie o banco <code>rh</code> apenas se ele ainda não existir. (Dica: o comando não suporta IF NOT EXISTS, então use o comando base)."
+  respostaOficial="CREATE DATABASE rh;"
+/>
+
+### 42. Modificar Tipo de Dado (MySQL)
+<Exercicio 
+  id="ex-42"
+  nivel="basica"
+  pergunta="No MySQL, na tabela <code>alunos</code>, o campo <code>nome</code> era VARCHAR(100). Aumente para VARCHAR(200)."
+  respostaOficial="ALTER TABLE alunos <br> MODIFY COLUMN nome VARCHAR(200);"
+/>
+
+### 43. Criar Índice com INCLUDE (PostgreSQL)
+<Exercicio 
+  id="ex-43"
+  nivel="media"
+  pergunta="No PostgreSQL, crie um índice na coluna <code>departamento_id</code> e inclua a coluna <code>salario</code> (usando INCLUDE)."
+  respostaOficial="CREATE INDEX idx_depto_salario <br> ON funcionarios(departamento_id) <br> INCLUDE (salario);"
+/>
+
+### 44. Comentário em Coluna (SQL Server)
+<Exercicio 
+  id="ex-44"
+  nivel="avancada"
+  pergunta="No SQL Server, adicione uma descrição (<code>MS_Description</code>) à tabela <code>clientes</code>."
+  respostaOficial="EXEC sp_addextendedproperty <br> @name = N'MS_Description', <br> @value = N'Tabela de clientes', <br> @level0type = N'SCHEMA', @level0name = dbo, <br> @level1type = N'TABLE', @level1name = clientes;"
+/>
+
+### 45. Drop If Exists (MySQL)
+<Exercicio 
+  id="ex-45"
+  nivel="basica"
+  pergunta="No MySQL, remova a tabela <code>tabela_antiga</code> apenas se ela existir."
+  respostaOficial="DROP TABLE IF EXISTS tabela_antiga;"
+/>
+
+### 46. Criar Tabela com Auto-Incremento (PostgreSQL)
+<Exercicio 
+  id="ex-46"
+  nivel="media"
+  pergunta="No PostgreSQL, crie a tabela <code>categorias</code> onde o <code>id</code> deve ser gerado automaticamente."
+  respostaOficial="CREATE TABLE categorias <br> (id SERIAL PRIMARY KEY, <br> nome VARCHAR(100) NOT NULL);"
+/>
+
+### 47. Chave Primária Composta (SQL Server)
+<Exercicio 
+  id="ex-47"
+  nivel="avancada"
+  pergunta="No SQL Server, crie a tabela <code>matriculas</code> que relaciona <code>aluno_id</code> e <code>curso_id</code>, onde a chave primária é a junção dos dois."
+  respostaOficial="CREATE TABLE matriculas <br> (aluno_id INT, <br> curso_id INT, <br> data_matricula DATE, <br> PRIMARY KEY (aluno_id, curso_id));"
+/>
+
+### 48. Adicionar PK (MySQL)
+<Exercicio 
+  id="ex-48"
+  nivel="basica"
+  pergunta="No MySQL, a tabela <code>categorias</code> já existe, mas sem chave primária. Adicione uma PK na coluna <code>id</code>."
+  respostaOficial="ALTER TABLE categorias <br> ADD PRIMARY KEY (id);"
+/>
+
+### 49. Comentário de Bloco (PostgreSQL)
+<Exercicio 
+  id="ex-49"
+  nivel="media"
+  pergunta="No PostgreSQL, escreva um SQL com um bloco de comentário de múltiplas linhas."
+  respostaOficial="/* Este script cria a estrutura inicial */ <br> CREATE DATABASE escola;"
+/>
+
+### 50. Criar Tabela com Check (MySQL)
+<Exercicio 
+  id="ex-50"
+  nivel="avancada"
+  pergunta="No MySQL, crie a tabela <code>produtos</code> onde o <code>preco</code> deve ser sempre maior que zero."
+  respostaOficial="CREATE TABLE produtos <br> (id INT AUTO_INCREMENT PRIMARY KEY, <br> nome VARCHAR(100), <br> preco DECIMAL(10,2) <br> CHECK (preco > 0));"
+/>
+
+### 51. Renomear Tabela (MySQL)
+<Exercicio 
+  id="ex-51"
+  nivel="basica"
+  pergunta="No MySQL, renomeie a tabela <code>alunos</code> para <code>estudantes</code>."
+  respostaOficial="RENAME TABLE alunos <br> TO estudantes;"
+/>
+
+### 52. Índice GIN (PostgreSQL)
+<Exercicio 
+  id="ex-52"
+  nivel="media"
+  pergunta="No PostgreSQL, crie um índice do tipo <code>GIN</code> na coluna <code>documento</code> (JSONB) da tabela <code>arquivos</code>."
+  respostaOficial="CREATE INDEX idx_doc_gin <br> ON arquivos USING GIN (documento);"
+/>
+
+### 53. Criar Banco Simples (SQL Server)
+<Exercicio 
+  id="ex-53"
+  nivel="avancada"
+  pergunta="No SQL Server, crie um banco de dados chamado <code>escola</code>."
+  respostaOficial="CREATE DATABASE escola;"
+/>
+
+### 54. Remover Coluna (MySQL)
+<Exercicio 
+  id="ex-54"
+  nivel="basica"
+  pergunta="No MySQL, remova a coluna <code>cpf</code> da tabela <code>clientes</code>."
+  respostaOficial="ALTER TABLE clientes <br> DROP COLUMN cpf;"
+/>
+
+### 55. Truncate vs Delete (PostgreSQL)
+<Exercicio 
+  id="ex-55"
+  nivel="media"
+  pergunta="No PostgreSQL, qual a diferença principal entre <code>TRUNCATE TABLE alunos;</code> e <code>DELETE FROM alunos;</code>?"
+  respostaOficial="O TRUNCATE é DDL, remove todas as linhas de forma rápida e não pode ser desfeito. <br> O DELETE é DML, remove linha a linha e pode ser desfeito com ROLLBACK."
+/>
+
+### 56. Criar Tabela com BLOB (SQL Server)
+<Exercicio 
+  id="ex-56"
+  nivel="avancada"
+  pergunta="No SQL Server, crie a tabela <code>documentos</code> que armazena arquivos PDF em formato binário."
+  respostaOficial="CREATE TABLE documentos <br> (id INT PRIMARY KEY, <br> nome_arquivo VARCHAR(255), <br> arquivo VARBINARY(MAX));"
+/>
+
+### 57. Drop Database (PostgreSQL)
+<Exercicio 
+  id="ex-57"
+  nivel="basica"
+  pergunta="No PostgreSQL, remova completamente o banco de dados <code>escola_teste</code>. (Dica: você não pode estar conectado a ele)."
+  respostaOficial="DROP DATABASE escola_teste;"
+/>
+
+### 58. Adicionar Coluna (SQL Server)
+<Exercicio 
+  id="ex-58"
+  nivel="media"
+  pergunta="No SQL Server, adicione a coluna <code>matricula</code> na tabela <code>alunos</code>."
+  respostaOficial="ALTER TABLE alunos <br> ADD matricula VARCHAR(20);"
+/>
+
+### 59. Unique Composto (MySQL)
+<Exercicio 
+  id="ex-59"
+  nivel="avancada"
+  pergunta="No MySQL, crie a tabela <code>avaliacoes</code> onde um mesmo <code>usuario_id</code> não pode avaliar o mesmo <code>filme_id</code> duas vezes."
+  respostaOficial="CREATE TABLE avaliacoes <br> (id INT AUTO_INCREMENT PRIMARY KEY, <br> usuario_id INT, <br> filme_id INT, <br> nota INT, <br> UNIQUE (usuario_id, filme_id));"
+/>
+
+### 60. Criar Banco IF NOT EXISTS (MySQL)
+<Exercicio 
+  id="ex-60"
+  nivel="basica"
+  pergunta="No MySQL, crie o banco <code>rh</code> apenas se ele ainda não existir."
+  respostaOficial="CREATE DATABASE IF NOT EXISTS rh;"
+/>
+
+
+### 61. Comentário de Bloco (SQL Server)
+<Exercicio 
+  id="ex-61"
+  nivel="media"
+  pergunta="No SQL Server, escreva um SQL com um bloco de comentário de múltiplas linhas."
+  respostaOficial="/* Este script cria a estrutura inicial */ <br> CREATE DATABASE escola;"
+/>
+
+### 62. Truncate Table (MySQL)
+<Exercicio 
+  id="ex-62"
+  nivel="basica"
+  pergunta="No MySQL, esvazie completamente a tabela <code>logs_acesso</code>, mantendo sua estrutura."
+  respostaOficial="TRUNCATE TABLE logs_acesso;"
+/>
+
+### 63. Criar Tabela com SERIAL (PostgreSQL)
+<Exercicio 
+  id="ex-63"
+  nivel="avancada"
+  pergunta="No PostgreSQL, crie a tabela <code>categorias</code> onde o <code>id</code> deve ser gerado automaticamente."
+  respostaOficial="CREATE TABLE categorias <br> (id SERIAL PRIMARY KEY, <br> nome VARCHAR(100) NOT NULL);"
+/>
+
+### 64. Adicionar Coluna com Posição (SQL Server)
+<Exercicio 
+  id="ex-64"
+  nivel="media"
+  pergunta="No SQL Server, adicione a coluna <code>matricula</code> na tabela <code>alunos</code>."
+  respostaOficial="ALTER TABLE alunos <br> ADD matricula VARCHAR(20);"
+/>
+
+### 65. Drop Table (PostgreSQL)
+<Exercicio 
+  id="ex-65"
+  nivel="basica"
+  pergunta="No PostgreSQL, remova completamente a tabela <code>logs_acesso</code> do banco de dados."
+  respostaOficial="DROP TABLE logs_acesso;"
+/>
+
+### 66. Criar Índice Único (MySQL)
+<Exercicio 
+  id="ex-66"
+  nivel="avancada"
+  pergunta="No MySQL, crie um índice único na coluna <code>email</code> da tabela <code>usuarios</code>."
+  respostaOficial="CREATE UNIQUE INDEX idx_email_usuarios <br> ON usuarios(email);"
+/>
+
+### 67. Comentário de Linha (PostgreSQL)
+<Exercicio 
+  id="ex-67"
+  nivel="media"
+  pergunta="No PostgreSQL, escreva um SQL que selecione todos os alunos e tenha um comentário explicando o que ele faz."
+  respostaOficial="-- Seleciona todos os alunos <br> SELECT * FROM alunos;"
+/>
+
+### 68. Criar Banco Case-Insensitive (MySQL)
+<Exercicio 
+  id="ex-68"
+  nivel="basica"
+  pergunta="No MySQL, crie um banco de dados chamado <code>escola</code> que considere a palavra <code>casa</code> e <code>CASA</code> como a mesma."
+  respostaOficial="CREATE DATABASE escola <br> CHARACTER SET utf8mb4 <br> COLLATE utf8mb4_0900_ai_ci;"
+/>
+
+### 69. Criar Tabela com Default (SQL Server)
+<Exercicio 
+  id="ex-69"
+  nivel="avancada"
+  pergunta="No SQL Server, crie a tabela <code>usuarios</code> com <code>id</code> (IDENTITY), <code>nome</code> e <code>data_cadastro</code> que deve ser preenchida com a data atual se nada for passado."
+  respostaOficial="CREATE TABLE usuarios <br> (id INT IDENTITY(1,1) PRIMARY KEY, <br> nome VARCHAR(100), <br> data_cadastro DATETIME DEFAULT GETDATE());"
+/>
+
+### 70. Renomear Coluna (SQL Server)
+<Exercicio 
+  id="ex-70"
+  nivel="media"
+  pergunta="No SQL Server, renomeie a coluna <code>nome</code> para <code>nome_completo</code> na tabela <code>clientes</code>."
+  respostaOficial="EXEC sp_rename 'clientes.nome', <br> 'nome_completo', 'COLUMN';"
+/>
+
+### 71. Criar Tabela com Unique Composto (PostgreSQL)
+<Exercicio 
+  id="ex-71"
+  nivel="avancada"
+  pergunta="No PostgreSQL, crie a tabela <code>avaliacoes</code> onde um mesmo <code>usuario_id</code> não pode avaliar o mesmo <code>filme_id</code> duas vezes."
+  respostaOficial="CREATE TABLE avaliacoes <br> (id SERIAL PRIMARY KEY, <br> usuario_id INT, <br> filme_id INT, <br> nota INT, <br> UNIQUE (usuario_id, filme_id));"
+/>
+
+### 72. Adicionar PK (MySQL)
+<Exercicio 
+  id="ex-72"
+  nivel="basica"
+  pergunta="No MySQL, a tabela <code>categorias</code> já existe, mas sem chave primária. Adicione uma PK na coluna <code>id</code>."
+  respostaOficial="ALTER TABLE categorias <br> ADD PRIMARY KEY (id);"
+/>
+
+### 73. Criar Tabela com Check (MySQL)
+<Exercicio 
+  id="ex-73"
+  nivel="media"
+  pergunta="No MySQL, crie a tabela <code>produtos</code> onde o <code>preco</code> deve ser sempre maior que zero."
+  respostaOficial="CREATE TABLE produtos <br> (id INT AUTO_INCREMENT PRIMARY KEY, <br> nome VARCHAR(100), <br> preco DECIMAL(10,2) <br> CHECK (preco > 0));"
+/>
+
+### 74. Renomear Tabela (PostgreSQL)
+<Exercicio 
+  id="ex-74"
+  nivel="avancada"
+  pergunta="No PostgreSQL, renomeie a tabela <code>alunos</code> para <code>estudantes</code>."
+  respostaOficial="ALTER TABLE alunos <br> RENAME TO estudantes;"
+/>
+
+### 75. Criar Banco IF NOT EXISTS (SQL Server)
+<Exercicio 
+  id="ex-75"
+  nivel="basica"
+  pergunta="No SQL Server, crie o banco <code>rh</code> apenas se ele ainda não existir."
+  respostaOficial="IF NOT EXISTS (SELECT name FROM sys.databases WHERE name = 'rh') <br> CREATE DATABASE rh;"
+/>
+
+### 76. Índice com INCLUDE (SQL Server)
+<Exercicio 
+  id="ex-76"
+  nivel="media"
+  pergunta="No SQL Server, crie um índice na coluna <code>departamento_id</code> e inclua a coluna <code>salario</code> para evitar leitura da tabela."
+  respostaOficial="CREATE INDEX idx_depto_salario <br> ON funcionarios(departamento_id) <br> INCLUDE (salario);"
+/>
+
+### 77. Comentário em Coluna (MySQL)
+<Exercicio 
+  id="ex-77"
+  nivel="avancada"
+  pergunta="No MySQL, crie a tabela <code>usuarios</code> com uma coluna <code>status</code> que tenha um comentário explicando seus valores ('1=Ativo, 0=Inativo')."
+  respostaOficial="CREATE TABLE usuarios <br> (id INT AUTO_INCREMENT PRIMARY KEY, <br> status TINYINT COMMENT '1=Ativo, 0=Inativo');"
+/>
+
+### 78. Adicionar Coluna (PostgreSQL)
+<Exercicio 
+  id="ex-78"
+  nivel="basica"
+  pergunta="No PostgreSQL, adicione a coluna <code>telefone</code> (VARCHAR(20)) na tabela <code>alunos</code>."
+  respostaOficial="ALTER TABLE alunos <br> ADD COLUMN telefone VARCHAR(20);"
+/>
+
+### 79. Criar Tabela com BLOB (MySQL)
+<Exercicio 
+  id="ex-79"
+  nivel="media"
+  pergunta="No MySQL, crie a tabela <code>documentos</code> que armazena arquivos PDF em formato binário."
+  respostaOficial="CREATE TABLE documentos <br> (id INT AUTO_INCREMENT PRIMARY KEY, <br> nome_arquivo VARCHAR(255), <br> arquivo BLOB);"
+/>
+
+### 80. Truncate com FK (PostgreSQL)
+<Exercicio 
+  id="ex-80"
+  nivel="avancada"
+  pergunta="No PostgreSQL, você tentou executar <code>TRUNCATE TABLE clientes;</code>, mas recebeu erro porque a tabela <code>pedidos</code> tem uma FK apontando para ela. Como resolver com um único comando?"
+  respostaOficial="TRUNCATE TABLE clientes CASCADE;"
+/>
+
+### 81. Criar Banco Simples (MySQL)
+<Exercicio 
+  id="ex-81"
+  nivel="basica"
+  pergunta="No MySQL, crie um banco de dados chamado <code>escola</code>."
+  respostaOficial="CREATE DATABASE escola;"
+/>
+
+### 82. Chave Estrangeira (SQL Server)
+<Exercicio 
+  id="ex-82"
+  nivel="media"
+  pergunta="No SQL Server, crie a tabela <code>telefones</code> que possui <code>id</code> (PK) e <code>aluno_id</code> (FK que aponta para a tabela <code>alunos</code>)."
+  respostaOficial="CREATE TABLE telefones <br> (id INT IDENTITY(1,1) PRIMARY KEY, <br> aluno_id INT, <br> FOREIGN KEY (aluno_id) <br> REFERENCES alunos(id));"
+/>
+
+### 83. Drop If Exists (PostgreSQL)
+<Exercicio 
+  id="ex-83"
+  nivel="avancada"
+  pergunta="No PostgreSQL, remova a tabela <code>tabela_antiga</code> apenas se ela existir."
+  respostaOficial="DROP TABLE IF EXISTS tabela_antiga;"
+/>
+
+### 84. Comentário de Bloco (MySQL)
+<Exercicio 
+  id="ex-84"
+  nivel="basica"
+  pergunta="No MySQL, escreva um SQL com um bloco de comentário de múltiplas linhas."
+  respostaOficial="/* Este script cria a estrutura inicial */ <br> CREATE DATABASE escola;"
+/>
+
+### 85. Modificar Tipo de Dado (SQL Server)
+<Exercicio 
+  id="ex-85"
+  nivel="media"
+  pergunta="No SQL Server, o campo <code>nome</code> da tabela <code>alunos</code> era VARCHAR(100). Aumente para VARCHAR(200)."
+  respostaOficial="ALTER TABLE alunos <br> ALTER COLUMN nome VARCHAR(200);"
+/>
+
+### 86. Extended Properties (SQL Server)
+<Exercicio 
+  id="ex-86"
+  nivel="avancada"
+  pergunta="No SQL Server, adicione uma descrição (<code>MS_Description</code>) à tabela <code>clientes</code>."
+  respostaOficial="EXEC sp_addextendedproperty <br> @name = N'MS_Description', <br> @value = N'Tabela de clientes', <br> @level0type = N'SCHEMA', @level0name = dbo, <br> @level1type = N'TABLE', @level1name = clientes;"
+/>
+
+### 87. Criar Tabela com Identity (PostgreSQL)
+<Exercicio 
+  id="ex-87"
+  nivel="basica"
+  pergunta="No PostgreSQL, crie a tabela <code>categorias</code> onde o <code>id</code> deve ser gerado automaticamente pelo banco."
+  respostaOficial="CREATE TABLE categorias <br> (id SERIAL PRIMARY KEY, <br> nome VARCHAR(100) NOT NULL);"
+/>
+
+### 88. Índice Composto (MySQL)
+<Exercicio 
+  id="ex-88"
+  nivel="media"
+  pergunta="No MySQL, crie um índice composto nas colunas <code>sobrenome</code> e <code>nome</code> da tabela <code>funcionarios</code>."
+  respostaOficial="CREATE INDEX idx_nome_completo_func <br> ON funcionarios(sobrenome, nome);"
+/>
+
+### 89. Drop Table (SQL Server)
+<Exercicio 
+  id="ex-89"
+  nivel="avancada"
+  pergunta="No SQL Server, remova completamente a tabela <code>logs_acesso</code> do banco de dados."
+  respostaOficial="DROP TABLE logs_acesso;"
+/>
+
+### 90. Comentário de Linha (MySQL)
+<Exercicio 
+  id="ex-90"
+  nivel="basica"
+  pergunta="No MySQL, escreva um SQL que selecione todos os alunos e tenha um comentário explicando o que ele faz."
+  respostaOficial="-- Seleciona todos os alunos <br> SELECT * FROM alunos;"
+/>
+
+---
+
+## 🏁 Fim do Simulado de 90 Questões
+
+> **Parabéns!** Você concluiu a salada russa de DDL. Revise as respostas e pratique os comandos no seu ambiente. A prática é o que consolida o aprendizado.

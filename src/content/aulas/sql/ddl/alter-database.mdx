@@ -1,0 +1,517 @@
+# <center>ALTER DATABASE</center>
+
+## Introdução
+
+&emsp;&emsp;&emsp;**ALTER** é o comando DDL responsável por **modificar a estrutura de objetos existentes** no banco de dados — sem destruí-los e sem perder os dados que já estão lá. Enquanto o CREATE constrói algo do zero, o ALTER **reforma, amplia ou ajusta** o que já existe. Pense em uma **casa**:
+
+- **CREATE** = construir uma casa nova. Você escolhe o terreno, define quantos cômodos, onde ficam as portas e janelas. Tudo do zero.
+- **ALTER** = reformar a casa existente. Você pode: adicionar um novo cômodo (**ADD**), aumentar o tamanho de uma janela (**ALTER COLUMN**), remover uma parede que não serve mais (**DROP**), mudar a finalidade de um quarto (modificar tipo de dado).
+- **UPDATE** (importante!) = mudar os **móveis dentro da casa**. Trocar o sofá de lugar, substituir a geladeira. A estrutura da casa continua a mesma.
+
+&emsp;&emsp;&emsp;**O morador continua morando lá durante a reforma?** Depende. Algumas reformas (ALTER) são rápidas e não atrapalham. Outras exigem que o morador saia temporariamente (lock na tabela). Saber a diferença é essencial para não derrubar produção.
+
+&emsp;&emsp;&emsp;No armazém da nossa metáfora: **CREATE** = erguer o armazém do zero. **ALTER** = reformar o armazém (adicionar prateleiras, aumentar espaços). **DROP** = demolição total.
+
+### A diferença crítica: ALTER vs DROP
+
+| Aspecto | ALTER | DROP |
+|---|---|---|
+| **O que faz** | Modifica estrutura existente | Remove o objeto inteiro |
+| **Atinge dados?** | Não (exceto DROP COLUMN) | **Sim** (em objetos que contêm dados) |
+| **Pode perder dados?** | Apenas em DROP COLUMN | **Sempre** em DATABASE, TABLE, COLUMN |
+| **Pode ser desfeito?** | Não (sem backup) | Não (sem backup) |
+| **Objeto permanece?** | Sim (apenas modificado) | Não (desaparece completamente) |
+
+&emsp;&emsp;&emsp;**ALTER não é um comando único com sintaxe universal.** Existem **dezenas de operações diferentes**, e cada uma se aplica a um tipo de objeto: o que você faz com ALTER DATABASE é completamente diferente do que faz com ALTER TABLE ou ALTER USER. Nesta aula, o foco é o **ALTER DATABASE** — a reforma do armazém inteiro.
+
+---
+
+## Alter Database No SQL Server
+
+### As sete operações
+
+&emsp;&emsp;&emsp;O **ALTER DATABASE** no SQL Server é o comando utilizado para modificar as configurações, os arquivos e as propriedades de um banco de dados já existente. Diferente do CREATE DATABASE, que constrói um banco novo do zero, o ALTER DATABASE permite ajustar o comportamento e a estrutura física do banco **sem perder os dados armazenados**.
+
+&emsp;&emsp;&emsp;As operações possíveis são **sete**:
+
+- **SET** — modifica o comportamento do banco
+- **ADD FILE** — adiciona arquivo de dados secundário (.ndf)
+- **ADD LOG FILE** — adiciona arquivo de log (.ldf)
+- **REMOVE FILE** — remove um arquivo
+- **MODIFY FILE** — altera propriedades de um arquivo
+- **MODIFY NAME** — renomeia o banco
+- **COLLATE** — muda a collation do banco
+
+### 1. SET — o comportamento do banco
+
+&emsp;&emsp;&emsp;**SET** é a operação que modifica as **configurações comportamentais** do banco de dados. Ela não mexe em arquivos físicos nem renomeia o banco. Ela altera **como** o banco se comporta: se aceita ou não conexões, como trata o log de transações, se encolhe automaticamente, qual o nível de compatibilidade com versões anteriores do SQL Server, entre outras dezenas de opções.
+
+```sql
+***ALTER DATABASE*** nome_do_banco
+***SET*** opcao = valor;
+```
+
+&emsp;&emsp;&emsp;Exemplos práticos:
+
+```sql
+-- Ver o recovery model atual
+***SELECT*** name, recovery_model_desc ***FROM*** sys.databases ***WHERE*** name = 'teste';
+
+***USE*** teste
+***GO***
+
+-- Mudar para FULL (seguro, permite point-in-time recovery)
+***ALTER DATABASE*** teste ***SET*** RECOVERY ***FULL***;
+
+-- Mudar para SIMPLE (menos espaço em disco, mas sem recuperação ponto-a-ponto)
+***ALTER DATABASE*** teste ***SET*** RECOVERY ***SIMPLE***;
+
+-- Banco vira somente leitura (nenhuma inserção, update ou delete é permitido)
+***ALTER DATABASE*** teste ***SET*** ***READ_ONLY***;
+
+-- SQL Server 2019 (nível 150)
+***ALTER DATABASE*** Sales ***SET*** COMPATIBILITY_LEVEL = 150;
+```
+
+| Opção | Valores possíveis |
+|---|---|
+| `RECOVERY` | FULL, SIMPLE, BULK_LOGGED |
+| `READ_ONLY / READ_WRITE` | READ_ONLY, READ_WRITE |
+| `AUTO_SHRINK` | ON, OFF |
+| `COMPATIBILITY_LEVEL` | 100, 110, 120, 130, 140, 150 |
+| `SINGLE_USER / RESTRICTED_USER / MULTI_USER` | SINGLE_USER, RESTRICTED_USER, MULTI_USER |
+| `AUTO_CLOSE` | ON, OFF |
+| `PAGE_VERIFY` | CHECKSUM, TORN_PAGE_DETECTION, NONE |
+
+### 2. ADD FILE — o anexo do armazém
+
+&emsp;&emsp;&emsp;**ADD FILE** é a operação que adiciona um novo **arquivo de dados secundário (.ndf)** a um banco de dados existente. O banco sempre tem um arquivo primário (.mdf). Os arquivos secundários são opcionais e servem para **distribuir os dados em múltiplos discos**, melhorando performance e contornando limites de tamanho de disco.
+
+&emsp;&emsp;&emsp;**Analogia:** seu armazém lotou o galpão principal. Você não constrói um armazém novo (não é CREATE DATABASE) — você **anexa um galpão ao lado** (é ADD FILE).
+
+```sql
+***ALTER DATABASE*** nome_do_banco
+***ADD FILE***
+(
+    NAME = 'nome_logico_do_arquivo',
+    FILENAME = 'caminho_fisico_do_arquivo.ndf',
+    SIZE = tamanho_inicial,
+    MAXSIZE = tamanho_maximo,
+    FILEGROWTH = incremento
+);
+```
+
+&emsp;&emsp;&emsp;Exemplo prático:
+
+```sql
+***ALTER DATABASE*** teste
+***ADD FILE***
+(
+    NAME = 'teste_Data_Secondary',
+    FILENAME = 'D:\SQLData\teste_Data_Secondary.ndf',
+    SIZE = 1024 MB,
+    MAXSIZE = 51200 MB,
+    FILEGROWTH = 256 MB
+);
+```
+
+**Quando usar ADD FILE:**
+
+- Quando o disco do arquivo primário (.mdf) está ficando sem espaço;
+- Para separar tabelas grandes em discos diferentes (melhora performance de I/O);
+- Para distribuir a carga de leitura/escrita entre múltiplos discos;
+- Para contornar limites de tamanho de arquivo do sistema operacional.
+
+### 3. ADD LOG FILE — o diário em outra estante
+
+&emsp;&emsp;&emsp;**ADD LOG FILE** adiciona um novo **arquivo de log (.ldf)** ao banco. A lógica é a mesma do ADD FILE — só muda o destino: em vez dos dados, o **registro das transações**. É útil para colocar o log em um disco separado (recomendação clássica de DBA: dados no disco D:, log no disco F:).
+
+```sql
+***ALTER DATABASE*** teste
+***ADD LOG FILE***
+(
+    NAME = 'teste_Log_Secondary',
+    FILENAME = 'G:\SQLLogs\teste_Log_Secondary.ldf',
+    SIZE = 512 MB,
+    MAXSIZE = 20480 MB,
+    FILEGROWTH = 128 MB
+);
+```
+
+### 4. REMOVE FILE — a prateleira vazia
+
+&emsp;&emsp;&emsp;**REMOVE FILE** remove um arquivo de dados (.mdf ou .ndf) ou um arquivo de log (.ldf) de um banco de dados existente. **Atenção:** esta operação só pode ser executada se o arquivo estiver **vazio** — ou seja, nenhum dado armazenado nele. O SQL Server não permite remover um arquivo que ainda contenha dados ativos.
+
+&emsp;&emsp;&emsp;**Analogia:** é como retirar uma prateleira do armazém: você só pode fazer isso se a prateleira estiver **completamente vazia**.
+
+```sql
+***ALTER DATABASE*** nome_do_banco
+***REMOVE FILE*** nome_logico_do_arquivo;
+```
+
+&emsp;&emsp;&emsp;Exemplo:
+
+```sql
+***ALTER DATABASE*** Sales
+***REMOVE FILE*** Sales_Log_Secondary;
+```
+
+### 5. MODIFY FILE — ajustando as prateleiras
+
+&emsp;&emsp;&emsp;**MODIFY FILE** altera as propriedades de um arquivo existente — **sem precisar remover e recriar** o arquivo. É possível modificar o tamanho inicial, o tamanho máximo, o incremento de crescimento e até mesmo o caminho físico do arquivo.
+
+```sql
+***ALTER DATABASE*** nome_do_banco
+***MODIFY FILE***
+(
+    NAME = 'nome_logico_do_arquivo',
+    [SIZE = novo_tamanho],
+    [MAXSIZE = novo_tamanho_maximo],
+    [FILEGROWTH = novo_incremento],
+    [FILENAME = 'novo_caminho_fisico']
+);
+```
+
+&emsp;&emsp;&emsp;Exemplo:
+
+```sql
+***ALTER DATABASE*** Sales ***MODIFY FILE***
+(
+    NAME = 'Sales_Data',
+    SIZE = 4096 MB
+);
+```
+
+### 6. MODIFY NAME — a placa do armazém
+
+&emsp;&emsp;&emsp;**MODIFY NAME** renomeia o banco de dados. Os dados continuam intactos — só muda o nome com que o banco é chamado. É trocar a placa na porta do armazém sem mover uma única caixa.
+
+```sql
+***ALTER DATABASE*** nome_atual_do_banco
+***MODIFY NAME*** = nome_novo_do_banco;
+```
+
+&emsp;&emsp;&emsp;Exemplo:
+
+```sql
+-- Renomear o banco
+***ALTER DATABASE*** Sales ***MODIFY NAME*** = 'Vendas';
+
+-- Verificar nome novo
+***SELECT*** name ***FROM*** sys.databases ***WHERE*** name = 'Vendas';
+```
+
+### 7. COLLATE — o idioma das etiquetas
+
+&emsp;&emsp;&emsp;**COLLATE** altera a **collation** (configuração de ordenação e regras de comparação de caracteres) de um banco de dados inteiro. A collation define como letras maiúsculas e minúsculas são tratadas (Case-Sensitive ou Case-Insensitive), como caracteres acentuados são comparados (Accent-Sensitive ou Accent-Insensitive), e a ordem alfabética usada nas ordenações.
+
+&emsp;&emsp;&emsp;Mudar a collation de um banco é uma **operação pesada**: todos os objetos, colunas e dados são recriados com a nova regra. **Analogia:** é como trocar o idioma das etiquetas de **todo o armazém de uma só vez**.
+
+```sql
+***ALTER DATABASE*** nome_do_banco
+***COLLATE*** nova_collation;
+```
+
+&emsp;&emsp;&emsp;Exemplo:
+
+```sql
+-- Mudar para português brasileiro, sem diferenciar maiúsculas/minúsculas nem acentos
+***ALTER DATABASE*** Vendas
+***COLLATE*** Latin1_General_CI_AS;
+
+-- CI = Case-Insensitive (João = joão)
+-- AS = Accent-Sensitive (João ≠ Joao)
+```
+
+**Tabela de collations mais comuns:**
+
+| Collation | Case | Accent |
+|---|---|---|
+| Latin1_General_CI_AS | Insensitive (JOÃO = João) | Sensitive (João ≠ Joao) |
+| Latin1_General_CS_AS | Sensitive (JOÃO ≠ João) | Sensitive (João ≠ Joao) |
+| Latin1_General_CI_AI | Insensitive | Insensitive (João = Joao) |
+| SQL_Latin1_General_CP1_CI_AS | Insensitive | Sensitive |
+
+---
+
+## Alter Database No MySQL
+
+### Sintaxe geral e a diferença conceitual
+
+&emsp;&emsp;&emsp;No MySQL, o **ALTER DATABASE** é utilizado para modificar as **configurações padrão** de um banco de dados já existente, principalmente o conjunto de caracteres (**CHARACTER SET**) e as regras de comparação e ordenação (**COLLATE**). Diferentemente do SQL Server, o MySQL **não permite** utilizar ALTER DATABASE para administrar diretamente arquivos físicos de dados e de log — o armazenamento é gerenciado pelo mecanismo de armazenamento, como o **InnoDB**.
+
+&emsp;&emsp;&emsp;**Lembre-se:** no MySQL, DATABASE e SCHEMA são **sinônimos**. Portanto, os comandos ALTER DATABASE e ALTER SCHEMA podem ser utilizados com a mesma finalidade.
+
+&emsp;&emsp;&emsp;E lembre-se da aula de CREATE: no MySQL, **todo comando DDL causa um commit implícito** — ao executar um ALTER, a transação atual é automaticamente confirmada e **não pode ser desfeita com ROLLBACK**. Se errar, só o backup salva.
+
+&emsp;&emsp;&emsp;As principais operações do ALTER DATABASE no MySQL são:
+
+- **CHARACTER SET** — altera o conjunto de caracteres padrão do banco
+- **COLLATE** — altera a collation padrão do banco
+- **ENCRYPTION** — configura a criptografia padrão do banco, quando suportada
+
+### 1. CHARACTER SET — o alfabeto do armazém
+
+&emsp;&emsp;&emsp;**CHARACTER SET** é a opção que modifica o **conjunto de caracteres padrão** de um banco de dados. O conjunto de caracteres define quais caracteres podem ser armazenados e como eles são representados. Isso é especialmente importante para armazenar corretamente letras acentuadas, caracteres especiais e diferentes idiomas.
+
+&emsp;&emsp;&emsp;No MySQL, o conjunto de caracteres recomendado para aplicações modernas é o **utf8mb4**, pois oferece suporte completo aos caracteres Unicode, incluindo **emojis**.
+
+```sql
+***ALTER DATABASE*** nome_do_banco
+***CHARACTER SET*** nome_do_character_set;
+```
+
+&emsp;&emsp;&emsp;Exemplos:
+
+```sql
+-- Alterar o conjunto de caracteres do banco
+***ALTER DATABASE*** nome_do_banco
+***CHARACTER SET*** utf8mb4;
+
+-- Definir simultaneamente o conjunto de caracteres e a collation
+***ALTER DATABASE*** nome_do_banco
+***CHARACTER SET*** utf8mb4
+***COLLATE*** utf8mb4_unicode_ci;
+
+-- Verificar as configurações atuais
+***SELECT***
+    SCHEMA_NAME,
+    DEFAULT_CHARACTER_SET_NAME,
+    DEFAULT_COLLATION_NAME
+***FROM*** INFORMATION_SCHEMA.SCHEMATA
+***WHERE*** SCHEMA_NAME = 'teste';
+```
+
+> **Importante:** alterar o CHARACTER SET padrão do banco **não converte automaticamente** os dados das tabelas existentes. A alteração define o padrão utilizado na **criação de novos objetos** que não especificarem outra configuração.
+
+### 2. READ ONLY — o armazém em modo silencioso
+
+&emsp;&emsp;&emsp;No MySQL, não existe a operação **SET** do ALTER DATABASE com a mesma finalidade do SQL Server. Entretanto, algumas configurações comportamentais possuem mecanismos próprios. Uma funcionalidade disponível é o **READ ONLY**, que permite colocar um banco de dados em **modo somente leitura**. Quando ativada, impede operações de escrita — inserções, atualizações e exclusões de dados — além de alterações na estrutura do banco.
+
+```sql
+***ALTER DATABASE*** nome_do_banco
+***READ ONLY*** = valor;
+```
+
+&emsp;&emsp;&emsp;Exemplos:
+
+```sql
+-- Colocar o banco em modo somente leitura
+***ALTER DATABASE*** teste
+***READ ONLY*** = 1;
+
+-- Permitir novamente operações de escrita
+***ALTER DATABASE*** teste
+***READ ONLY*** = 0;
+```
+
+&emsp;&emsp;&emsp;Comparação das opções do SET do SQL Server e o que existe no MySQL:
+
+| Opção (SQL Server) | Disponibilidade no MySQL |
+|---|---|
+| RECOVERY | Não possui equivalente direto |
+| READ_ONLY / READ_WRITE | READ ONLY = 1 ou READ ONLY = 0 |
+| AUTO_SHRINK | Não possui equivalente direto |
+| COMPATIBILITY_LEVEL | Não possui equivalente direto |
+| SINGLE_USER / RESTRICTED_USER / MULTI_USER | Não possui equivalente direto |
+| AUTO_CLOSE | Não possui equivalente direto |
+| PAGE_VERIFY | Não possui equivalente direto |
+
+### 3. ADD FILE não existe — a alternativa TABLESPACE
+
+&emsp;&emsp;&emsp;No MySQL, **não existe** a operação `ALTER DATABASE ... ADD FILE` equivalente à do SQL Server. O MySQL não utiliza a estrutura de arquivos .mdf, .ndf e .ldf — o armazenamento é administrado pelo servidor e pelo mecanismo de armazenamento, principalmente o **InnoDB**. Por isso, não é possível adicionar um arquivo secundário a um banco de dados usando a mesma sintaxe do SQL Server.
+
+&emsp;&emsp;&emsp;Entretanto, o MySQL possui uma funcionalidade relacionada chamada **TABLESPACE**, que permite criar um espaço de armazenamento próprio para tabelas do InnoDB, inclusive com um arquivo físico **.ibd**.
+
+```sql
+***CREATE TABLESPACE*** nome_do_tablespace
+***ADD DATAFILE*** 'caminho_do_arquivo.ibd'
+***ENGINE*** = InnoDB;
+```
+
+&emsp;&emsp;&emsp;Exemplo:
+
+```sql
+-- Criar um tablespace com arquivo físico próprio
+***CREATE TABLESPACE*** teste_Data_Secondary
+***ADD DATAFILE*** 'teste_Data_Secondary.ibd'
+***ENGINE*** = InnoDB;
+```
+
+**E quanto ao ADD LOG FILE?**
+
+&emsp;&emsp;&emsp;O MySQL também **não possui** uma operação equivalente ao `ALTER DATABASE ... ADD LOG FILE` do SQL Server. O InnoDB administra seus próprios arquivos de log de transações.
+
+**Quando utilizar TABLESPACE no MySQL?**
+
+- Para armazenar várias tabelas InnoDB em um espaço compartilhado;
+- Para organizar o armazenamento das tabelas em arquivos .ibd;
+- Para criar um tablespace em um caminho físico específico;
+- Para separar determinados conjuntos de tabelas do tablespace padrão.
+
+> **Importante:** o tablespace geral do InnoDB pode armazenar tabelas de **diferentes bancos de dados** — ele não pertence exclusivamente ao banco em que uma tabela foi criada. Além disso, sua utilização **não garante**, por si só, melhoria de desempenho.
+
+### 4. COLLATE — regras próprias do MySQL
+
+&emsp;&emsp;&emsp;No MySQL, **COLLATE** é a opção do ALTER DATABASE utilizada para modificar a **collation padrão** de um banco de dados. A collation define as regras de comparação e ordenação de textos, determinando, por exemplo, se letras maiúsculas e minúsculas são consideradas iguais e se caracteres acentuados são diferenciados.
+
+&emsp;&emsp;&emsp;Diferentemente do SQL Server, o MySQL **não utiliza** collations como `Latin1_General_CI_AS`. Ele possui nomes e regras próprios, como `utf8mb4_unicode_ci` e `utf8mb4_0900_ai_ci`.
+
+```sql
+***ALTER DATABASE*** nome_do_banco
+***COLLATE*** nova_collation;
+```
+
+&emsp;&emsp;&emsp;Exemplo:
+
+```sql
+-- Alterar a collation padrão do banco Vendas
+***ALTER DATABASE*** Vendas
+***COLLATE*** utf8mb4_0900_ai_ci;
+```
+
+**Tabela de collations mais comuns do MySQL:**
+
+| Collation | Case | Accent |
+|---|---|---|
+| utf8mb4_0900_ai_ci | Insensitive (JOÃO = João) | Insensitive (João = Joao) |
+| utf8mb4_0900_as_cs | Sensitive (JOÃO ≠ João) | Sensitive (João ≠ Joao) |
+| utf8mb4_0900_as_ci | Insensitive (JOÃO = João) | Sensitive (João ≠ João) |
+| utf8mb4_0900_ai_cs | Sensitive (JOÃO ≠ João) | Insensitive (João = João) |
+| utf8mb4_unicode_ci | Insensitive (JOÃO = João) | Insensitive (João = João) |
+
+> **Importante:** alterar a collation padrão do banco **não modifica automaticamente** a collation das colunas das tabelas existentes. A alteração passa a ser o padrão para **novos objetos** que não especificarem outra collation.
+
+---
+
+## Alter Database No PostgreSQL
+
+&emsp;&emsp;&emsp;No PostgreSQL, o ALTER DATABASE segue o **padrão SQL**, com operações próprias — e, como no MySQL, sem o controle de arquivos físicos do SQL Server.
+
+```sql
+-- Renomear o banco
+***ALTER DATABASE*** loja ***RENAME TO*** vendas;
+
+-- Mudar o dono do banco
+***ALTER DATABASE*** loja ***OWNER TO*** app_admin;
+
+-- Definir parâmetros específicos do banco (sobrescrevem o postgresql.conf)
+***ALTER DATABASE*** loja ***SET*** work_mem = '64MB';
+***ALTER DATABASE*** loja ***SET*** default_transaction_isolation ***TO*** 'repeatable read';
+
+-- Limitar conexões
+***ALTER DATABASE*** loja ***WITH*** CONNECTION ***LIMIT*** 100;
+
+-- Colocar o banco em modo somente leitura
+***ALTER DATABASE*** loja ***SET*** default_transaction_read_only ***TO*** on;
+
+-- Permitir novamente a escrita
+***ALTER DATABASE*** loja ***SET*** default_transaction_read_only ***TO*** off;
+```
+
+&emsp;&emsp;&emsp;Pontos-chave do PostgreSQL:
+
+- Não existe `ADD FILE`/`MODIFY FILE` por banco — tablespaces são objetos do **cluster**, criados com `CREATE TABLESPACE nome LOCATION 'caminho'` e atribuídos por banco ou tabela.
+- O equivalente do `MODIFY NAME` é o `RENAME TO`.
+- O equivalente do `READ ONLY` é feito via parâmetro `default_transaction_read_only`.
+- Configurações por banco (`SET`) sobrescrevem as globais do servidor.
+
+---
+
+## Regras e boas práticas (vale para os três)
+
+- **ALTER não é UPDATE** — ALTER mexe na **estrutura** (esqueleto); UPDATE mexe nos **dados** (conteúdo). Confundir os dois é erro de iniciante.
+- **Backup antes de qualquer ALTER** — especialmente COLLATE, MODIFY FILE e MODIFY NAME. No MySQL, DDL é autocommit: não há ROLLBACK para salvar.
+- **CHARSET/COLLATE não alcançam tabelas existentes** — no MySQL, alterar o padrão do banco só vale para **novos objetos**. Tabelas antigas continuam com a configuração antiga até serem convertidas.
+- **REMOVE FILE exige arquivo vazio** — mova ou esvazie os dados antes de tentar remover.
+- **Separe dados e log em discos diferentes** — .mdf/.ndf no disco de dados, .ldf no disco de log. Essa separação melhora I/O e facilita recuperação.
+- **COMPARE em produção com cuidado** — mudar collation é operação pesada: todos os objetos são recriados com a nova regra.
+- **Não transporte arquitetura entre SGBDs** — MDF/NDF/LDF do SQL Server não existem no MySQL e nem no PostgreSQL. Cada SGBD tem sua própria "gramática".
+
+## Comparativo final: a mesma reforma, três realidades
+
+| Aspecto | SQL Server | MySQL | PostgreSQL |
+|---|---|---|---|
+| Comportamento (conexões, recovery) | `SET` (RECOVERY, READ_ONLY, COMPATIBILITY_LEVEL...) | `READ ONLY = 1/0` (só isso) | `SET` de parâmetros por banco |
+| Arquivo de dados | `ADD FILE` (.ndf) | Não existe — `CREATE TABLESPACE` | Não existe por banco — tablespace do cluster |
+| Arquivo de log | `ADD LOG FILE` (.ldf) | Não existe (InnoDB gerencia) | Não existe (WAL do cluster) |
+| Remover arquivo | `REMOVE FILE` (só se vazio) | Não existe | Não existe por banco |
+| Propriedades do arquivo | `MODIFY FILE` (SIZE, MAXSIZE, FILEGROWTH) | Não existe | Não existe |
+| Renomear | `MODIFY NAME` | Não suportado (crie novo + dump) | `RENAME TO` |
+| Collation | `COLLATE` (Latin1_General_CI_AS) | `COLLATE` (utf8mb4_0900_ai_ci) | Via `CREATE DATABASE ... LC_COLLATE` |
+| Charset | Não (collation cobre) | `CHARACTER SET utf8mb4` | `CREATE DATABASE ... ENCODING` |
+| Somente leitura | `SET READ_ONLY` | `READ ONLY = 1` | `SET default_transaction_read_only` |
+
+&emsp;&emsp;&emsp;Repare: a ideia é a mesma nos três — **reformar o armazém sem demolir as caixas** — mas **cada SGBD tem sua própria "gramática"**: o SQL Server te dá o controle total dos arquivos físicos (.mdf, .ndf, .ldf) e dezenas de opções no `SET`; o MySQL simplifica para charset, collation e o READ ONLY — o resto é responsabilidade do InnoDB; o PostgreSQL divide a reforma entre banco (parâmetros) e cluster (tablespaces). Saber mapear um conceito entre os três é o que distingue quem decora comandos de quem entende administração de dados.
+
+## Exercícios
+
+<details><summary>No SQL Server, qual operação do ALTER DATABASE adiciona um **arquivo de dados secundário** para distribuir dados em múltiplos discos?</summary>
+
+A) ALTER DATABASE teste ADD LOG FILE (NAME = 'x', FILENAME = 'x.ldf')<br>
+B) ALTER DATABASE teste ADD FILE (NAME = 'x', FILENAME = 'D:\Data\x.ndf', SIZE = 1024 MB, MAXSIZE = 51200 MB, FILEGROWTH = 256 MB)<br>
+C) ALTER DATABASE teste MODIFY NAME = 'x'<br>
+D) ALTER DATABASE teste COLLATE Latin1_General_CI_AS<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**B** — o ADD FILE adiciona o arquivo **secundário (.ndf)**, usado para distribuir dados em múltiplos discos. A alternativa A adiciona arquivo de **log** (.ldf); MODIFY NAME renomeia o banco e COLLATE muda a regra de ordenação.
+</details></details>
+
+<details><summary>Você tenta remover um arquivo com ALTER DATABASE ... REMOVE FILE e o SQL Server **recusa**. Qual o motivo mais provável?</summary>
+
+A) O banco está no recovery model SIMPLE<br>
+B) O arquivo ainda contém dados ativos — só se remove arquivo vazio<br>
+C) O nome lógico tem mais de 20 caracteres<br>
+D) REMOVE FILE só funciona para arquivos de log<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**B** — REMOVE FILE só é permitido se o arquivo estiver **completamente vazio**. É a prateleira do armazém: só se retira se não tiver nenhuma caixa nela.
+</details></details>
+
+<details><summary>No MySQL, você altera o CHARACTER SET do banco para utf8mb4. O que acontece com as **tabelas já existentes**?</summary>
+
+A) São convertidas automaticamente para utf8mb4<br>
+B) Nada — a alteração vale apenas para novos objetos que não especificarem outra configuração<br>
+C) As tabelas perdem todos os dados<br>
+D) O banco precisa ser recriado do zero<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**B** — alterar o CHARACTER SET (ou a COLLATE) padrão do banco **não converte** as tabelas existentes: define apenas o padrão para os **novos objetos** criados sem configuração explícita.
+</details></details>
+
+<details><summary>No MySQL, qual comando cria um **espaço de armazenamento próprio** com arquivo físico .ibd, aproximando o efeito do ADD FILE do SQL Server?</summary>
+
+A) ALTER DATABASE teste ADD DATAFILE 'teste.ibd'<br>
+B) CREATE TABLESPACE teste ADD DATAFILE 'teste.ibd' ENGINE = InnoDB<br>
+C) ALTER DATABASE teste ADD FILE (NAME = 'teste', FILENAME = 'teste.ibd')<br>
+D) CREATE LOG FILE teste.ldf ENGINE = InnoDB<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**B** — o MySQL não tem `ALTER DATABASE ... ADD FILE`; a alternativa é o **TABLESPACE** do InnoDB, criado com CREATE TABLESPACE ... ADD DATAFILE ... ENGINE = InnoDB. O tablespace pode conter tabelas de vários bancos e não garante, por si só, ganho de desempenho.
+</details></details>
+
+<details><summary>No SQL Server, qual comando **renomeia** o banco de dados Sales para Vendas?</summary>
+
+A) ALTER DATABASE Sales RENAME TO Vendas<br>
+B) ALTER DATABASE Sales MODIFY NAME = 'Vendas'<br>
+C) UPDATE sys.databases SET name = 'Vendas'<br>
+D) ALTER DATABASE Sales COLLATE Vendas<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**B** — no SQL Server, a renomeação é feita com **MODIFY NAME**. RENAME TO é a sintaxe do PostgreSQL; sys.databases é catálogo de leitura, não se atualiza por UPDATE; e COLLATE serve para regras de comparação, não para nomes.
+</details></details>
+
+---
+
+> "`ALTER DATABASE` é reformar o armazém sem demoli-lo: o SQL Server manda nos arquivos físicos e dezenas de opções pelo `SET`, o MySQL se limita a charset, collation e ao `READ ONLY` — deixando o espaço físico por conta do InnoDB —, e o PostgreSQL reforma por parâmetros e tablespaces. A regra é uma só nos três: backup antes, porque reforma sem reserva de caixas novas é demolição disfarçada."
+```

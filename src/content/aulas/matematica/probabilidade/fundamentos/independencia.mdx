@@ -1,0 +1,512 @@
+# <center>🔗 Independência de Eventos</center>
+
+## Introdução
+
+&emsp;&emsp;&emsp;Na aula anterior, aprendemos a calcular a **probabilidade condicional** $P(A \mid B)$ — a probabilidade de A ocorrer **dado que** B já ocorreu. Vimos que essa condicional permite verificar se dois eventos se influenciam mutuamente, e que a **regra da multiplicação** ($P(A \cap B) = P(B) \times P(A \mid B)$) permite calcular interseções de eventos dependentes.<br><br>
+
+&emsp;&emsp;&emsp;Agora vamos aprofundar um conceito central da Probabilidade: a **independência de eventos**. Dois eventos são independentes quando a ocorrência de um **não altera** a probabilidade do outro. Essa noção é fundamental porque, quando os eventos são independentes, o cálculo da interseção simplifica-se para $P(A) \times P(B)$ — sem necessidade de condicionais. Nesta aula, vamos aprender a **testar** se dois eventos são independentes, a **calcular a interseção** em cada caso e a usar um **fluxograma de decisão** para não errar.
+
+> **💡 Objetivo da aula:** Ao final, você será capaz de testar se dois eventos são independentes, calcular a interseção em cada caso e aplicar corretamente a fórmula adequada.
+
+### 1. 🎯 O que é Independência?
+
+> Dois eventos **A** e **B** são **independentes** se a ocorrência de um **NÃO altera** a probabilidade de ocorrência do outro.
+
+**Em outras palavras:** Saber que A aconteceu não dá nenhuma informação sobre B, e vice-versa.
+
+**Explicação:**
+
+&emsp;&emsp;&emsp;Se lançamos uma moeda e um dado, o resultado do dado **não muda** porque a moeda deu cara. São eventos **independentes** — mundos separados. Já se retiramos duas cartas **sem reposição**, a primeira carta **afeta** a probabilidade da segunda — são **dependentes**.
+
+### 2. 📐 A Regra de Ouro para Testar Independência
+
+&emsp;&emsp;&emsp;Para testar se dois eventos são independentes, usamos a **fórmula da interseção** como critério:
+
+$$P(A \cap B) \stackrel{?}{=} P(A) \times P(B)$$
+
+**Regra de decisão:**
+
+| Resultado do teste | Conclusão |
+|---|---|
+| $P(A \cap B) = P(A) \times P(B)$ | Os eventos são **INDEPENDENTES** |
+| $P(A \cap B) \stackrel{?}{=} P(A) \times P(B)$ | Os eventos são **DEPENDENTES** |
+
+> **📌 Importante:** Se os eventos **não são independentes**, eles são **automaticamente dependentes**. Não há um terceiro caso.
+
+### 3. 🤔 Por que Usamos a Interseção para Testar?
+
+&emsp;&emsp;&emsp;A fórmula da interseção **quando os eventos são independentes** é:
+
+$$P(A \cap B) = P(A) \times P(B)$$
+
+&emsp;&emsp;&emsp;Portanto, para **testar** se eles são independentes, calculamos $P(A) \times P(B)$ e comparamos com a interseção real $P(A \cap B)$:
+
+- Se forem **iguais** → a fórmula da interseção confirma-se → são **independentes**.
+- Se forem **diferentes** → a fórmula da interseção **não se aplica** → são **dependentes**.
+
+### 4. 📊 Como Calcular a Interseção em Cada Caso?
+
+&emsp;&emsp;&emsp;Se os eventos são **dependentes**, a fórmula da interseção muda. Nesse caso, **deve-se** usar a **probabilidade condicional**:
+
+$$P(A \cap B) = P(A) \times P(B \mid A)$$
+
+ou, equivalentemente:
+
+$$P(A \cap B) = P(B) \times P(A \mid B)$$
+
+> **📌 Resumo:** Se são independentes, use $P(A) \times P(B)$. Se são dependentes, use $P(A) \times P(B \mid A)$.
+
+### 5. 📋 Quadro Resumo — Independência e Interseção
+
+| Situação | Como testar | Fórmula da Interseção |
+|---|---|---|
+| **Quer saber se são independentes?** | Compare $P(A \cap B)$ com $P(A) \times P(B)$ | Use o teste |
+| **São independentes** | $P(A \cap B) = P(A) \times P(B)$ | $P(A) \times P(B)$ |
+| **São dependentes** | $P(A \cap B) \neq P(A) \times P(B)$ | $P(A) \times P(B \mid A)$ |
+
+## 6. 💡 Exemplos Detalhados
+
+### Exemplo 1 — Teste de Independência (Dado)
+
+**Enunciado:** Lança-se um dado de 6 faces. Sejam:
+
+- A = sair **número par** = {2, 4, 6}
+- B = sair **número maior que 3** = {4, 5, 6}
+
+**Pergunta:** A e B são independentes?
+
+**Passo 1 — Calcular $P(A)$, $P(B)$ e $P(A \cap B)$:**
+
+- $P(A) = 3/6 = 1/2 = 0,5$
+- $P(B) = 3/6 = 1/2 = 0,5$
+- $A \cap B = \{4, 6\}$ → $P(A \cap B) = 2/6 = 1/3 \approx 0,333$
+
+**Passo 2 — Calcular $P(A) \times P(B)$:**
+
+- $0,5 \times 0,5 = 0,25$
+
+**Passo 3 — Comparar:**
+
+- $P(A \cap B) = 0,333$
+- $P(A) \times P(B) = 0,25$
+- $0,333 \neq 0,25$
+
+**Conclusão:** Os eventos são **DEPENDENTES**.
+
+_**Explicação:** Saber que o número é par (A) **aumenta** a chance de ele ser maior que 3 (B)? Sim! Entre os pares {2, 4, 6}, dois são maiores que 3 (4 e 6), ou seja, $P(B \mid A) = 2/3$, enquanto $P(B) = 1/2$. Um afeta o outro._ <br><br>
+
+### Exemplo 2 — Teste de Independência (Moeda e Dado)
+
+**Enunciado:** Lança-se uma moeda e um dado. Sejam:
+
+- A = moeda dá **cara**
+- B = dado dá **número 6**
+
+**Pergunta:** A e B são independentes?
+
+**Passo 1 — Calcular $P(A)$, $P(B)$ e $P(A \cap B)$:**
+
+- $P(A) = 1/2 = 0,5$
+- $P(B) = 1/6 \approx 0,167$
+- $P(A \cap B) = 1/2 \times 1/6 = 1/12 \approx 0,083$
+
+**Passo 2 — Calcular $P(A) \times P(B)$:**
+
+- $0,5 \times 0,167 = 0,083$
+
+**Passo 3 — Comparar:**
+
+- $P(A \cap B) = 0,083$
+- $P(A) \times P(B) = 0,083$
+- $0,083 = 0,083$
+
+**Conclusão:** Os eventos são **INDEPENDENTES**.
+
+_**Explicação:** A moeda e o dado são mundos separados. Saber que a moeda deu cara não muda em nada a chance de o dado dar 6. $P(B \mid A) = 1/6 = P(B)$._ <br><br>
+
+### Exemplo 3 — Teste de Independência (Urna sem Reposição)
+
+**Enunciado:** Uma urna tem 4 bolas vermelhas e 6 azuis. Retiram-se 2 bolas **sem reposição**. Sejam:
+
+- A = 1ª bola é **vermelha**
+- B = 2ª bola é **vermelha**
+
+**Pergunta:** A e B são independentes?
+
+**Passo 1 — Calcular $P(A)$, $P(B)$ e $P(A \cap B)$:**
+
+- $P(A) = 4/10 = 0,4$
+- $P(B) = 4/10 = 0,4$ (probabilidade incondicional da 2ª ser vermelha)
+- $P(A \cap B) = 4/10 \times 3/9 = 12/90 = 2/15 \approx 0,133$
+
+**Passo 2 — Calcular $P(A) \times P(B)$:**
+
+- $0,4 \times 0,4 = 0,16$
+
+**Passo 3 — Comparar:**
+
+- $P(A \cap B) = 0,133$
+- $P(A) \times P(B) = 0,16$
+- $0,133 \neq 0,16$
+
+**Conclusão:** Os eventos são **DEPENDENTES**.
+
+_**Explicação:** Se a primeira bola foi vermelha, sobraram 3 vermelhas em 9 bolas, então $P(B \mid A) = 3/9 = 1/3 \approx 0,333$, enquanto $P(B) = 0,4$. A primeira afeta a segunda._ <br><br>
+
+### Exemplo 4 — Calcular a Interseção (Dependentes)
+
+**Enunciado:** Usando o mesmo exemplo da urna (4 vermelhas, 6 azuis, sem reposição), calcule $P(A \cap B)$ sabendo que A e B são **dependentes**.
+
+**Passo 1 — Identificar os eventos:**
+
+- A = 1ª é vermelha → $P(A) = 4/10$
+- B = 2ª é vermelha → $P(B \mid A) = 3/9$
+
+**Passo 2 — Aplicar a fórmula para dependentes:**
+
+$$P(A \cap B) = \frac{4}{10} \times \frac{3}{9} = \frac{12}{90} = \frac{2}{15} \approx 0,133$$
+
+_**Resposta:** A probabilidade de ambas serem vermelhas é **2/15** (13,3%)._ <br><br>
+
+### Exemplo 5 — Calcular a Interseção (Independentes)
+
+**Enunciado:** Lança-se uma moeda e um dado. Calcule $P(\text{cara e 6})$.
+
+**Passo 1 — Identificar os eventos:**
+
+- A = moeda dá **cara** → $P(A) = 1/2$
+- B = dado dá **6** → $P(B) = 1/6$
+
+**Passo 2 — Verificar se são independentes:**
+
+- São independentes (um não afeta o outro).
+
+**Passo 3 — Aplicar a fórmula para independentes:**
+
+$$P(A \cap B) = \frac{1}{2} \times \frac{1}{6} = \frac{1}{12} \approx 0,083$$
+
+_**Resposta:** A probabilidade é **1/12** (8,33%)._ <br><br>
+
+## 7. 🌳 Fluxograma de Decisão
+
+<details>
+<summary>🌳 Fluxograma de Decisão</summary>
+
+```mermaid
+flowchart TD
+    A([INÍCIO DO PROBLEMA<br/>Quer testar se A e B são independentes?]) --> B[Calcule P A, P B e P A ∩ B real]
+    B --> C{P A ∩ B = P A × P B ?}
+    C -- SIM --> D[INDEPENDENTES<br/>Para calcular a interseção:<br/>P A × P B]
+    C -- NÃO --> E[DEPENDENTES<br/>Para calcular a interseção:<br/>P A × P B | A]
+```
+</details>
+
+## 📝 Exercícios
+
+<details>
+<summary>📗 Exercício 1 — Teste de Independência (Dado)</summary>
+
+**Enunciado:** Lança-se um dado. Sejam:
+
+- A = sair **número ímpar** = {1, 3, 5}
+- B = sair **número maior que 4** = {5, 6}
+
+A e B são independentes?
+
+<details>
+<summary>💡 Ver resposta</summary>
+
+**Passo 1 — Calcular probabilidades:**
+
+- $P(A) = 3/6 = 1/2 = 0,5$
+- $P(B) = 2/6 = 1/3 \approx 0,333$
+- $A \cap B = \{5\}$ → $P(A \cap B) = 1/6 \approx 0,167$
+
+**Passo 2 — Calcular $P(A) \times P(B)$:**
+
+- $0,5 \times 0,333 = 0,167$
+
+**Passo 3 — Comparar:**
+
+- $0,167 = 0,167$
+
+**Conclusão:** São **INDEPENDENTES!** ✅
+
+_**Explicação:** Entre os ímpares {1, 3, 5}, apenas 1 é maior que 4 (o 5), então $P(B \mid A) = 1/3$, que é exatamente $P(B)$._
+
+</details>
+</details>
+
+<details>
+<summary>📗 Exercício 2 — Teste de Independência (Cartas)</summary>
+
+**Enunciado:** Retira-se uma carta de um baralho de 52. Sejam:
+
+- A = carta é **de ouros** (13 cartas)
+- B = carta é **um rei** (4 cartas)
+
+A e B são independentes?
+
+<details>
+<summary>💡 Ver resposta</summary>
+
+**Passo 1 — Calcular probabilidades:**
+
+- $P(A) = 13/52 = 1/4 = 0,25$
+- $P(B) = 4/52 = 1/13 \approx 0,077$
+- $A \cap B = \text{rei de ouros}$ → 1 carta → $P(A \cap B) = 1/52 \approx 0,0192$
+
+**Passo 2 — Calcular $P(A) \times P(B)$:**
+
+- $0,25 \times 0,077 = 0,0192$
+
+**Passo 3 — Comparar:**
+
+- $0,0192 = 0,0192$
+
+**Conclusão:** São **INDEPENDENTES!** ✅
+
+_**Explicação:** A proporção de reis entre as cartas de ouros é $1/13$, que é a mesma proporção de reis no baralho inteiro._
+
+</details>
+</details>
+
+<details>
+<summary>📗 Exercício 3 — Teste de Independência (Urna com Reposição)</summary>
+
+**Enunciado:** Uma urna tem 3 bolas vermelhas e 7 azuis. Retiram-se 2 bolas **com reposição**. Sejam:
+
+- A = 1ª bola é **vermelha**
+- B = 2ª bola é **vermelha**
+
+A e B são independentes?
+
+<details>
+<summary>💡 Ver resposta</summary>
+
+**Passo 1 — Calcular probabilidades:**
+
+- $P(A) = 3/10 = 0,3$
+- $P(B) = 3/10 = 0,3$
+- $P(A \cap B) = 3/10 \times 3/10 = 9/100 = 0,09$ (com reposição)
+
+**Passo 2 — Calcular $P(A) \times P(B)$:**
+
+- $0,3 \times 0,3 = 0,09$
+
+**Passo 3 — Comparar:**
+
+- $0,09 = 0,09$
+
+**Conclusão:** São **INDEPENDENTES!** ✅
+
+_**Explicação:** Com reposição, a urna volta ao estado inicial. A primeira bola não afeta a segunda._
+
+</details>
+</details>
+
+<details>
+<summary>📗 Exercício 4 — Teste de Independência (Urna sem Reposição)</summary>
+
+**Enunciado:** A mesma urna (3 vermelhas, 7 azuis), mas agora **sem reposição**. A e B são independentes?
+
+<details>
+<summary>💡 Ver resposta</summary>
+
+**Passo 1 — Calcular probabilidades:**
+
+- $P(A) = 3/10 = 0,3$
+- $P(B) = 3/10 = 0,3$ (incondicional)
+- $P(A \cap B) = 3/10 \times 2/9 = 6/90 = 1/15 \approx 0,067$
+
+**Passo 2 — Calcular $P(A) \times P(B)$:**
+
+- $0,3 \times 0,3 = 0,09$
+
+**Passo 3 — Comparar:**
+
+- $0,067 \neq 0,09$
+
+**Conclusão:** São **DEPENDENTES!**
+
+_**Explicação:** Sem reposição, a primeira bola afeta a segunda. Se a primeira foi vermelha, sobraram 2 vermelhas em 9, então $P(B \mid A) = 2/9 \neq P(B) = 3/10$._
+
+</details>
+</details>
+
+<details>
+<summary>📗 Exercício 5 — Calcular a Interseção (Dependentes)</summary>
+
+**Enunciado:** Usando o exemplo anterior (urna sem reposição, 3 vermelhas e 7 azuis), calcule $P(A \cap B)$ sabendo que A e B são **dependentes**.
+
+<details>
+<summary>💡 Ver resposta</summary>
+
+**Passo 1 — Identificar os eventos:**
+
+- A = 1ª é vermelha → $P(A) = 3/10$
+- B = 2ª é vermelha → $P(B \mid A) = 2/9$
+
+**Passo 2 — Aplicar a fórmula para dependentes:**
+
+$$P(A \cap B) = \frac{3}{10} \times \frac{2}{9} = \frac{6}{90} = \frac{1}{15} \approx 0,067$$
+
+_**Resposta:** A probabilidade é **1/15** (6,7%)._
+
+</details>
+</details>
+
+<details>
+<summary>📗 Exercício 6 — Teste de Independência (Dado)</summary>
+
+**Enunciado:** Lança-se um dado. Sejam:
+
+- A = sair **número par** = {2, 4, 6}
+- B = sair **número maior que 4** = {5, 6}
+
+A e B são independentes?
+
+<details>
+<summary>💡 Ver resposta</summary>
+
+**Passo 1 — Calcular probabilidades:**
+
+- $P(A) = 3/6 = 1/2 = 0,5$
+- $P(B) = 2/6 = 1/3 \approx 0,333$
+- $A \cap B = \{6\}$ → $P(A \cap B) = 1/6 \approx 0,167$
+
+**Passo 2 — Calcular $P(A) \times P(B)$:**
+
+- $0,5 \times 0,333 = 0,167$
+
+**Passo 3 — Comparar:**
+
+- $0,167 = 0,167$
+
+**Conclusão:** São **INDEPENDENTES!** ✅
+
+_**Explicação:** Entre os pares {2, 4, 6}, apenas 1 é maior que 4 (o 6), então $P(B \mid A) = 1/3 = P(B)$._
+
+</details>
+</details>
+
+<details>
+<summary>📗 Exercício 7 — Teste de Independência (Duas Moedas)</summary>
+
+**Enunciado:** Lançam-se duas moedas. Sejam:
+
+- A = 1ª moeda dá **cara**
+- B = 2ª moeda dá **cara**
+
+A e B são independentes?
+
+<details>
+<summary>💡 Ver resposta</summary>
+
+**Passo 1 — Calcular probabilidades:**
+
+- $P(A) = 1/2 = 0,5$
+- $P(B) = 1/2 = 0,5$
+- $P(A \cap B) = 1/4 = 0,25$
+
+**Passo 2 — Calcular $P(A) \times P(B)$:**
+
+- $0,5 \times 0,5 = 0,25$
+
+**Passo 3 — Comparar:**
+
+- $0,25 = 0,25$
+
+**Conclusão:** São **INDEPENDENTES!** ✅
+
+</details>
+</details>
+
+<details>
+<summary>📗 Exercício 8 — Aplicação Real</summary>
+
+**Enunciado:** Em uma pesquisa, 60% das pessoas gostam de café, 50% gostam de chá, e 30% gostam de ambos.
+
+a) Café e chá são independentes? Justifique.
+
+b) Se forem dependentes, qual a probabilidade de uma pessoa gostar de café, sabendo que gosta de chá?
+
+<details>
+<summary>💡 Ver resposta</summary>
+
+**a) Teste de independência:**
+
+- $P(C) = 0,6$
+- $P(T) = 0,5$
+- $P(C \cap T) = 0,3$
+- $P(C) \times P(T) = 0,6 \times 0,5 = 0,3$
+- $0,3 = 0,3$ → **SÃO INDEPENDENTES!** ✅
+
+**b) Como são independentes:**
+
+$$P(C \mid T) = P(C) = 0,6 = 60\%$$
+
+_**Resposta:** São independentes; a probabilidade de gostar de café dado que gosta de chá é **60%**._
+
+</details>
+</details>
+
+<details>
+<summary>📗 Exercício 9 — Desafio (Dependentes)</summary>
+
+**Enunciado:** Numa urna há 5 bolas brancas e 5 pretas. Retiram-se **2 bolas sem reposição**. Sejam:
+
+- A = 1ª bola é **branca**
+- B = 2ª bola é **branca**
+
+a) A e B são independentes?
+
+b) Calcule $P(A \cap B)$.
+
+<details>
+<summary>💡 Ver resposta</summary>
+
+**a) Teste de independência:**
+
+- $P(A) = 5/10 = 0,5$
+- $P(B) = 5/10 = 0,5$
+- $P(A \cap B) = 5/10 \times 4/9 = 20/90 = 2/9 \approx 0,222$
+- $P(A) \times P(B) = 0,5 \times 0,5 = 0,25$
+- $0,222 \neq 0,25$ → **DEPENDENTES!**
+
+**b) Cálculo da interseção:**
+
+$$P(A \cap B) = \frac{5}{10} \times \frac{4}{9} = \frac{2}{9} \approx 22,2\%$$
+
+</details>
+</details>
+
+<details>
+<summary>📗 Exercício 10 — Desafio Final</summary>
+
+**Enunciado:** Lança-se um dado duas vezes. Sejam:
+
+- A = 1º dado dá **par**
+- B = 2º dado dá **maior que 4**
+
+A e B são independentes? Calcule $P(A \cap B)$.
+
+<details>
+<summary>💡 Ver resposta</summary>
+
+**Passo 1 — Teste de independência:**
+
+- $P(A) = 3/6 = 1/2$
+- $P(B) = 2/6 = 1/3$
+- Como são dois lançamentos separados, são **independentes** por natureza.
+
+**Passo 2 — Calcular interseção:**
+
+$$P(A \cap B) = \frac{1}{2} \times \frac{1}{3} = \frac{1}{6} \approx 16,7\%$$
+
+_**Resposta:** São **INDEPENDENTES**; $P(A \cap B) = 1/6$ (16,7%)._
+
+</details>
+</details>
+
+> **Em resumo:** nesta aula, aprendeste a **testar independência** entre dois eventos usando a regra de ouro $P(A \cap B) = P(A) \times P(B)$. Se a igualdade se verifica, os eventos são **independentes** e a interseção calcula-se por $P(A) \times P(B)$. Se não se verifica, são **dependentes** e a interseção calcula-se por $P(A) \times P(B \mid A)$. Vimos exemplos com dados, moedas, cartas e urnas (com e sem reposição), e construímos um **fluxograma de decisão** para nunca errar. Na próxima aula, vamos explorar as **Definições de Probabilidade** — clássica, frequentista e axiomática — e aprofundar a **classificação da Probabilidade**.

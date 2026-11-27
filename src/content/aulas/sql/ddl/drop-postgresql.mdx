@@ -1,0 +1,223 @@
+# <center>PART 3 — DROP NO POSTGRESQL</center>
+
+## DROP TABLE
+
+&emsp;&emsp;&emsp;No PostgreSQL, o `DROP TABLE` segue o padrão SQL — mas com um detalhe que muda tudo em relação ao SQL Server: o comportamento com **objetos dependentes**. Lembra do MySQL, onde o `DROP TABLE` trava quando existe `FOREIGN KEY` apontando para ela? No PostgreSQL a filosofia é diferente: o banco **protege por padrão**, mas **cede se você insistir**.
+
+&emsp;&emsp;&emsp;O PostgreSQL trabalha com duas chaves de comportamento:
+
+- **`RESTRICT`** (padrão implícito): **recusa** o DROP se houver objetos dependentes. É o modo seguro.
+- **`CASCADE`**: remove a tabela **e tudo que depende dela** — views, constraints de FK, índices. É o modo demolidor.
+
+&emsp;&emsp;&emsp;**Analogia do armazém:** o SQL Server é o fiscal que impede a demolição enquanto houver parede apoiada. O PostgreSQL é o fiscal que também impede — mas se você assinar o termo de responsabilidade (`CASCADE`), autoriza a demolição **junto com tudo que estava apoiado**. Ninguém sobra.
+
+```sql
+-- Tenta remover a tabela; se houver FK ou view dependente, o PostgreSQL RECUSA
+***DROP TABLE*** pedidos;
+
+-- Erro típico:
+-- ERROR: cannot drop table pedidos because other objects depend on it
+-- DETAIL: constraint pedidos_cliente_id_fkey on tabela clientes depends on table pedidos
+-- HINT: Use DROP ... CASCADE to drop the dependent objects too.
+
+-- Demole a tabela E as dependências (FKs, views) — sem perguntar
+***DROP TABLE*** pedidos ***CASCADE***;
+
+-- Com IF EXISTS, como nos outros SGBDs
+***DROP TABLE*** ***IF EXISTS*** pedidos ***CASCADE***;
+
+-- Tabelas de outro schema
+***DROP TABLE*** ***IF EXISTS*** vendas.pedidos;
+```
+
+> **Atenção:** o `CASCADE` do PostgreSQL é **leitura de script, não de intenção**. Ele aponta exatamente o que cai junto (`DETAIL:` lista as dependências), mas apagar é apagar: sem ROLLBACK, sem lixeira. Leia o `DETAIL` antes de confirmar o `CASCADE`.
+
+## DROP SCHEMA — RESTRICT vs CASCADE
+
+&emsp;&emsp;&emsp;Aqui está a maior diferença entre os três SGBDs. No SQL Server, o `DROP SCHEMA` **só sai se a gaveta estiver completamente vazia**. No PostgreSQL, você escolhe:
+
+- **`RESTRICT`** (padrão): só remove o schema se ele estiver **vazio** — igual ao SQL Server.
+- **`CASCADE`**: remove o schema **com todo o conteúdo** — tabelas, views, procedures, funções, tudo.
+
+```sql
+-- Comportamento seguro: só remove se o schema estiver vazio
+***DROP SCHEMA*** rh;
+
+-- ERROR: schema "rh" cannot be dropped because other objects depend on it
+
+-- Demole a gaveta COM TODO O CONTEÚDO dentro
+***DROP SCHEMA*** rh ***CASCADE***;
+
+-- O clássico de scripts idempotentes
+***DROP SCHEMA*** ***IF EXISTS*** relatorios ***CASCADE***;
+***CREATE SCHEMA*** relatorios;
+```
+
+&emsp;&emsp;&emsp;O `DROP SCHEMA ... CASCADE` do PostgreSQL é a ferramenta mais poderosa e mais perigosa da trilogia: uma única linha remove um **ecossistema inteiro** de objetos. Se o SQL Server te obriga a esvaziar a gaveta peça por peça antes de jogá-la fora, o PostgreSQL te entrega o dinamite e pede apenas que você escreva `CASCADE` com a letra certa.
+
+## DROP INDEX — CONCURRENTLY
+
+&emsp;&emsp;&emsp;No PostgreSQL, o `DROP INDEX` comum **trava consultas e escritas** na tabela enquanto remove a estrutura. Em produção, a saída é o mesmo `CONCURRENTLY` que usamos no `CREATE INDEX`: a remoção acontece **sem bloquear** a tabela.
+
+```sql
+-- Remove com bloqueio (evite em produção)
+***DROP INDEX*** ix_clientes_email;
+
+-- Remove sem travar a tabela (padrão em produção)
+***DROP INDEX CONCURRENTLY*** ***IF EXISTS*** ix_clientes_email;
+```
+
+&emsp;&emsp;&emsp;Os dados permanecem intactos — só o sumário sai do livro. E, como no SQL Server, a PK não sai por `DROP INDEX`: ela sai via `ALTER TABLE ... DROP CONSTRAINT`.
+
+## DROP DATABASE
+
+&emsp;&emsp;&emsp;O `DROP DATABASE` do PostgreSQL remove o banco inteiro — os dados, os schemas, as extensões, tudo. Regra de ouro: **você não pode estar conectado ao banco que está removendo**. O PostgreSQL recusa o comando se existir conexão ativa no banco alvo.
+
+```sql
+-- Conectado a outro banco (ex.: postgres), removendo o banco loja
+***DROP DATABASE*** loja;
+
+-- ERROR: database "loja" is being accessed by other users
+
+-- Com IF EXISTS
+***DROP DATABASE*** ***IF EXISTS*** loja;
+```
+
+&emsp;&emsp;&emsp;Se alguém ainda estiver conectado, o comando falha. Em situações administrativas, o DBA encerra as sessões ativas e repete o comando. **Analogia:** o PostgreSQL não deixa demolir o armazém com funcionários lá dentro — você precisa evacuar antes.
+
+## DROP VIEW, DROP FUNCTION e DROP ROLE
+
+&emsp;&emsp;&emsp;Os demais DROPs seguem o mesmo espírito: remover o objeto, preservar os dados de tabela.
+
+- **`DROP VIEW`** — remove a janela; a tabela por trás permanece.
+- **`DROP MATERIALIZED VIEW`** — remove a "foto dos dados" em cache.
+- **`DROP FUNCTION`** — detalhe único: como o PostgreSQL permite **sobrecarga** (mesmo nome, parâmetros diferentes), você precisa informar a **assinatura** completa.
+- **`DROP PROCEDURE`** — mesmo espírito do CREATE PROCEDURE (PostgreSQL 11+).
+- **`DROP ROLE` / `DROP USER`** — remove a conta, mas os **objetos que ela criou permanecem**. Para limpar o legado, existe o `DROP OWNED`.
+
+```sql
+-- View: sai a janela, fica a tabela
+***DROP VIEW*** ***IF EXISTS*** vw_pedidos_recentes;
+
+-- Matview: sai a "foto", ficam as tabelas originais
+***DROP MATERIALIZED VIEW*** ***IF EXISTS*** mv_vendas_mensal;
+
+-- Function: a assinatura é obrigatória (sobrecarga de nomes)
+***DROP FUNCTION*** ***IF EXISTS*** calcular_desconto(***NUMERIC***, ***INT***);
+
+-- Role: remove a conta, o legado permanece
+***DROP ROLE*** ***IF EXISTS*** joao_app;
+
+-- Remove todos os objetos e privilégios criados por um papel em um banco
+***DROP OWNED*** ***BY*** joao_app;
+```
+
+&emsp;&emsp;&emsp;O `DROP OWNED` é o roto-de-serviço profissional do PostgreSQL: antes de remover um papel, você revoga os privilégios dele e apaga os objetos que ele criou **no banco atual**. O SQL Server resolve isso com REVOKE + DROP objeto a objeto; o MySQL mantém o legado e apaga só a conta.
+
+## Tabela-resumo dos DROPs no PostgreSQL
+
+| Comando | O que remove | Dados somem? | Proteção |
+|---|---|---|---|
+| `DROP TABLE` | Tabela + índices + constraints | Sim | `IF EXISTS`, dependência só cai com `CASCADE` |
+| `DROP SCHEMA` | Schema (+ conteúdo com CASCADE) | Com CASCADE, sim | `RESTRICT` padrão |
+| `DROP INDEX` | Estrutura de índice | Não | `CONCURRENTLY` evita travar |
+| `DROP VIEW` | View | Não (tabela fica) | `IF EXISTS` |
+| `DROP MATERIALIZED VIEW` | Foto em cache | Não (tabelas originais ficam) | `IF EXISTS` |
+| `DROP FUNCTION` | Função (por assinatura) | Não | `IF EXISTS` + assinatura |
+| `DROP PROCEDURE` | Procedure | Não | `IF EXISTS` |
+| `DROP ROLE` / `DROP USER` | Conta de acesso | Não (objetos ficam) | `DROP OWNED` limpa o legado |
+| `DROP DATABASE` | Banco inteiro | Sim | Recusa com conexões ativas |
+
+## Regras e boas práticas (PostgreSQL)
+
+- **`RESTRICT` é o padrão por um motivo** — só escreva `CASCADE` quando a lista do `DETAIL` for exatamente o que você quer demolir.
+- **`CONCURRENTLY` no índice em produção** — um `DROP INDEX` comum pode travar o sistema inteiro por segundos ou minutos.
+- **Evacue antes de demolir** — encerre as conexões ativas antes do `DROP DATABASE`; o PostgreSQL recusa o comando com usuários dentro.
+- **A assinatura da função é o endereço** — em sistemas com sobrecarga, `DROP FUNCTION calcular_desconto` sem parâmetros não sabe qual função remover; informe `(NUMERIC, INT)`.
+- **`DROP OWNED` antes do `DROP ROLE`** — remova o legado do papel primeiro, senão os objetos órfãos complicam a administração.
+- **Backup antes de qualquer DROP** — no PostgreSQL, como no MySQL, o DROP fora de transação recuperável é a linha mais cara do seu dia.
+
+## Comparativo final: o mesmo DROP, três realidades
+
+| Aspecto | MySQL | SQL Server | PostgreSQL |
+|---|---|---|---|
+| Tabela com FK dependente | Recusa (FK bloqueia) | Recusa | Recusa; `CASCADE` derruba tudo |
+| Schema com conteúdo | Não existe schema separado | Só remove se vazio | `RESTRICT` padrão; `CASCADE` remove tudo |
+| Índice em produção | `DROP INDEX ... ON` (online no InnoDB) | `DROP INDEX` | `DROP INDEX CONCURRENTLY` |
+| Banco com conexões ativas | Permite remover | Permite (com o modo SINGLE_USER) | Recusa até evacuar |
+| Função | Remoção simples | Remoção simples | Precisa da assinatura (sobrecarga) |
+| Usuário removido | Legado permanece | Legado permanece | Legado permanece; `DROP OWNED` limpa |
+| Desfazer | Só com backup | Só com backup | Só com backup |
+
+&emsp;&emsp;&emsp;Fechando a trilogia: o **conceito é um só nos três** — demolição permanente, sem lixeira — mas a **personalidade de cada SGBD aparece na porta da demolição**: o MySQL avisa pelo commit implícito e apaga a pasta do datadir; o SQL Server exige evacuação e gaveta vazia antes de ceder; o PostgreSQL protege por padrão e cede apenas diante de um `CASCADE` assinado — mas, quando cede, derruba tudo. Quem entende as três personalidades demole com segurança em qualquer armazém.
+
+## Exercícios
+
+<details><summary>Comando: `DROP TABLE pedidos;` — e o PostgreSQL responde `ERROR: cannot drop table pedidos because other objects depend on it`. O que isso significa?</summary>
+
+A) O banco precisa ser reiniciado antes de remover tabelas<br>
+B) O PostgreSQL usou o comportamento RESTRICT padrão: há objetos dependentes (ex.: FK ou view) e a remoção foi recusada<br>
+C) A tabela está bloqueada pelo vacuum<br>
+D) O comando falhou por falta do IF EXISTS<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**B** — sem `CASCADE`, o PostgreSQL aplica o **RESTRICT implícito**: se há dependências, o DROP é recusado. O `DETAIL:` lista o que depende da tabela, e o `HINT:` sugere o CASCADE.
+</details></details>
+
+<details><summary>O que faz o comando `DROP SCHEMA rh CASCADE;` no PostgreSQL?</summary>
+
+A) Remove o schema apenas se estiver vazio, como no SQL Server<br>
+B) Gera erro, porque schema não pode ser removido com CASCADE<br>
+C) Remove o schema junto com TODO o seu conteúdo (tabelas, views, procedures)<br>
+D) Renomeia o schema para um nome temporário<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**C** — o `CASCADE` remove o schema **com todo o conteúdo**. É o contraste central com o SQL Server, onde o `DROP SCHEMA` só sai com a gaveta vazia.
+</details></details>
+
+<details><summary>Você precisa remover um índice de uma tabela em produção PostgreSQL **sem bloquear consultas e escritas**. Qual comando?</summary>
+
+A) `DROP INDEX ix_clientes_email;`<br>
+B) `DROP INDEX CONCURRENTLY ix_clientes_email;`<br>
+C) `REINDEX INDEX ix_clientes_email;`<br>
+D) `TRUNCATE INDEX ix_clientes_email;`<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**B** — o `DROP INDEX CONCURRENTLY` remove a estrutura sem bloquear a tabela. A alternativa C reconstrói o índice (não remove), e A trava a tabela durante a remoção.
+</details></details>
+
+<details><summary>O banco `loja` tem conexões ativas. Comando: `DROP DATABASE loja;`. O que acontece?</summary>
+
+A) O banco é removido imediatamente<br>
+B) As conexões são encerradas automaticamente e o banco é removido<br>
+C) O PostgreSQL recusa o comando enquanto houver conexões ativas no banco<br>
+D) O banco entra em modo READ ONLY<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**C** — o PostgreSQL **recusa** o `DROP DATABASE` com usuários conectados. É a analogia do armazém: evacue antes de demolir.
+</details></details>
+
+<details><summary>Sobre `DROP FUNCTION` no PostgreSQL, por que a assinatura dos parâmetros é obrigatória?</summary>
+
+A) Porque toda função no PostgreSQL é assinada digitalmente<br>
+B) Porque o PostgreSQL permite sobrecarga: funções com o mesmo nome podem existir com parâmetros diferentes<br>
+C) Porque a função precisa estar em transação<br>
+D) Porque o IF EXISTS exige a assinatura<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**B** — com sobrecarga, `calcular_desconto(NUMERIC, INT)` e `calcular_desconto(VARCHAR)` podem coexistir. Sem a assinatura, o PostgreSQL não sabe qual delas remover.
+</details></details>
+
+---
+
+> "No armazém do PostgreSQL, a demolição é um contrato: o banco protege por padrão — `RESTRICT` na porta, conexões evacuadas antes, legado listado no `DETAIL` — e só derruba junto quando você assina o `CASCADE`. Ao longo da trilogia, o mesmo verbo mudou de cara: no MySQL ele apaga a pasta do datadir sem ROLLBACK, no SQL Server exige gaveta vazia e servidor sozinho, no PostgreSQL exige contrato e evacuação. Três armazéns, uma regra que sobrevive a todos: **backup antes, sem exceção**."

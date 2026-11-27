@@ -1,0 +1,374 @@
+---
+title: "CREATE SCHEMA: Organizando o Banco de Dados no MySQL, SQL Server e PostgreSQL"
+description: "Aula completa sobre CREATE SCHEMA nos três principais SGBDs: organização, segurança, AUTHORIZATION, search_path e boas práticas."
+
+references:
+  - author: "Oracle / MySQL Documentation"
+    title: "CREATE DATABASE Statement — MySQL 8.4 Reference Manual"
+    url: "https://dev.mysql.com/doc/refman/8.4/en/create-database.html"
+  - author: "Microsoft Documentation"
+    title: "CREATE SCHEMA (Transact-SQL)"
+    url: "https://learn.microsoft.com/en-us/sql/t-sql/statements/create-schema-transact-sql"
+  - author: "Microsoft Documentation"
+    title: "ALTER SCHEMA (Transact-SQL)"
+    url: "https://learn.microsoft.com/en-us/sql/t-sql/statements/alter-schema-transact-sql"
+  - author: "PostgreSQL Documentation"
+    title: "CREATE SCHEMA — PostgreSQL 17 Documentation"
+    url: "https://www.postgresql.org/docs/current/sql-createschema.html"
+  - author: "PostgreSQL Documentation"
+    title: "Schemas — PostgreSQL 17 Documentation"
+    url: "https://www.postgresql.org/docs/current/ddl-schemas.html"
+---
+
+# <center>CREATE SCHEMA</center>
+
+## O Que É CREATE SCHEMA?
+
+&emsp;&emsp;&emsp;`CREATE SCHEMA` é uma declaração **DDL** (*Data Definition Language*) que cria um
+**espaço de nomes dentro do banco de dados** — um contêiner lógico que agrupa
+tabelas, views, procedures e funções sob um mesmo nome. Se o banco de dados é
+a escritura do terreno, o schema é a **planta baixa do prédio**: define como os
+ambientes serão divididos — o que é área comum, o que é restrito, quem mora
+onde.
+
+&emsp;&emsp;&emsp;Na aula anterior, vimos que `database` e `schema` significam coisas diferentes
+em cada SGBD. Agora isso se torna prática: no **MySQL**, o `CREATE SCHEMA` cria
+o banco em si; no **SQL Server** e no **PostgreSQL**, ele cria uma divisão
+**dentro** do banco. O mesmo comando, três significados diferentes — o tema
+central desta série.
+
+| SGBD | O que o CREATE SCHEMA faz | Suporta IF NOT EXISTS? |
+|---|---|---|
+| **MySQL** | Cria um banco (é sinônimo de `CREATE DATABASE`) | **Sim** |
+| **SQL Server** | Cria um namespace dentro do banco atual | **Não** (verificação no catálogo) |
+| **PostgreSQL** | Cria um namespace dentro do banco atual | **Sim** |
+
+## CREATE SCHEMA no MySQL
+
+### Sintaxe
+
+```sql
+-- Forma simples
+***CREATE SCHEMA*** escola;
+
+-- Forma idempotente
+***CREATE SCHEMA IF NOT EXISTS*** escola;
+
+-- Com charset e collation (idêntico ao CREATE DATABASE)
+***CREATE SCHEMA IF NOT EXISTS*** escola
+    ***CHARACTER SET*** utf8mb4
+    ***COLLATE*** utf8mb4_unicode_ci;
+```
+
+&emsp;&emsp;&emsp;No MySQL, `CREATE SCHEMA` e `CREATE DATABASE` são **sinônimos exatos**: o
+servidor executa a mesma operação, aceita os mesmos parâmetros (`CHARACTER
+SET`, `COLLATE`) e gera o mesmo resultado. A escolha entre os dois é apenas
+estilística.
+
+### Verificação
+
+```sql
+***SHOW SCHEMAS;***                      -- lista os bancos (schemas)
+***SHOW CREATE SCHEMA*** escola;         -- mostra charset e collation
+```
+
+<details>
+  <summary>Ver o código</summary>
+  <img
+    src="/imagens/create_schema_mysql.png"
+    alt="Tela do MySQL Workbench com o comando CREATE SCHEMA executado no Query Editor."
+    style="max-width: 100%; height: auto; border-radius: 8px; margin: 1.5rem auto; display: block; box-shadow: 0 4px 12px rgba(0,0,0,0.15);"
+  />
+</details>
+
+---
+
+## CREATE SCHEMA no SQL Server
+
+### Sintaxe
+
+```sql
+-- Forma simples
+***CREATE SCHEMA*** nome_schema;
+
+-- Forma completa: já atribui um dono ao schema
+***CREATE SCHEMA*** gestao ***AUTHORIZATION*** teo_admin;
+
+-- Criar o schema e a primeira tabela em um único comando
+***CREATE SCHEMA*** gestao ***AUTHORIZATION*** teo_admin
+    ***CREATE TABLE*** gestao.alunos (id ***INT***, nome ***VARCHAR***(100));
+```
+
+**Decodificando os parâmetros:**
+
+| Parâmetro | O que define |
+|---|---|
+| `nome` | Nome do schema — deve ser único dentro do banco |
+| `AUTHORIZATION` | Define o **dono** (usuário/função) do schema |
+| `CREATE TABLE` | Opcional: permite criar objetos já dentro do schema |
+
+&emsp;&emsp;&emsp;O `AUTHORIZATION` é importante porque, no SQL Server, o dono do schema
+determina as permissões herdadas pelos objetos dentro dele.
+
+### Os três motivos reais para usar schemas no SQL Server
+
+1. **Organização:** separar áreas do sistema — `gestao`, `financeiro`, `auditoria` — em vez de mille tabelas soltas no `dbo`.
+2. **Segurança em bloco:** um único comando concede ou revoga acesso a todos os objetos do schema de uma vez:
+
+```sql
+-- Concede SELECT (leitura) em TODAS as tabelas do schema gestao
+***GRANT SELECT ON SCHEMA::gestao TO*** usuario_consulta;
+```
+
+3. **Resolução de nomes:** o SQL Server resolve nomes **schema primeiro** e só depois no schema padrão do usuário — schemas bem definidos evitam ambiguidade.
+
+### Mover objetos entre schemas
+
+```sql
+-- Move a tabela alunos do schema dbo para o schema gestao
+***ALTER SCHEMA*** gestao ***TRANSFER*** dbo.alunos;
+```
+
+&emsp;&emsp;&emsp;E uma regra importante: o `DROP SCHEMA` só funciona se o schema estiver
+**vazio**. Se houver qualquer objeto dentro dele, o comando falha.
+
+<details>
+  <summary>Ver o código</summary>
+  <img
+    src="/imagens/create_schema_sql_server.png"
+    alt="Tela do SQL Server Management Studio (SSMS) com o comando CREATE SCHEMA executado no Query Editor."
+    style="max-width: 100%; height: auto; border-radius: 8px; margin: 1.5rem auto; display: block; box-shadow: 0 4px 12px rgba(0,0,0,0.15);"
+  />
+</details>
+
+### Verificação
+
+```sql
+-- Lista todos os schemas do banco atual
+***SELECT*** name, schema_id ***FROM*** sys.schemas;
+
+-- Verifica se um schema específico existe
+***SELECT*** name ***FROM*** sys.schemas ***WHERE*** name = N'gestao';
+```
+
+&emsp;&emsp;&emsp;O `sys.schemas` é o catálogo do banco atual que lista os schemas — o
+equivalente estruturado do que o Object Explorer exibe na aba *Security →
+Schemas*.
+
+---
+
+## CREATE SCHEMA no PostgreSQL
+
+### Sintaxe
+
+```sql
+-- Forma simples
+***CREATE SCHEMA*** nome_schema;
+
+-- Forma idempotente
+***CREATE SCHEMA IF NOT EXISTS*** gestao;
+
+-- Forma completa: já atribui um dono ao schema
+***CREATE SCHEMA AUTHORIZATION*** teo_admin;
+
+-- Criar o schema e a primeira tabela em um único comando
+***CREATE SCHEMA*** gestao
+    ***CREATE TABLE*** gestao.alunos (id ***INT***, nome ***VARCHAR***(100));
+```
+
+| Parâmetro | O que define |
+|---|---|
+| `nome` | Nome do schema — único dentro do banco |
+| `AUTHORIZATION` | Define o **dono** do schema |
+| `CREATE TABLE` | Opcional: cria objetos já dentro do schema |
+
+### O schema public: a "sala comum" de todo banco
+
+&emsp;&emsp;&emsp;Todo banco PostgreSQL novo já nasce com um schema padrão chamado **`public`**.
+Quando você cria uma tabela sem qualificar o nome, ela vai para o `public`:
+
+```sql
+***CREATE TABLE*** alunos (id ***INT***);
+-- é o mesmo que:
+***CREATE TABLE*** public.alunos (id ***INT***);
+```
+
+### O search_path: onde o PostgreSQL procura os objetos
+
+&emsp;&emsp;&emsp;O **`search_path`** é o conceito mais importante desta aula no PostgreSQL. É a
+lista ordenada de schemas em que o servidor procura um objeto quando você o
+menciona **sem qualificação**:
+
+```sql
+-- Mostra o search_path atual (padrão: "$user", public)
+***SHOW*** search_path;
+
+-- Ajusta a ordem de busca da sessão
+***SET*** search_path ***TO*** gestao, public;
+```
+
+&emsp;&emsp;&emsp;**Como funciona:** com `search_path` em `gestao, public`, o comando
+`SELECT * FROM alunos` procura primeiro em `gestao.alunos`; se não existir,
+procura em `public.alunos`. É por isso que duas tabelas de mesmo nome em
+schemas diferentes podem coexistir — e é também a origem de muitos bugs
+silenciosos quando o `search_path` não é consciente.
+
+### A mudança de segurança do PostgreSQL 15
+
+&emsp;&emsp;&emsp;Até a versão 14, **qualquer usuário** podia criar objetos no schema `public`.
+A partir do **PostgreSQL 15**, isso mudou: apenas o **dono do banco** tem
+permissão de criação no `public`. Para permitir que outros usuários criem
+objetos lá, é preciso conceder explicitamente:
+
+```sql
+-- Permite usar (acessar) os objetos do schema
+***GRANT USAGE ON SCHEMA*** gestao ***TO*** usuario_app;
+
+-- Permite criar objetos dentro do schema
+***GRANT CREATE ON SCHEMA*** gestao ***TO*** usuario_app;
+```
+
+<details>
+  <summary>Ver o código</summary>
+  <img
+    src="/imagens/create_schema_postgresql.png"
+    alt="Tela do pgAdmin com o comando CREATE SCHEMA executado no Query Tool."
+    style="max-width: 100%; height: auto; border-radius: 8px; margin: 1.5rem auto; display: block; box-shadow: 0 4px 12px rgba(0,0,0,0.15);"
+  />
+</details>
+
+### Verificação
+
+```sql
+-- Lista os schemas do banco atual (excluindo os de sistema)
+***SELECT*** schema_name
+***FROM*** information_schema.schemata
+***WHERE*** schema_name ***NOT LIKE*** 'pg\_%';
+
+-- Mostra os objetos de um schema
+***SELECT*** tablename
+***FROM*** pg_tables
+***WHERE*** schemaname = 'gestao';
+```
+
+---
+
+## Regras e boas práticas (vale para os três)
+
+- **Nomenclatura:** use letras minúsculas, números e underscore (`_`). Evite
+  espaços, acentos e palavras reservadas. No SQL Server, espaços exigiriam
+  colchetes (`[meu schema]`).
+- **Idempotência:** proteja scripts que rodam mais de uma vez —
+  `IF NOT EXISTS` (MySQL e PostgreSQL) ou verificação em `sys.schemas`
+  (SQL Server).
+- **Organize por domínio de negócio:** `gestao`, `financeiro`, `auditoria` —
+  não por tipo de objeto (`tabelas`, `views`). Schemas são para **responsabilidade**, não para tecnologia.
+- **SQL Server — não abandone o `dbo`:** schemas como `auditoria` ou `seguranca`
+  têm papel administrativo; mover tudo para schemas personalizados "por
+  estética" cria confusão com ferramentas que esperam o `dbo`.
+- **PostgreSQL — seja consciente com o `search_path`:** em aplicações,
+  defina-o explicitamente na conexão (`SET search_path TO gestao, public;`)
+  em vez de depender do padrão — padrões mudam entre versões e servidores.
+- **PostgreSQL 15+ — permissões explícitas:** se sua aplicação cria objetos no
+  `public`, conceda `CREATE` e `USAGE` explicitamente ou migre para schemas
+  dedicados.
+- **DROP SCHEMA:** no SQL Server e no PostgreSQL, o schema precisa estar
+  **vazio** para ser removido (no PostgreSQL, use `DROP SCHEMA gestao CASCADE;`
+  com muito cuidado — ele apaga tudo dentro).
+
+## Comparativo final: o mesmo comando, três significados
+
+| Aspecto | MySQL | SQL Server | PostgreSQL |
+|---|---|---|---|
+| O que cria | O banco em si (sinônimo de `CREATE DATABASE`) | Namespace dentro do banco | Namespace dentro do banco |
+| `IF NOT EXISTS` | **Sim** | Não — verificação em `sys.schemas` | **Sim** |
+| Dono na criação | — | `AUTHORIZATION` | `AUTHORIZATION` |
+| Schema padrão | — | `dbo` | `public` |
+| Criação de objetos por qualquer usuário no schema padrão | — | Depende de permissões | **Não** desde o PostgreSQL 15 (apenas o dono do banco) |
+| Ordenação de nomes (resolução) | — | Schema primeiro, depois o padrão do usuário | Definida pelo `search_path` |
+| Mover objetos | — (não se aplica: schema = banco) | `ALTER SCHEMA ... TRANSFER` | `ALTER TABLE ... SET SCHEMA` |
+| Hierarquia | Servidor → banco | Servidor → banco → schema | Cluster → banco → schema |
+
+&emsp;&emsp;&emsp;Repare na inversão entre as duas aulas: no `CREATE DATABASE`, o SQL Server
+era o mais restrito (sem `IF NOT EXISTS`) e o MySQL o mais simples. No
+`CREATE SCHEMA`, os papéis trocam — o MySQL não tem schema interno algum, e o
+SQL Server e o PostgreSQL ganham uma camada inteira de organização e
+segurança. **Quem domina as diferenças domina os três.**
+
+## Exercícios
+
+<details><summary>No MySQL, qual das opções cria o schema `gestao` com codificação adequada
+a Unicode e **sem erro se ele já existir**?</summary>
+
+A) CREATE SCHEMA gestao CHARACTER SET utf8mb4;<br>
+B) CREATE SCHEMA IF NOT EXISTS gestao CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;<br>
+C) CREATE DATABASE gestao AUTHORIZATION teo_admin;<br>
+D) CREATE SCHEMA gestao ON PRIMARY;<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**B** — CREATE SCHEMA IF NOT EXISTS gestao CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci; — o `IF NOT EXISTS` é suportado no MySQL e o `utf8mb4` é o charset recomendado.
+</details></details>
+
+
+<details><summary>No SQL Server, qual comando cria o schema `auditoria` com o usuário
+`teo_admin` como **dono**?</summary>
+
+A) CREATE SCHEMA auditoria OWNER teo_admin;<br>
+B) CREATE SCHEMA auditoria TO teo_admin;<br>
+C) CREATE SCHEMA auditoria AUTHORIZATION teo_admin;<br>
+D) ALTER SCHEMA auditoria AUTHORIZATION teo_admin;<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**C** — CREATE SCHEMA auditoria AUTHORIZATION teo_admin; — a cláusula `AUTHORIZATION` define o dono no momento da criação.
+</details></details>
+
+
+<details><summary>No SQL Server, você quer conceder **leitura em todas as tabelas** do schema
+`gestao` de uma única vez. Qual comando faz isso?</summary>
+
+A) GRANT SELECT ON gestao.* TO usuario_consulta;<br>
+B) GRANT SELECT ON SCHEMA::gestao TO usuario_consulta;<br>
+C) GRANT SELECT ON DATABASE::gestao TO usuario_consulta;<br>
+D) GRANT SELECT TO gestao FOR usuario_consulta;<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**B** — GRANT SELECT ON SCHEMA::gestao TO usuario_consulta; — o prefixo `SCHEMA::` concede a permissão em todos os objetos do schema, atuais e futuros.
+</details></details>
+
+
+<details><summary>No PostgreSQL, você executa `SELECT * FROM alunos` com o `search_path`
+padrão. Em qual schema o servidor procura a tabela **primeiro**?</summary>
+
+A) No schema `public`, sempre em primeiro lugar.<br>
+B) No schema do usuário logado (`"$user"`), depois no `public`.<br>
+C) Em todos os schemas simultaneamente.<br>
+D) No schema `template1`.<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**B** — o `search_path` padrão é `"$user", public`: primeiro um schema com o mesmo nome do usuário logado; se não existir, o `public`.
+</details></details>
+
+
+<details><summary>Desde o PostgreSQL 15, um usuário comum tenta `CREATE TABLE` no schema
+`public` e recebe erro de permissão. Qual é a solução **correta**?</summary>
+
+A) Nada muda — o PostgreSQL 15 mantém a criação livre no `public`.<br>
+B) Executar `GRANT CREATE ON SCHEMA public TO usuario_app;` com um usuário com privilégios de dono.<br>
+C) Executar `SET search_path TO public;` para resolver a permissão.<br>
+D) Criar o usuário como superusuário.<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**B** — a partir do PostgreSQL 15, apenas o dono do banco cria objetos no `public`; a solução correta é conceder `CREATE` (e, para acesso, `USAGE`) com um usuário que tenha privilégios. Tornar a aplicação superusuária é a pior prática possível.
+</details></details>
+
+> "`CREATE SCHEMA` organiza o banco em dois níveis diferentes: no MySQL, ele **é** o banco; no SQL Server e no PostgreSQL, é a divisão interna que transforma um depósito de tabelas em um sistema organizado — com dono, permissões em bloco e resolução de nomes previsível."

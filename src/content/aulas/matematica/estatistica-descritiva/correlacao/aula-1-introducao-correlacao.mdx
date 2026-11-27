@@ -1,0 +1,207 @@
+# <center>Introdução à Correlação</center>
+
+Imagina que és o professor de uma turma de 10 alunos. Recolheste as horas de estudo de cada um e a nota final:
+- Aluno `1 2 3 4 5 6 7 8 9 10`
+- Horas de estudo (X) `1 2 3 4 5 6 7 8 9 10`
+- Nota (Y) `4 5 7 8 10 11 13 14 16 17`
+
+&emsp;&emsp;&emsp;Antes de fazer qualquer coisa, a primeira pergunta que vem à cabeça é: ***"Será que quem estuda mais tira melhores notas?"*** Repare no que essa pergunta é a mais profunda de todas que fizemos até agora. Até aqui, estudamos medidas que olham para **uma variável de cada vez** — a média das notas, o desvio-padrão das horas, a mediana, a moda. Cada uma dessas medidas descreve **uma coisa isolada**. Mas a pergunta *"quem estuda mais tira melhores notas?"* envolve **duas variáveis ao mesmo tempo**. E nenhuma medida que já estudamos até agora te consegue responder a isso. Vejamos:
+
+- A média das horas diz-te o aluno "típico" em horas — não te diz se estudar mais ajuda.
+- O desvio-padrão das notas diz-te se as notas estão espalhadas — não te diz porquê.
+- A moda das horas diz-te o valor mais comum — não te diz se isso se reflete nas notas.
+
+**&emsp;&emsp;&emsp;Falta uma ferramenta que olhe para as duas variáveis em conjunto e diga alguma coisa.** Essa ferramenta que precisamos chama-se ***correlação***.
+
+> A **correlação** é uma medida estatística que quantifica a **força** e a **direção** da **relação linear** entre duas variáveis. O resultado desta medição é um número chamado **coeficiente de correlação**, que se representa habitualmente por **r** e varia entre ***−1 e +1***
+
+
+## Importância Da Correlação
+
+A correlação é importante por três razões fundamentais.
+
+### 1. Preencher o vazio que as outras medidas deixam
+
+&emsp;&emsp;&emsp;Todas as medidas que estudaste até agora — média, mediana, moda, variância, assimetria — descrevem **uma variável isolada**. A correlação é a **primeira ferramenta** que olha para **duas variáveis ao mesmo tempo**. Sem ela, nunca consegues responder a perguntas sobre relações.
+
+### 2. É a base de quase toda a análise multivariada
+
+&emsp;&emsp;&emsp;Regressão, machine learning, análise fatorial, modelos preditivos — tudo isto **começa** por perceber que variáveis estão relacionadas entre si. A correlação é o **primeiro passo** de qualquer análise mais avançada.
+
+### 3. Ajuda a evitar erros graves
+
+Quando vês duas coisas a subir juntas, o teu cérebro grita *"uma causa a outra!"*. A correlação ensina-te a travar esse instinto. É uma ferramenta de **pensamento crítico** antes de ser uma ferramenta de cálculo.
+
+## Classificação Da Correlação
+
+A correlação classifica-se por **5 critérios**. Cada critério responde a uma pergunta diferente. Vais estudar cada um deles em detalhe nas próximas aulas.
+
+### 1. Quanto à DIREÇÃO — *"Para que lado vão?"*
+
+Quando olhas para duas variáveis, a primeira coisa que queres saber é: **andam juntas ou em sentidos opostos?**
+
+- **Positiva** → quando X sobe, Y tende a subir. Ex.: horas de estudo e nota.
+- **Negativa** → quando X sobe, Y tende a descer. Ex.: preço e quantidade vendida.
+- **Nula** → não há relação clara. Ex.: número do sapato e QI.
+
+### 2. Quanto à FORÇA — *"Quão intensa é a relação?"*
+
+Depois da direção, queres saber **quão forte** é. Usa-se o **valor absoluto** de r:
+
+- **Muito fraca** → |r| < 0,2
+- **Fraca** → 0,2 a 0,4
+- **Moderada** → 0,4 a 0,6
+- **Forte** → 0,6 a 0,8
+- **Muito forte** → |r| > 0,8
+
+> ⚠️ O sinal **não** afeta a força. `r = −0,75` é tão forte como `r = +0,75`.
+
+### 3. Quanto à FORMA — *"Reta ou curva?"*
+
+Nem todas as relações são linhas retas. A forma pode ser:
+
+- **Linear** → pontos alinhados numa reta
+- **Não-linear monótona** → sobem/descem sempre, mas em curva
+- **Não-linear não-monótona** → sobem e depois descem (ex: curva em U)
+
+>> Esta distinção é crucial porque **Pearson só funciona em relações lineares**. Se a forma for curva, precisas de outros métodos.
+
+### 4. Quanto ao COEFICIENTE — *"Que ferramenta usar?"*
+
+Depende do **tipo de variáveis** que tens:
+
+- **Pearson (r)** → duas variáveis quantitativas, relação linear
+- **Spearman (ρ)** → dados ordinais, outliers, relação monótona
+- **Kendall (τ)** → amostras pequenas, concordância entre pares
+- **Ponto-bisserial** → uma dicotómica + uma quantitativa
+- **V de Cramér** → duas variáveis nominais
+
+Esta é a classificação mais prática — é ela que te diz **qual fórmula abrir**.
+
+### 5. Quanto ao Nº DE VARIÁVEIS — *"Quantas estão envolvidas?"*
+
+- **Simples** → 2 variáveis apenas
+- **Múltipla** → 1 variável vs. várias
+- **Parcial** → 2 variáveis + 1 controlada
+- **Canónica** → 2 conjuntos de variáveis
+
+
+## EXERCÍCIOS
+
+<details>
+<summary>📗 Exercício 1 — Identificar o tipo de correlação</summary>
+
+**Enunciado:** Para cada par de variáveis, indica se esperas uma correlação positiva, negativa ou nula:
+
+a) Altura e peso de pessoas
+
+b) Temperatura e consumo de aquecimento
+
+c) Cor do cabelo e inteligência
+
+d) Horas de estudo e notas
+
+e) Preço de um produto e quantidade vendida
+
+<details>
+<summary>💡 Ver resposta</summary>
+
+**Resposta:**
+
+a) **Positiva** — pessoas mais altas tendem a pesar mais
+
+b) **Negativa** — quando a temperatura aumenta, o consumo de aquecimento diminui
+
+c) **Nula** — não há relação entre cor do cabelo e inteligência
+
+d) **Positiva** — mais horas de estudo tendem a resultar em melhores notas
+
+e) **Negativa** — quando o preço aumenta, a quantidade vendida tende a diminuir
+
+</details>
+</details>
+
+<details>
+<summary>📗 Exercício 2 — Interpretação do coeficiente</summary>
+
+**Enunciado:** Um estudo encontrou uma correlação de r = −0,82 entre o preço de um produto e a quantidade vendida. O que podes concluir?
+
+<details>
+<summary>💡 Ver resposta</summary>
+
+**Resposta:**
+
+r = −0,82 indica uma **correlação negativa forte**. Isto significa que:
+- Quando o preço aumenta, a quantidade vendida tende a **diminuir**.
+- Quando o preço diminui, a quantidade vendida tende a **aumentar**.
+- A relação é **forte** (|r| > 0,7).
+
+**Interpretação prática:** Há uma relação inversa consistente entre preço e quantidade vendida — típico da lei da procura.
+
+</details>
+</details>
+
+<details>
+<summary>📗 Exercício 3 — Correlação não implica causalidade</summary>
+
+**Enunciado:** Um estudo encontrou uma correlação de r = 0,95 entre o consumo de sorvete e o número de afogamentos. Podemos concluir que comer sorvete causa afogamentos? Justifique.
+
+<details>
+<summary>💡 Ver resposta</summary>
+
+**Resposta:**
+
+**Não!** Correlação **não implica causalidade**. Neste caso, a variável de confusão é a **temperatura**:
+- Quando está mais calor, as pessoas comem mais sorvete.
+- Quando está mais calor, as pessoas vão mais à praia e nadam mais, aumentando o risco de afogamento.
+
+A temperatura causa **ambas** as variáveis. O sorvete e os afogamentos estão correlacionados, mas não há relação causal direta entre eles.
+
+</details>
+</details>
+
+<details>
+<summary>📗 Exercício 4 — Escolha da medida</summary>
+
+**Enunciado:** Para cada situação, indica se usarias Pearson, Spearman ou Kendall:
+
+a) Relação entre altura e peso (dados quantitativos, sem outliers)
+
+b) Relação entre ranking de satisfação (1-5) e ranking de lealdade (1-5)
+
+c) Relação entre salário e anos de experiência, com um CEO que ganha 100x mais
+
+<details>
+<summary>💡 Ver resposta</summary>
+
+**Resposta:**
+
+a) **Pearson** — dados quantitativos, relação linear esperada
+
+b) **Spearman** ou **Kendall** — dados ordinais (rankings)
+
+c) **Spearman** — há um outlier extremo (CEO) que distorceria o Pearson
+
+</details>
+</details>
+
+<details>
+<summary>📗 Exercício 5 — Correlação espúria</summary>
+
+**Enunciado:** Imagina que encontras uma correlação de r = 0,88 entre o número de filmes do Nicolas Cage e o número de afogamentos em piscinas. Como explicarias esta correlação?
+
+<details>
+<summary>💡 Ver resposta</summary>
+
+**Resposta:**
+
+Esta é uma **correlação espúria** — não há relação causal. A explicação mais provável é:
+- **Coincidência** — ambas as variáveis têm tendências temporais que coincidem por acaso.
+- **Variável de confusão** — pode haver uma terceira variável (ex: crescimento populacional, aumento do consumo de media) que influencia ambas.
+
+**Lição:** Correlação não implica causalidade. Sempre procurar explicações plausíveis antes de assumir causalidade.
+
+</details>
+</details>
+
+> Em resumo: a correlação é a primeira ferramenta que olha para duas variáveis ao mesmo tempo. Diz-te se andam juntas, para que lado, e com que força. Classifica-se em 5 critérios que vais aprofundar aula a aula. E acima de tudo: lembra-te que **correlação não é causalidade**.

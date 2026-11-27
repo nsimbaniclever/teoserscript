@@ -1,0 +1,237 @@
+---
+title: "O Comando GO"
+description: "Entenda o separador de lotes do SSMS: o que é o GO, por que não é SQL, escopo de variáveis entre lotes, repetição com GO n e as diferenças para o MySQL"
+references:
+  - author: "MICROSOFT"
+    title: "SQL Server T-SQL utilities statements - GO"
+    year: 2026
+    url: "https://learn.microsoft.com/en-us/sql/t-sql/language-elements/sql-server-utilities-statements-go"
+  - author: "BEN-GAN, Itzik"
+    title: "T-SQL Fundamentals"
+    year: 2015
+    edition: "3. ed."
+    publisher: "Microsoft Press"
+    url: "https://learn.microsoft.com/en-us/sql/t-sql/language-elements/sql-server-utilities-statements-go"
+  - author: "MICROSOFT"
+    title: "SQL Server batch compilation and execution"
+    year: 2026
+    url: "https://learn.microsoft.com/en-us/sql/relational-databases/batches"
+---
+
+# O Comando GO
+
+## Introdução
+
+&emsp;&emsp;&emsp;Você já sabe abrir o SSMS, conectar ao servidor e digitar SQL no editor. Mas aí, baixando scripts de tutoriais e da documentação, você se depara com uma palavra solta no meio do código: **GO**. Ela está em todo script de SQL Server — e o iniciante sempre pergunta a mesma coisa: *"GO é SQL? O que ele faz no banco?"*. <br><br>
+
+&emsp;&emsp;&emsp;Esta aula responde essa pergunta de vez. O **GO** é um dos detalhes mais mal compreendidos do SQL Server — e, curiosamente, a resposta é: **ele não é SQL**. Não é comando do servidor, não existe no padrão SQL, e o banco nem sabe que ele existe. Entender o GO é entender como o SSMS conversa com o servidor em **lotes** — e esse entendimento evita um dos erros mais frustrantes do iniciante: a variável que "desaparece" do nada. <br><br>
+
+&emsp;&emsp;&emsp;**Atenção à pegadinha clássica de iniciante:** o GO é um **comando do cliente**, não do servidor. Ele é uma instrução que só o SSMS (e ferramentas como `sqlcmd`) entendem — o papel dele é dizer "corte aqui: envie tudo o que veio antes como um lote separado". Quem processa o GO é o **editor**, e quem recebe os lotes é o **servidor**.
+
+## O Que É Um Lote
+
+&emsp;&emsp;&emsp;Antes do GO, precisa entrar o conceito que ele cria: o **lote** (em inglês, *batch*). Um lote é um **bloco de comandos SQL que viaja junto, do editor ao servidor, em uma única viagem**. Tudo que está entre um GO e o próximo GO é um lote. <br><br>
+
+&emsp;&emsp;&emsp;**Analogia:** pense em enviar compras pelo correio. Você pode colocar tudo em **uma caixa grande** (um lote só) ou dividir em **várias caixas** (vários lotes). O GO é a fita adesiva que fecha cada caixa e escreve "envie esta caixa agora". O servidor recebe caixa por caixa, **executa cada uma por inteiro** — e cada caixa é um mundo fechado, que não compartilha memória com a vizinha.
+
+<details>
+  <summary>Exemplo de T-SQL: três lotes em um script</summary>
+
+```sql
+-- LOTE 1: vai junto, como uma caixa só
+USE master;
+GO
+
+-- LOTE 2: uma nova caixa, enviada em uma nova viagem
+CREATE DATABASE Loja;
+GO
+
+-- LOTE 3: e mais uma caixa
+USE Loja;
+GO
+```
+
+</details>
+
+&emsp;&emsp;&emsp;No exemplo acima, o SSMS envia **três lotes separados** ao servidor, um depois do outro, na ordem em que aparecem. Sem o GO, o SSMS enviaria o script inteiro de uma vez — e aí vira o problema da próxima seção.
+
+## Por Que O GO Existe
+
+&emsp;&emsp;&emsp;Se o lote é só uma "caixa", por que não enviar tudo numa caixa só? Porque **alguns comandos precisam estar sozinhos na caixa**. <br><br>
+
+&emsp;&emsp;&emsp;O caso mais clássico: `CREATE PROCEDURE`, `CREATE VIEW`, `CREATE FUNCTION` e `CREATE TRIGGER` **exigem ser o primeiro comando do lote**. Se você escrever um `CREATE TABLE` antes de um `CREATE PROCEDURE` no mesmo lote, o servidor devolve erro. Com o GO no meio, cada `CREATE` ganha sua própria caixa — e o script inteiro roda de primeira. É por isso que **todo script profissional de SQL Server está cheio de GO**. <br><br>
+
+&emsp;&emsp;&emsp;O GO também resolve o problema da **ordem**: o `USE Loja` precisa concluir antes de qualquer comando que dependa de estar dentro do banco `Loja`. Em lotes separados, a execução é sequencial e previsível — um lote só começa quando o anterior terminou.
+
+<details>
+  <summary>O Caminho de Um Script Com GO</summary>
+
+```mermaid
+graph LR
+    A["Script no editor<br>com 3 lotes"] -->|"GO corta<br>a caixa 1"| B["SSMS envia<br>LOTE 1"]
+    B --> C{"Servidor<br>executa"}
+    C -->|"caixa fechada,<br>envia a 2"| D["SSMS envia<br>LOTE 2"]
+    D --> E{"Servidor<br>executa"}
+    E -->|"envia a 3"| F["SSMS envia<br>LOTE 3"]
+    F --> G["Fim: 3 lotes,<br>3 execuções"]
+```
+
+</details>
+
+## A Pegadinha Que Derruba Todo Mundo: Variáveis Morrem No GO
+
+&emsp;&emsp;&emsp;Aqui está o erro mais famoso relacionado ao GO — e o motivo de esta aula existir. **Uma variável declarada em um lote só vive dentro daquele lote.** Quando o lote termina (ou seja, quando vem o GO), a variável **morre**, junto com todo o escopo do lote. <br><br>
+
+&emsp;&emsp;&emsp;O `DECLARE` cria a variável **no escopo do lote** — como vimos, cada caixa é um mundo fechado que não compartilha memória com a vizinha. O código a seguir **não funciona**:
+
+<details>
+  <summary>Exemplo de T-SQL: o erro clássico do GO</summary>
+
+```sql
+USE Loja;
+GO
+
+DECLARE @Nome NVARCHAR(50) = 'Bruno';
+GO
+
+-- ERRO: "Must declare the scalar variable @Nome"
+-- A variável morreu no GO acima!
+SELECT @Nome;
+```
+
+</details>
+
+&emsp;&emsp;&emsp;Repare no desenho do erro: o `DECLARE` está no **lote 2**, e o `SELECT @Nome` está no **lote 3** — mundos diferentes. A correção é simples: **declare e use a variável no mesmo lote**. Se o seu script tem variáveis, cuidado para não deixá-las isoladas do código que as usa. <br><br>
+
+&emsp;&emsp;&emsp;**Analogia:** cada lote é um **quarto de hotel**. Você decorou o quarto (declarou a variável), mas ao fazer o *check-out* no GO, tudo o que estava no quarto é recolhido. O hóspede do quarto seguinte não herda nada.
+
+## GO N: Repetir O Lote N Vezes
+
+&emsp;&emsp;&emsp;O GO tem um truque a mais, pouco conhecido e muito útil: escrever **GO seguido de um número** repete o lote aquele número de vezes. <br><br>
+
+&emsp;&emsp;&emsp;Para que serve? O uso clássico é **preencher uma tabela de teste** — gerar milhares de linhas rapidinho para treinar consultas, sem precisar de `INSERT` repetido na mão.
+
+<details>
+  <summary>Exemplo de T-SQL: GO repetindo o lote</summary>
+
+```sql
+-- Cria uma tabela de teste e insere 5 linhas repetidas
+USE Loja;
+GO
+
+CREATE TABLE dbo.TesteGO (
+    Id INT IDENTITY(1,1),
+    Nome NVARCHAR(50)
+);
+GO
+
+INSERT INTO dbo.TesteGO (Nome) VALUES ('Item de teste');
+GO 5  -- o lote acima executa 5 vezes: 5 linhas inseridas
+
+SELECT * FROM dbo.TesteGO;  -- 5 linhas na grade
+```
+
+</details>
+
+&emsp;&emsp;&emsp;A notação `GO 5` diz ao SSMS: *"envie este lote cinco vezes, uma atrás da outra"*. O servidor recebe e executa cinco vezes — e a tabela `TesteGO` termina com 5 linhas. É um recurso do **cliente** (por isso escreve junto ao GO, sem ponto e vírgula), não do SQL Server.
+
+## Regras Do GO Que Evitam Erros
+
+- **GO não leva ponto e vírgula:** escreva `GO`, não `GO;`. Embora versões recentes tolerem o `;`, a notação padrão e os estilos de código exigem o GO limpo.
+- **GO não é SQL:** ele não pode ficar dentro de `BEGIN...END`, procedures ou blocos condicionais. Se o parser do T-SQL o encontrar ali, é erro de sintaxe.
+- **GO aceita comentário na mesma linha:** `GO 5` e `GO -- cria a tabela` funcionam; qualquer outra coisa na linha, não.
+- **Um erro encerra o lote:** se um comando do lote falhar, por padrão **os comandos seguintes do mesmo lote não rodam** (o comportamento exato depende do tipo de erro — tema do bloco de tratamento de erros). Lotes seguintes continuam.
+- **Definir e usar no mesmo lote:** procedures, views e variáveis seguem a regra de ouro — o que um lote cria, o próximo não herdou.
+
+## E No MySQL? Não Existe GO
+
+&emsp;&emsp;&emsp;Aqui está uma diferença cultural importante entre os dois mundos. O **MySQL não conhece o GO** — ele não faz parte do padrão SQL, é invenção da família Microsoft. No MySQL, o separador de comandos é o clássico **ponto e vírgula**: cada comando termina com `;` e o cliente os envia um a um. <br><br>
+
+&emsp;&emsp;&emsp;Quando um script MySQL precisa de "mundo fechado" (como criar uma procedure), o recurso lá é o **DELIMITER** — que muda temporariamente o caractere separador para permitir o `;` *dentro* do bloco. Mesmo problema, soluções diferentes: no SQL Server, o GO corta os lotes; no MySQL, o DELIMITER muda o separador.
+
+|Conceito|SQL Server|MySQL|
+|---|---|---|
+|Separador de comandos|GO (comando do cliente, cria lotes)|Ponto e vírgula `;` (linha a linha)|
+|O GO é SQL?|Não — instrução só do SSMS/`sqlcmd`|Não existe no MySQL|
+|Variável morre quando?|No fim do lote (a cada GO)|Escopo segue o bloco do script|
+|Criar procedure dentro de script|Exige GO antes e depois|Exige `DELIMITER` temporário|
+|O servidor vê o GO?|Não — o lote chega já cortado|Não há GO para ver|
+
+## Erros Clássicos Com O GO
+
+- **"Must declare the scalar variable"** — a variável foi declarada em um lote e usada no outro. Declare e use no mesmo lote, entre os mesmos GOs.
+- **Colocar GO dentro de procedure ou bloco** — o GO é do cliente, não pode estar aninhado em código T-SQL. Ele só aparece entre comandos, no nível do script.
+- **GO com ponto e vírgula ou com comandos na mesma linha** — o GO deve ficar sozinho na linha (só admite comentário ou número de repetição).
+- **Achar que o GO executa um comando** — ele não executa nada: só corta e envia. Quem executa é o servidor, lote por lote.
+- **Esquecer o GO antes de CREATE PROCEDURE** — o erro "CREATE PROCEDURE must be the only statement in the batch" surge quando o CREATE não é o primeiro comando da caixa.
+- **Conversar com um script de MySQL** — script de MySQL não roda de primeira no SQL Server: os separadores e dialectos são outros. Reescreva o script no dialeto do destino.
+
+## Exercicios
+
+<details>
+  <summary>1. O comando GO é uma instrução do SQL Server?</summary>
+  A) Sim: o GO é processado pelo servidor como qualquer comando SQL.  <br>
+  B) Não: o GO é uma instrução do cliente (SSMS) que corta o script em lotes.  <br>
+  C) Sim, mas apenas na edição Express.  <br>
+  D) Não: o GO é comentário decorativo, pode ser removido sem efeito.  <br>
+  <details><summary>Resposta Correcta</summary>
+  ***resultado certo: B***
+   </details>
+</details>
+
+<details>
+  <summary>2. O que acontece com uma variável declarada antes de um GO e usada depois dele?</summary>
+  A) Ela continua válida até o fim do script.  <br>
+  B) Ela é convertida em variável global automaticamente.  <br>
+  C) Ela morre: o erro "Must declare the scalar variable" aparece.  <br>
+  D) Ela é salva no banco para uso futuro.  <br>
+  <details><summary>Resposta Correcta</summary>
+  ***resultado certo: C***
+   </details>
+</details>
+
+<details>
+  <summary>3. Por que scripts de SQL Server usam GO antes de CREATE PROCEDURE?</summary>
+  A) Para acelerar a execução do script.  <br>
+  B) Porque CREATE PROCEDURE exige ser o primeiro comando do lote.  <br>
+  C) Porque o GO declara a variável da procedure.  <br>
+  D) Por tradição: o GO é opcional e nunca muda o resultado.  <br>
+  <details><summary>Resposta Correcta</summary>
+  ***resultado certo: B***
+   </details>
+</details>
+
+<details>
+  <summary>4. O que o comando GO 5 faz?</summary>
+  A) Executa as 5 primeiras linhas do lote.  <br>
+  B) Repete o lote anterior 5 vezes.  <br>
+  C) Pula 5 lotes seguintes.  <br>
+  D) Cria 5 variáveis de uma vez.  <br>
+  <details><summary>Resposta Correcta</summary>
+  ***resultado certo: B***
+   </details>
+</details>
+
+<details>
+  <summary>5. Qual é o separador de comandos equivalente no MySQL?</summary>
+  A) O comando GO também existe no MySQL, com outro nome.  <br>
+  B) O DELIMITER, que substitui o GO permanentemente.  <br>
+  C) Não há separador: o MySQL executa tudo de uma vez.  <br>
+  D) O ponto e vírgula, que encerra cada comando linha a linha.  <br>
+  <details><summary>Resposta Correcta</summary>
+  ***resultado certo: D***
+   </details>
+</details>
+
+<details>
+  <summary>6. Qual uso é correto do GO?</summary>
+  A) `GO;` com ponto e vírgula, para padronizar.  <br>
+  B) Dentro de um bloco BEGIN...END, para cortar o bloco.  <br>
+  C) Sozinho na linha, entre dois comandos do script.  <br>
+  D) Na mesma linha de um SELECT, logo após o comando.  <br>
+  <details><summary>Resposta Correcta</summary>
+  ***resultado certo: C***
+   </details>
+</details>
+
+> Agora você entende o GO: ele não é SQL — é a **fita adesiva do SSMS**, que fecha cada caixa de comandos e envia um lote por vez ao servidor. Cada lote é um mundo fechado: variáveis morrem no fim do lote, `CREATE PROCEDURE` exige ser o primeiro da caixa, e `GO n` repete o lote n vezes. No MySQL, não existe GO: o ponto e vírgula separa os comandos e o DELIMITER resolve os blocos. Com a interface dominada e o lote compreendido, chegou a hora de construir: na próxima aula, o primeiro comando de criação do curso — o `CREATE DATABASE`, o primeiro tijolo do seu armazém.

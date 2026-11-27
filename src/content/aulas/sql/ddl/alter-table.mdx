@@ -1,0 +1,550 @@
+# <center>ALTER TABLE</center>
+
+## Introdução
+
+&emsp;&emsp;&emsp;O **ALTER** é o comando DDL responsável por **modificar objetos existentes** no banco de dados. Pense nele como a **reforma da casa**: em vez de demolir e reconstruir (DROP + CREATE), você derruba uma parede, abre uma porta, constrói um cômodo novo — sem perder o que já estava ali. O CREATE constrói o armazém; o ALTER reforma as prateleiras com os produtos no lugar.
+
+&emsp;&emsp;&emsp;Duas distinções fundamentais antes de começar:
+
+- **ALTER mantém o objeto. DROP elimina o objeto.** Se o objeto continha dados (DATABASE, TABLE, COLUMN), os dados são perdidos junto com a estrutura no DROP.
+- **ALTER não mexe em dados.** Quem mexe em dados é o **UPDATE** (DML). O ALTER mexe no **esqueleto** onde os dados moram.
+
+&emsp;&emsp;&emsp;O **ALTER TABLE** é o comando mais utilizado da família ALTER. Enquanto o `ALTER DATABASE` mexe nas configurações do banco inteiro e o `ALTER SCHEMA` move objetos entre schemas, o ALTER TABLE atua diretamente na estrutura das tabelas — onde os dados realmente moram.
+
+&emsp;&emsp;&emsp;**É importante entender:** o ALTER não é um comando único com uma sintaxe universal. Existem **dezenas de operações diferentes**, cada uma aplicada a um tipo específico de objeto — o que você pode fazer com `ALTER DATABASE` é completamente diferente do que pode fazer com `ALTER TABLE` ou `ALTER USER`. São 18 operações possíveis: `SET`, `REMOVE`, `MODIFY`, `COLLATE`, `TRANSFER`, `ALTER COLUMN`, `DROP`, `SWITCH`, `REBUILD`, `CHECK`, `NOCHECK CONSTRAINT`, `ENABLE`, `DISABLE` e outras.
+
+|Operação|Analogia na prateleira do armazém|
+|---|---|
+|`ADD COLUMN`|Adicionar novas divisórias na prateleira|
+|`ALTER COLUMN`|Aumentar ou diminuir o tamanho dos espaços|
+|`DROP COLUMN`|Remover divisórias que não usa mais|
+|`ADD CONSTRAINT`|Colocar etiquetas de regras|
+|`DROP CONSTRAINT`|Remover etiquetas que não valem mais|
+|`SWITCH`|Mover seções inteiras da prateleira para outro lugar|
+
+&emsp;&emsp;&emsp;Tudo isso enquanto os produtos (dados) permanecem no lugar — ou, em alguns casos, são movidos junto.
+
+---
+
+## Alter Table No SQL Server
+
+### 1. Mudar a Propriedade da Coluna `ALTER COLUMN`
+
+&emsp;&emsp;&emsp;O **ALTER COLUMN** é a operação que modifica as propriedades de uma coluna existente: tipo de dado, tamanho máximo, nulidade (`NULL`/`NOT NULL`) e outras configurações. É a operação **mais delicada** do ALTER TABLE — pode causar erro ou perda de dados se não for feita com cuidado.
+
+&emsp;&emsp;&emsp;**Analogia:** aumentar uma divisória é fácil; reduzir exige conferir se nada vai ficar de fora.
+
+```sql
+***ALTER TABLE*** schema.tabela
+    ***ALTER COLUMN*** nome_coluna [tipo_de_dados]/[propriedade]/[constraints];
+
+-- Aumentar de VARCHAR(50) para VARCHAR(200)
+-- NUNCA causa perda de dados
+***ALTER TABLE*** Vendas.Clientes
+    ***ALTER COLUMN*** Nome ***VARCHAR(200) NOT NULL;***
+
+-- Corrigir os NULLs antes de alterar
+***UPDATE*** Vendas.Clientes ***SET*** Email = 'sem_email@empresa.com' ***WHERE*** Email ***IS NULL;***
+
+-- Agora sim, pode alterar
+***ALTER TABLE*** Vendas.Clientes
+    ***ALTER COLUMN*** Email ***VARCHAR(255) NOT NULL;***
+```
+
+### 2. Adicionar Uma Coluna `ADD`
+
+&emsp;&emsp;&emsp;O **ADD** é a operação **mais segura** do ALTER TABLE. Ele simplesmente acrescenta uma nova coluna ao final da tabela existente — ou uma constraint. Os dados já armazenados permanecem intactos. É como adicionar uma nova prateleira vazia no armazém: os produtos antigos continuam onde estão; os produtos novos podem usar o novo espaço.
+
+```sql
+***ALTER TABLE*** schema.tabela
+    ***ADD*** nome_coluna [tipo_de_dados]/[propriedade]/[constraints];
+```
+
+```sql
+-- Adicionar coluna de data de cadastro que pode ficar vazia nas linhas antigas
+***ALTER TABLE*** Vendas.Pedidos
+    ***ADD*** DataCadastro ***DATE NULL;***
+
+-- As linhas existentes terão NULL nessa coluna; novas linhas podem preencher normalmente
+
+-- Adicionar coluna com valor padrão para linhas existentes e futuras
+***ALTER TABLE*** Vendas.Pedidos
+    ***ADD*** Status ***VARCHAR(20) NOT NULL DEFAULT*** 'PENDENTE';
+
+-- Depois de criar a tabela, adicionamos a PK:
+***ALTER TABLE*** CLIENTE2
+    ***ADD CONSTRAINT*** PK_CLIENTE2 ***PRIMARY KEY*** (Id);
+
+-- Adicionar a FOREIGN KEY depois da criação (o caminho profissional)
+***ALTER TABLE*** Pedido
+    ***ADD CONSTRAINT*** FK_Pedido_Cliente
+        ***FOREIGN KEY*** (ClienteId) ***REFERENCES*** Cliente (Id)
+        ***ON DELETE CASCADE***;
+```
+
+### 3. Mover Os Dados `SWITCH`
+
+&emsp;&emsp;&emsp;O **SWITCH** move um bloco inteiro de dados entre partições de forma extremamente rápida. Em vez de executar um `INSERT` e um `DELETE` para milhões de linhas, o SWITCH apenas **troca os metadados** — a operação é praticamente instantânea, independente do volume de dados.
+
+&emsp;&emsp;&emsp;**Analogia:** trocar a etiqueta de uma prateleira inteira — os produtos não se movem fisicamente, apenas muda o endereço lógico onde eles estão registrados.
+
+```sql
+***ALTER TABLE*** schema.tabela_origem
+    ***SWITCH TO*** schema.tabela_destino ***PARTITION*** numero_da_particao;
+
+-- Assumindo que a tabela Pedidos está particionada por data
+-- Mover partição 1 (dados mais antigos) para tabela de arquivo
+***ALTER TABLE*** Vendas.Pedidos
+    ***SWITCH PARTITION*** 1 ***TO*** Vendas.Pedidos_Arquivo ***PARTITION*** 1;
+```
+
+### 4. Remover Uma Regra `DROP`
+
+&emsp;&emsp;&emsp;O **DROP CONSTRAINT** remove uma regra (constraint) da tabela sem remover a coluna. Diferente do **DROP COLUMN**, que remove a coluna inteira, o DROP CONSTRAINT mantém os dados intactos, mas deixa de validar as regras sobre eles.
+
+&emsp;&emsp;&emsp;**Analogia:** arrancar a etiqueta de "produto perecível" da prateleira — os produtos continuam lá, mas ninguém mais será alertado sobre o prazo de validade.
+
+```sql
+***ALTER TABLE*** schema.tabela
+    ***DROP CONSTRAINT*** nome_da_constraint;
+
+-- ou
+***ALTER TABLE*** schema.tabela
+    ***DROP COLUMN*** nome_coluna;
+```
+
+```sql
+-- Remover coluna que não é mais usada
+***ALTER TABLE*** Vendas.Pedidos
+    ***DROP COLUMN*** CampoLegado;
+
+-- Remover várias colunas em um único comando
+***ALTER TABLE*** Vendas.Pedidos
+    ***DROP COLUMN*** CampoAntigo1, CampoAntigo2, CampoAntigo3;
+
+-- Remover a FK
+***ALTER TABLE*** Vendas.Pedidos
+    ***DROP CONSTRAINT*** FK_Pedidos_Clientes;
+
+-- Remover a PK (quase nunca deve ser feito)
+***ALTER TABLE*** Vendas.Clientes
+    ***DROP CONSTRAINT*** PK_Clientes;
+```
+
+### 5. ALTER TABLE SET
+
+&emsp;&emsp;&emsp;O **SET** (no contexto de ALTER TABLE) configura propriedades específicas da tabela: comportamento de escalonamento de lock (**LOCK_ESCALATION**), compressão de dados (**DATA_COMPRESSION**) e rastreamento de alterações (**CHANGE_TRACKING**).
+
+```sql
+***ALTER TABLE*** schema.tabela
+    ***SET*** (opcao = valor);
+```
+
+```sql
+-- Evitar que locks na tabela inteira sejam escalados
+***ALTER TABLE*** Vendas.Pedidos
+    ***SET*** (LOCK_ESCALATION = DISABLE);
+
+-- Escalonar apenas para a partição (se particionada)
+***ALTER TABLE*** Vendas.Pedidos
+    ***SET*** (LOCK_ESCALATION = AUTO);
+
+-- Padrão: escalonar para a tabela inteira
+***ALTER TABLE*** Vendas.Pedidos
+    ***SET*** (LOCK_ESCALATION = TABLE);
+
+-- Habilitar compressão de linha em todas as partições
+***ALTER TABLE*** Vendas.Pedidos
+    ***REBUILD WITH*** (DATA_COMPRESSION = ROW);
+
+-- Habilitar compressão de página (mais eficiente, mais CPU)
+***ALTER TABLE*** Vendas.Pedidos
+    ***REBUILD WITH*** (DATA_COMPRESSION = PAGE);
+
+-- Desabilitar compressão
+***ALTER TABLE*** Vendas.Pedidos
+    ***REBUILD WITH*** (DATA_COMPRESSION = NONE);
+
+-- Ativar rastreamento de alterações na tabela
+***ALTER TABLE*** Vendas.Pedidos
+    ***SET*** (CHANGE_TRACKING = ON (CHANGE_RETENTION = 2 DAYS));
+```
+
+### 6. ALTER TABLE CHECK CONSTRAINT
+
+&emsp;&emsp;&emsp;O **CHECK CONSTRAINT** reativa uma constraint que foi previamente desativada com `NOCHECK`. Quando você reativa, o SQL Server **não verifica** os dados existentes — apenas passa a validar as novas inserções e atualizações. Isso pode ser perigoso: dados antigos podem violar a constraint sem que você saiba.
+
+```sql
+***ALTER TABLE*** schema.tabela
+    ***CHECK CONSTRAINT*** nome_da_constraint;
+
+-- Reativar a constraint que estava desativada
+***ALTER TABLE*** Vendas.Pedidos
+    ***CHECK CONSTRAINT*** CK_Pedidos_Valor;
+
+-- Agora, novas inserções/atualizações serão validadas
+-- Dados antigos que violam a constraint continuam lá!
+```
+
+### 7. ALTER TABLE NOCHECK CONSTRAINT
+
+&emsp;&emsp;&emsp;O **NOCHECK CONSTRAINT** desativa temporariamente uma constraint. O SQL Server para de validar a regra para novas inserções e atualizações, e também ignora dados existentes violadores. É útil quando você precisa importar grandes volumes de dados que podem violar temporariamente as regras — mas **deve ser usado com extrema cautela**.
+
+```sql
+***ALTER TABLE*** schema.tabela
+    ***NOCHECK CONSTRAINT*** nome_da_constraint;
+
+-- Desativar a FK antes de importar dados
+***ALTER TABLE*** Vendas.Pedidos
+    ***NOCHECK CONSTRAINT*** FK_Pedidos_Clientes;
+
+-- Importar milhões de pedidos (alguns podem ter ClienteId inválido)
+***BULK INSERT*** Vendas.Pedidos ***FROM*** 'pedidos.csv';
+
+-- Reativar a FK (mas não valida os dados existentes!)
+***ALTER TABLE*** Vendas.Pedidos
+    ***CHECK CONSTRAINT*** FK_Pedidos_Clientes;
+
+-- IMPORTANTE: Pedidos com ClienteId inválido continuam na tabela!
+```
+
+### 8. ENABLE TRIGGER / DISABLE TRIGGER
+
+&emsp;&emsp;&emsp;O **ENABLE TRIGGER** e o **DISABLE TRIGGER** ativam ou desativam um gatilho associado a uma tabela. Diferente das constraints, os triggers são blocos de código que executam automaticamente em resposta a `INSERT`, `UPDATE` ou `DELETE`. Desativar um trigger faz com que o código não seja executado — mas o trigger **permanece na tabela**.
+
+```sql
+-- Desativar trigger
+***DISABLE TRIGGER*** nome_do_trigger ***ON*** schema.tabela;
+
+-- Ativar trigger
+***ENABLE TRIGGER*** nome_do_trigger ***ON*** schema.tabela;
+```
+
+```sql
+-- Desativar trigger que registra todas as alterações
+***DISABLE TRIGGER*** TRG_Auditoria_Pedidos ***ON*** Vendas.Pedidos;
+
+-- Importar milhões de pedidos (sem auditoria, muito mais rápido)
+***BULK INSERT*** Vendas.Pedidos ***FROM*** 'pedidos.csv';
+
+-- Reativar trigger
+***ENABLE TRIGGER*** TRG_Auditoria_Pedidos ***ON*** Vendas.Pedidos;
+
+-- Desativar todos os triggers da tabela
+***DISABLE TRIGGER*** ALL ***ON*** Vendas.Pedidos;
+
+-- Realizar manutenção pesada...
+
+-- Reativar todos os triggers
+***ENABLE TRIGGER*** ALL ***ON*** Vendas.Pedidos;
+```
+
+### E o RENAME no SQL Server?
+
+&emsp;&emsp;&emsp;Diferente de outros bancos de dados como PostgreSQL e MySQL, que possuem um comando nativo `RENAME TABLE` ou `RENAME COLUMN`, o **SQL Server não possui um comando RENAME nativo**. Para renomear objetos, utilizamos o procedimento armazenado **`sp_rename`** — e com cuidado: renomear um objeto quebra todas as views, procedures, funções e códigos de aplicação que referenciam o nome antigo.
+
+```sql
+-- Renomear a tabela
+***EXEC*** sp_rename 'dbo.Clientes_Antigo', 'Clientes';
+
+-- Renomear uma coluna
+***EXEC*** sp_rename 'dbo.Clientes.NomeCliente', 'Nome', 'COLUMN';
+```
+
+## Alter Table No MySQL
+
+### As operações do ALTER no MySQL
+
+&emsp;&emsp;&emsp;Diferentemente do SQL Server, o MySQL possui uma **sintaxe específica para cada tipo de objeto** que queremos modificar:
+
+```sql
+***ALTER*** objeto nome_do_objeto
+    operacao;
+```
+
+&emsp;&emsp;&emsp;No MySQL, encontramos as seguintes operações:
+
+|Operação|Finalidade|
+|---|---|
+| `SET` | Modificar determinadas configurações de sessão ou objetos compatíveis |
+| `ADD` | Adicionar colunas, índices e constraints |
+| `MODIFY COLUMN` | Alterar propriedades de uma coluna existente |
+| `CHANGE COLUMN` | Renomear **e** modificar uma coluna |
+| `RENAME COLUMN` | Renomear uma coluna |
+| `DROP` | Remover colunas, índices e constraints |
+| `RENAME` | Renomear tabelas ou bancos, conforme a operação suportada |
+| `ALTER DATABASE` | Modificar características padrão do banco |
+| `ALTER INDEX` | Modificar propriedades de índices, conforme o mecanismo |
+| `ENGINE` | Alterar o mecanismo de armazenamento de uma tabela |
+| `CONVERT TO CHARACTER SET` | Converter o conjunto de caracteres de uma tabela |
+| `DISABLE KEYS / ENABLE KEYS` | Desabilitar/habilitar manutenção de índices não únicos (MyISAM) |
+
+### MODIFY COLUMN — ajustar a coluna
+
+&emsp;&emsp;&emsp;O `MODIFY COLUMN` altera as propriedades de uma coluna existente **sem mudar o nome** — o equivalente do `ALTER COLUMN` do SQL Server:
+
+```sql
+-- Aumentar o tamanho do nome
+***ALTER TABLE*** Vendas.Clientes
+    ***MODIFY COLUMN*** Nome ***VARCHAR(200) NOT NULL;***
+
+-- Trocar o tipo da coluna
+***ALTER TABLE*** Vendas.Clientes
+    ***MODIFY COLUMN*** Salario ***DECIMAL(12,2) NOT NULL DEFAULT*** 0.00;
+```
+
+### CHANGE COLUMN — renomear e modificar de uma vez
+
+&emsp;&emsp;&emsp;O `CHANGE COLUMN` faz tudo o que o `MODIFY` faz **mais a renomeação**: você repete o nome antigo e o novo, com a definição completa. Se o nome não mudar, é só repetir o mesmo nome duas vezes.
+
+```sql
+-- Renomear E mudar o tipo de uma vez
+***ALTER TABLE*** Vendas.Clientes
+    ***CHANGE COLUMN*** Nome NomeCompleto ***VARCHAR(200) NOT NULL;***
+
+-- Só mudar o tipo (repete o nome)
+***ALTER TABLE*** Vendas.Clientes
+    ***CHANGE COLUMN*** Salario Salario ***DECIMAL(12,2) NOT NULL;***
+```
+
+### RENAME COLUMN e RENAME TO
+
+&emsp;&emsp;&emsp;Para renomear **sem tocar nas propriedades**, o MySQL oferece o `RENAME COLUMN` (limpo, só muda o nome). E para renomear a **tabela** inteira, existe o comando nativo `RENAME TABLE` — que o SQL Server não tem.
+
+```sql
+-- Renomear só a coluna
+***ALTER TABLE*** Vendas.Clientes
+    ***RENAME COLUMN*** NomeCompleto ***TO*** Nome;
+
+-- Renomear a tabela inteira
+***RENAME TABLE*** Vendas.Clientes_Antigo ***TO*** Vendas.Clientes;
+```
+
+### ADD e DROP — colunas, índices e constraints
+
+&emsp;&emsp;&emsp;O caminho profissional no MySQL segue o mesmo padrão: criar a tabela limpa e adicionar as constraints depois, com nomes explícitos:
+
+```sql
+-- Adicionar coluna
+***ALTER TABLE*** Vendas.Pedidos
+    ***ADD COLUMN*** DataCadastro ***DATE NULL;***
+
+-- Adicionar a PK depois da criação
+***ALTER TABLE*** CLIENTE2
+    ***ADD CONSTRAINT*** PK_CLIENTE2 ***PRIMARY KEY*** (Id);
+
+-- Adicionar a FK com nome (e o CASCADE, com cuidado)
+***ALTER TABLE*** Pedido
+    ***ADD CONSTRAINT*** FK_Pedido_Cliente
+        ***FOREIGN KEY*** (ClienteId) ***REFERENCES*** Cliente (Id)
+        ***ON DELETE CASCADE***;
+
+-- Remover coluna, constraint e índice
+***ALTER TABLE*** Vendas.Pedidos
+    ***DROP COLUMN*** CampoLegado;
+
+***ALTER TABLE*** Vendas.Pedidos
+    ***DROP CONSTRAINT*** FK_Pedidos_Clientes;
+
+***ALTER TABLE*** Vendas.Clientes
+    ***DROP INDEX*** IX_Clientes_Email;
+```
+
+### ENGINE e CONVERT TO CHARACTER SET
+
+&emsp;&emsp;&emsp;Duas operações que **só existem no MySQL**: trocar o mecanismo de armazenamento da tabela e converter o charset dela.
+
+```sql
+-- Trocar o engine da tabela (ex.: converter MyISAM para InnoDB)
+***ALTER TABLE*** Vendas.Pedidos
+    ***ENGINE*** = InnoDB;
+
+-- Converter o conjunto de caracteres da tabela inteira
+***ALTER TABLE*** Vendas.Clientes
+    ***CONVERT TO CHARACTER SET*** utf8mb4 ***COLLATE*** utf8mb4_unicode_ci;
+```
+
+> **Atenção:** no MySQL, todo comando DDL causa **commit implícito**. Ao executar um `ALTER TABLE`, a transação atual é automaticamente confirmada e **não pode ser desfeita com ROLLBACK**. Se você errar um `DROP COLUMN`, não há ROLLBACK que salve — só o backup. Faça backup antes de ALTERs arriscados.
+
+## Alter Table No PostgreSQL
+
+### Sintaxe e particularidades
+
+&emsp;&emsp;&emsp;No PostgreSQL, o ALTER TABLE segue o **padrão SQL oficial** — e a comunidade usa `snake_case` para nomes, já que o PostgreSQL é case-sensitive por padrão. O comportamento geral é o mesmo dos outros SGBDs: adicionar, modificar, remover colunas e gerenciar constraints.
+
+```sql
+-- Adicionar coluna (com IF EXISTS / NOT EXISTS, mais seguro)
+***ALTER TABLE*** vendas.clientes
+    ***ADD COLUMN IF NOT EXISTS*** data_cadastro ***DATE;***
+
+-- Modificar propriedades da coluna
+***ALTER TABLE*** vendas.clientes
+    ***ALTER COLUMN*** nome ***SET NOT NULL;***
+
+-- Renomear coluna (nativo, sem sp_rename)
+***ALTER TABLE*** vendas.clientes
+    ***RENAME COLUMN*** nome ***TO*** nome_completo;
+
+-- Renomear a tabela inteira
+***ALTER TABLE*** vendas.clientes_antigo
+    ***RENAME TO*** clientes;
+
+-- Remover coluna
+***ALTER TABLE*** vendas.pedidos
+    ***DROP COLUMN IF EXISTS*** campo_legado;
+```
+
+### Constraints: nomear sempre
+
+```sql
+-- Adicionar constraint nomeada
+***ALTER TABLE*** vendas.pedidos
+    ***ADD CONSTRAINT*** fk_pedidos_clientes
+        ***FOREIGN KEY*** (id_cliente) ***REFERENCES*** vendas.clientes (id)
+        ***ON DELETE CASCADE***;
+
+***ALTER TABLE*** vendas.clientes
+    ***ADD CONSTRAINT*** uq_clientes_email ***UNIQUE*** (email);
+
+***ALTER TABLE*** vendas.pedidos
+    ***ADD CONSTRAINT*** ck_pedidos_valor ***CHECK*** (valor >= 0);
+
+***ALTER TABLE*** vendas.pedidos
+    ***ADD CONSTRAINT*** df_pedidos_status ***DEFAULT*** 'PENDENTE' ***FOR*** status;
+
+-- Remover constraint
+***ALTER TABLE*** vendas.pedidos
+    ***DROP CONSTRAINT*** fk_pedidos_clientes;
+
+-- Remover constraint ignorando dependências (use com juízo)
+***ALTER TABLE*** vendas.pedidos
+    ***DROP CONSTRAINT*** ck_pedidos_valor ***CASCADE***;
+```
+
+### Trocar o tipo com regra de conversão
+
+&emsp;&emsp;&emsp;O recurso mais elegante do PostgreSQL: quando a conversão de tipo não é óbvia, você fornece a **regra de conversão** direto no comando, com `USING`.
+
+```sql
+-- Converter o formato do campo tipo_numero de texto para número
+***ALTER TABLE*** vendas.pedidos
+    ***ALTER COLUMN*** tipo_numero ***TYPE*** ***INTEGER USING*** (tipo_numero::integer);
+```
+
+### Opções da tabela
+
+```sql
+-- Configurar opções específicas da tabela
+***ALTER TABLE*** vendas.pedidos
+    ***SET*** (fillfactor = 80);
+
+-- Voltar ao padrão
+***ALTER TABLE*** vendas.pedidos
+    ***RESET*** (fillfactor);
+```
+
+> **Atenção:** no PostgreSQL, um `ALTER TABLE` pesado (como trocar o tipo de uma coluna) tira um **ACCESS EXCLUSIVE LOCK** — bloqueia leituras e escritas até terminar. Em tabelas grandes em produção, planeje a janela de manutenção ou quebre a operação em etapas.
+
+## Regras e boas práticas (vale para os três)
+
+- **ALTER não mexe em dados** — quem mexe é o `UPDATE`. Se o seu objetivo é corrigir conteúdo, o caminho é DML, não DDL.
+- **Backup antes de qualquer ALTER arriscado** — `ALTER COLUMN`, `DROP COLUMN` e `DROP CONSTRAINT` podem causar erro ou perda de dados irreversível.
+- **Constraints nomeadas, sempre** — `PK_`, `FK_`, `UQ_`, `CK_`: os nomes aparecem nos erros, nos planos de execução e na manutenção (`DROP CONSTRAINT` exige o nome).
+- **Corrija os dados antes de apertar as regras** — o clássico: limpar os NULLs com `UPDATE` antes do `ALTER COLUMN ... NOT NULL`.
+- **NOCHECK e DISABLE TRIGGER são temporários** — use só para carga de dados pesada, e reative logo depois. E lembre: o `CHECK CONSTRAINT` de reativação **não valida os dados antigos**.
+- **No MySQL, DDL é commit implícito** — não há ROLLBACK; o ALTER roda e confirma sozinho.
+- **`DROP CONSTRAINT` na PK quase nunca deve ser feito** — remova só se souber exatamente o que está fazendo.
+- **SWITCH é instantâneo porque só troca metadados** — mas exige particionamento e estruturas idênticas.
+
+## Comparativo final: a mesma tabela, três realidades
+
+| Aspecto | MySQL | SQL Server | PostgreSQL |
+|---|---|---|---|
+| Mudar propriedades de coluna | `MODIFY COLUMN` | `ALTER COLUMN` | `ALTER COLUMN` |
+| Renomear coluna | `CHANGE COLUMN` (renomeia + modifica) ou `RENAME COLUMN` | Sem comando nativo — `EXEC sp_rename` | `RENAME COLUMN` (nativo) |
+| Renomear tabela | `RENAME TABLE` (nativo) | Sem comando nativo — `EXEC sp_rename` | `ALTER TABLE ... RENAME TO` |
+| Adicionar coluna | `ADD COLUMN` | `ADD` | `ADD COLUMN` |
+| Remover coluna | `DROP COLUMN` | `DROP COLUMN` | `DROP COLUMN` |
+| Adicionar constraint | `ADD CONSTRAINT` | `ADD CONSTRAINT` | `ADD CONSTRAINT` |
+| Remover constraint | `DROP CONSTRAINT` | `DROP CONSTRAINT` | `DROP CONSTRAINT` (com `CASCADE` opcional) |
+| Pausar validação de constraint | Não | `NOCHECK CONSTRAINT` / `CHECK CONSTRAINT` | `NOT VALID` + `VALIDATE CONSTRAINT` |
+| Compressão da tabela | `ENGINE` (só troca o mecanismo) | `REBUILD WITH (DATA_COMPRESSION = ...)` | `SET (fillfactor = ...)` |
+| Engine de armazenamento | `ALTER TABLE ... ENGINE` | Não existe (um só mecanismo) | Não existe |
+| Conversão de charset da tabela | `CONVERT TO CHARACTER SET` | Collation do banco (`ALTER DATABASE ... COLLATE`) | Encoding do banco |
+| Converter tipo com regra | Conversão implícita (cuidado) | `CONVERT`/`CAST` antes de alterar | `ALTER COLUMN ... TYPE ... USING` |
+| Desligar/ligar trigger | Trigger não é pausado pelo ALTER TABLE | `DISABLE TRIGGER` / `ENABLE TRIGGER` | `ALTER TABLE ... DISABLE TRIGGER` |
+| Transação | DDL é **commit implícito** — sem ROLLBACK | DDL pode participar de transações | DDL é transacional (`BEGIN`/`ROLLBACK` funcionam) |
+| Inspeção | `DESC tabela` | `EXEC sp_help` | `\d tabela` |
+
+&emsp;&emsp;&emsp;Repare: o **conceito é o mesmo nos três** — a reforma da prateleira preserva os produtos — mas **cada SGBD tem sua própria gramática**: o MySQL divide a mudança em `MODIFY`/`CHANGE`/`RENAME` e carrega o `ENGINE`; o SQL Server concentra tudo em `ALTER COLUMN` mas não tem RENAME nativo e precisa do `sp_rename`; o PostgreSQL segue o padrão SQL mais puro, com `RENAME` nativo e a conversão com `USING`. Saber mapear um conceito entre os três é o que distingue quem decora comandos de quem entende modelagem de dados.
+
+## Exercícios
+
+<details><summary>No SQL Server, você precisa **tornar obrigatória** uma coluna `Email` que hoje tem NULLs. Qual a sequência correta?</summary>
+
+A) ALTER TABLE Clientes ALTER COLUMN Email VARCHAR(255) NOT NULL — direto<br>
+B) UPDATE corrigindo os NULLs, depois ALTER TABLE Clientes ALTER COLUMN Email VARCHAR(255) NOT NULL<br>
+C) DROP COLUMN Email e recriar com NOT NULL<br>
+D) ALTER TABLE Clientes ADD CONSTRAINT Email NOT NULL<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**B** — o `ALTER COLUMN ... NOT NULL` falha (ou exige cuidado) se existirem NULLs; o material mostra o passo: `UPDATE ... SET Email = 'sem_email@empresa.com' WHERE Email IS NULL` **antes** do ALTER. A alternativa C destrói os dados; a D é sintaxe inválida.
+</details></details>
+
+<details><summary>No SQL Server, qual comando move o bloco de dados mais antigo de uma tabela particionada para a tabela de arquivo, **sem** copiar as linhas?</summary>
+
+A) INSERT INTO Arquivo SELECT ... e depois DELETE<br>
+B) ALTER TABLE Pedidos SWITCH PARTITION 1 TO Pedidos_Arquivo PARTITION 1<br>
+C) TRUNCATE TABLE Pedidos PARTITION 1<br>
+D) BULK INSERT Pedidos_Arquivo<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**B** — o **SWITCH** troca apenas os metadados: a operação é praticamente instantânea, independente do volume. É como trocar a etiqueta da prateleira — os produtos não se movem fisicamente. A alternativa A move as linhas (lento e gera log) e a C apaga os dados.
+</details></details>
+
+<details><summary>No MySQL, você precisa renomear a coluna `Nome` para `NomeCompleto` **e** aumentar o tamanho para 200, num único comando. Qual é?</summary>
+
+A) ALTER TABLE Clientes MODIFY COLUMN Nome VARCHAR(200)<br>
+B) ALTER TABLE Clientes CHANGE COLUMN Nome NomeCompleto VARCHAR(200) NOT NULL<br>
+C) ALTER TABLE Clientes RENAME COLUMN Nome TO NomeCompleto<br>
+D) RENAME TABLE Nome TO NomeCompleto<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**B** — o **CHANGE COLUMN** renomeia **e** modifica de uma vez (nome antigo + nome novo + definição completa). O MODIFY (A) muda as propriedades mas não renomeia; o RENAME COLUMN (C) só renomeia.
+</details></details>
+
+<details><summary>No MySQL, você executa um `ALTER TABLE ... DROP COLUMN` por engano dentro de uma transação. O que acontece?</summary>
+
+A) O ROLLBACK desfaz o DROP COLUMN<br>
+B) O ALTER TABLE roda e o ROLLBACK mantém o resto da transação<br>
+C) Todo DDL no MySQL causa commit implícito: a transação é confirmada e o DROP não pode ser desfeito — só o backup salva<br>
+D) O MySQL bloqueia DROP COLUMN dentro de transações<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**C** — no MySQL, todo comando DDL (CREATE, ALTER, DROP, TRUNCATE) causa **commit implícito**: a transação atual é confirmada e não pode ser desfeita com ROLLBACK. Sem ROLLBACK, resta o backup — por isso backup antes de ALTER arriscado.
+</details></details>
+
+<details><summary>No PostgreSQL, a coluna `tipo_numero` é texto e precisa virar `INTEGER` — mas os valores podem estar formatados de forma não óbvia. Qual comando aplica sua própria regra de conversão?</summary>
+
+A) ALTER TABLE pedidos MODIFY COLUMN tipo_numero INTEGER<br>
+B) ALTER TABLE pedidos ALTER COLUMN tipo_numero TYPE INTEGER USING (tipo_numero::integer)<br>
+C) ALTER TABLE pedidos CHANGE COLUMN tipo_numero tipo_numero INTEGER<br>
+D) ALTER TABLE pedidos CONVERT COLUMN tipo_numero TO INTEGER<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**B** — o **`USING`** fornece a expressão de conversão direto no ALTER TABLE. A sintaxe MODIFY (A) e CHANGE (C) são do MySQL; a D não existe no PostgreSQL.
+</details></details>
+
+---
+
+> "`ALTER TABLE` é reformar a prateleira sem derrubar o armazém: divisórias novas, espaços ampliados, etiquetas trocadas — com os produtos no lugar. O conceito é um só nos três SGBDs, mas cada um tem sua gramática: o `ALTER COLUMN` sem RENAME nativo do SQL Server, o trio `MODIFY`/`CHANGE`/`RENAME` com `ENGINE` do MySQL, e o `RENAME TO` com conversão por `USING` do PostgreSQL."

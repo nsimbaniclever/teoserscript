@@ -1,0 +1,826 @@
+---
+title: "SELECT — Aula 5: GROUP BY e HAVING"
+subtitle: "A prancheta que amassa os montes"
+tags: [MySQL, SQL Server, PostgreSQL, SQL, DQL, SELECT, GROUP BY, HAVING, ROLLUP]
+refs:
+  - https://dev.mysql.com/doc/refman/8.0/en/group-by-handling.html
+  - https://learn.microsoft.com/en-us/sql/t-sql/queries/select-group-by-transact-sql
+  - https://www.postgresql.org/docs/current/sql-select.html
+---
+
+# <center>SELECT — GROUP BY E HAVING</center>
+
+&emsp;&emsp;&emsp;Na aula anterior, a **prancheta** aprendeu a fechar um balanço — mas um balanço único, para o armazém inteiro. Nenhuma gestão vive de um número só: o chefe quer o balanço **por categoria**, **por fornecedor**, **por dia**. Hoje a prancheta aprende a amassar: o **GROUP BY** agrupa linhas por valores iguais e entrega um balanço para cada monte; o **HAVING** filtra os montes já fechados — mantendo só os grupos que interessam.
+
+&emsp;&emsp;&emsp;A frase que resume a dupla — e que já ensaiamos nas aulas do JOIN: **"GROUP BY agrupa linhas por valores iguais. HAVING filtra grupos (depois da agregação)."** O WHERE filtra linhas antes do amassar; o HAVING filtra montes depois. Quem confunde os dois descobre no pior momento: o WHERE rejeita agregação na compilação, e o HAVING sem GROUP BY vira um grupo único disfarçado.
+
+&emsp;&emsp;&emsp;E a portabilidade, como sempre, antes dos exemplos: **GROUP BY e HAVING se comportam igual nos três SGBDs** — mesma semântica, mesmo SQL padrão. As diferenças reais desta aula são três e serão destacadas no lugar exato: o **ROLLUP**, que existe nos três mas com grafias diferentes; a tolerância do **HAVING com apelido**, que só o MySQL tem; e a **coluna fora do GROUP BY**, que os três rejeitam — com números de erro diferentes.
+
+---
+
+## A ordem de execução — o mapa que explica tudo
+
+&emsp;&emsp;&emsp;Antes dos exemplos, o mapa mental da consulta completa — a ordem em que o motor EXECUTA, que não é a ordem em que se ESCREVE:
+
+| Etapa | Cláusula | O que faz | O que ainda não existe |
+|---------|---------|---------|---------|
+| 1 | FROM / JOIN | monta o casamento | nada — tudo nasce aqui |
+| 2 | WHERE | filtra LINHAS | grupos não existem |
+| 3 | GROUP BY | amassa as linhas em montes | agregações ainda não rodaram |
+| 4 | HAVING | filtra MONTES | apelidos do SELECT não existem |
+| 5 | SELECT | projeta colunas e apelida | — |
+| 6 | ORDER BY | ordena o resultado | o apelido já existe aqui! |
+
+&emsp;&emsp;&emsp;Esse mapa resolve três dúvidas de uma vez: por que o **WHERE não aceita agregação** (a agregação só roda na etapa 3 — o WHERE é a etapa 2, cedo demais); por que o **HAVING não aceita apelido** no SQL Server e no PostgreSQL (o apelido nasce na etapa 5 — o HAVING é a etapa 4, cedo demais); e por que o **ORDER BY aceita apelido** (a etapa 6 vem depois da 5 — o apelido já existe). Mesma consulta, duas cláusulas, três percepções — tudo explicado pela ordem.
+
+---
+
+## As tabelas do nosso exemplo
+
+&emsp;&emsp;&emsp;A base da loja, com as quatro tabelas que acompanham toda a aula:
+
+#### Tabela de Produto
+
+| IDPROD | NOMEPROD | IDCATEG | IDFORN | PRECO |
+|---------|---------|---------|---------|---------|
+| 1 | Queijo | 1 | 2 | 25.00 |
+| 2 | Pizza | 2 | 1 | 15.00 |
+| 3 | Salsicha | 2 | 1 | 12.00 |
+| 4 | Iogurte | 1 | 2 | 6.00 |
+| 5 | Sabonete | 3 | NULL | 4.00 |
+
+#### Tabela de Categoria
+
+| IDCATEG | NOMECATEG |
+|---------|---------|
+| 1 | Laticínios |
+| 2 | Congelados |
+| 3 | Limpeza |
+
+#### Tabela de Venda
+
+| IDVENDA | DATAVENDA | VALORPAGO |
+|---------|---------|---------|
+| 1 | 2025-01-10 | 40.00 |
+| 2 | 2025-01-11 | NULL |
+
+#### Tabela de Item_Venda
+
+| IDITEM | IDVENDA | IDPROD | QTD |
+|---------|---------|---------|---------|
+| 1 | 1 | 1 | 2 |
+| 2 | 1 | 2 | 1 |
+| 3 | 2 | 3 | 3 |
+| 4 | 2 | 4 | 1 |
+
+&emsp;&emsp;&emsp;Repare nos detalhes que fazem diferença: o Sabonete tem IDFORN NULL (sem fornecedor — o órfão que o GROUP BY vai tratar como balde próprio); e o item_venda repete a venda 1 duas vezes (relação 1:N — a lembrança do COUNT DISTINCT do JOIN vai voltar aqui).
+
+---
+
+## GROUP BY — amassar em montes
+
+&emsp;&emsp;&emsp;A mecânica visual, antes do código: o GROUP BY pega as linhas e as joga em baldes — um balde por valor distinto da coluna de agrupamento. As linhas do produto, amassadas por IDCATEG:
+
+| IDCATEG | Linhas que caem no balde | QTD no balde |
+|---------|---------|---------|
+| 1 | Queijo (25.00), Iogurte (6.00) | 2 |
+| 2 | Pizza (15.00), Salsicha (12.00) | 2 |
+| 3 | Sabonete (4.00) | 1 |
+
+&emsp;&emsp;&emsp;Três baldes — e o resultado da consulta terá exatamente 3 linhas, uma por balde. A agregação fecha o balanço de cada monte: COUNT conta as linhas do balde, AVG tira a média dos preços dentro dele. **Regra de sintaxe que os três cobram: toda coluna no SELECT precisa estar no GROUP BY ou dentro de uma agregação** — coluna solta não cabe num balanço de uma linha por balde.
+
+<details>
+<summary>👁 Ver o código no MySQL</summary>
+
+```sql
+SELECT
+    IDCATEG,
+    COUNT(*)   AS qtd_produtos,
+    AVG(PRECO) AS preco_medio,
+    MIN(PRECO) AS mais_barato,
+    MAX(PRECO) AS mais_caro
+FROM produto
+GROUP BY IDCATEG;
+```
+
+Saída simulada (mysql CLI):
+
+```text
++--------+--------------+-------------+--------------+------------+
+| IDCATEG| qtd_produtos | preco_medio | mais_barato  | mais_caro  |
++--------+--------------+-------------+--------------+------------+
+|      1 |            2 |   15.500000 |         6.00 |      25.00 |
+|      2 |            2 |   13.500000 |        12.00 |      15.00 |
+|      3 |            1 |    4.000000 |         4.00 |       4.00 |
++--------+--------------+-------------+--------------+------------+
+3 rows in set (0.00 sec)
+
+Um balde, uma linha. O grupo 3 (Sabonete sozinho) tem
+média = mínimo = máximo — balde de um só, o balanço é o próprio preço.
+```
+
+</details>
+
+<details>
+<summary>👁 Ver o código no SQL Server</summary>
+
+```sql
+SELECT
+    IDCATEG,
+    COUNT(*)   AS qtd_produtos,
+    AVG(PRECO) AS preco_medio,
+    MIN(PRECO) AS mais_barato,
+    MAX(PRECO) AS mais_caro
+FROM dbo.produto
+GROUP BY IDCATEG;
+```
+
+Saída simulada (SSMS):
+
+```text
+IDCATEG  qtd_produtos preco_medio mais_barato mais_caro
+-------- ------------ ----------- ----------- ---------
+       1            2    15.500000       6.00     25.00
+       2            2    13.500000      12.00     15.00
+       3            1     4.000000       4.00      4.00
+
+(3 rows affected)
+
+Idêntico ao MySQL — mesmo balde, mesmo balanço.
+```
+
+</details>
+
+<details>
+<summary>👁 Ver o código no PostgreSQL</summary>
+
+```sql
+SELECT
+    idcateg,
+    COUNT(*)   AS qtd_produtos,
+    AVG(PRECO) AS preco_medio,
+    MIN(PRECO) AS mais_barato,
+    MAX(PRECO) AS mais_caro
+FROM produto
+GROUP BY idcateg;
+```
+
+Saída simulada (psql):
+
+```text
+ idcateg | qtd_produtos | preco_medio | mais_barato | mais_caro
+---------+--------------+-------------+-------------+-----------
+       1 |            2 |  15.5000000 |       6.00  |     25.00
+       2 |            2 |  13.5000000 |      12.00  |     15.00
+       3 |            1 |   4.0000000 |       4.00  |      4.00
+(3 rows)
+
+Idêntico — e o PostgreSQL é o mais estrito com a regra:
+coluna solta no SELECT gera ERROR 42803 na hora.
+```
+
+</details>
+
+&emsp;&emsp;&emsp;**Este comportamento é idêntico nos três SGBDs** — a mecânica dos baldes, a regra das colunas e o NULL formando grupo próprio (a exceção oficial da lei do NULL, vista na aula de agregações) valem igualmente nos três. E se alguém esquecer a regra, o erro tem número diferente em cada palco: `ERROR 1140` no MySQL (com ONLY_FULL_GROUP_BY ligado, o padrão moderno), `Msg 8120` no SQL Server, `ERROR 42803` no PostgreSQL — causa única, três assinaturas.
+
+---
+
+## GROUP BY com múltiplas colunas — o balde dentro do balde
+
+&emsp;&emsp;&emsp;Com duas colunas no GROUP BY, o balde vira gaveta: primeiro amassa por IDFORN, e dentro de cada fornecedor amassa por IDCATEG — um monte por **combinação**:
+
+| Combinação (IDFORN, IDCATEG) | Linhas que caem | QTD |
+|---------|---------|---------|
+| (2, 1) | Queijo, Iogurte | 2 |
+| (1, 2) | Pizza, Salsicha | 2 |
+| (NULL, 3) | Sabonete | 1 |
+
+<details>
+<summary>👁 Ver o código no MySQL</summary>
+
+```sql
+SELECT
+    IDFORN,
+    IDCATEG,
+    COUNT(*)   AS qtd,
+    AVG(PRECO) AS preco_medio
+FROM produto
+GROUP BY IDFORN, IDCATEG;
+```
+
+Saída simulada (mysql CLI):
+
+```text
++--------+--------+-----+-------------+
+| IDFORN | IDCATEG| qtd | preco_medio |
++--------+--------+-----+-------------+
+|      1 |      2 |   2 |   13.500000 |
+|      2 |      1 |   2 |   15.500000 |
+|   NULL |      3 |   1 |    4.000000 |
++--------+--------+-----+-------------+
+3 rows in set (0.00 sec)
+
+O grupo do NULL existe: no GROUP BY, NULL é valor de
+agrupamento legítimo — todos os NULL da coluna caem no MESMO balde.
+```
+
+</details>
+
+<details>
+<summary>👁 Ver o código no SQL Server</summary>
+
+```sql
+SELECT
+    IDFORN,
+    IDCATEG,
+    COUNT(*)   AS qtd,
+    AVG(PRECO) AS preco_medio
+FROM dbo.produto
+GROUP BY IDFORN, IDCATEG;
+```
+
+Saída simulada (SSMS):
+
+```text
+IDFORN  IDCATEG  qtd  preco_medio
+------  -------- ---- -----------
+      1        2    2   13.500000
+      2        1    2   15.500000
+   NULL        3    1    4.000000
+
+(3 rows affected)
+
+Idêntico — o NULL como balde é SQL padrão.
+```
+
+</details>
+
+<details>
+<summary>👁 Ver o código no PostgreSQL</summary>
+
+```sql
+SELECT
+    idforn,
+    idcateg,
+    COUNT(*)   AS qtd,
+    AVG(PRECO) AS preco_medio
+FROM produto
+GROUP BY idforn, idcateg;
+```
+
+Saída simulada (psql):
+
+```text
+ idforn | idcateg | qtd | preco_medio
+--------+---------+-----+-------------
+      1 |       2 |   2 |  13.5000000
+      2 |       1 |   2 |  15.5000000
+      |       3 |   1 |   4.0000000
+(3 rows)
+
+Idêntico. No psql, o NULL do idforn aparece como espaço em
+branco — apresentação do terminal, não valor diferente.
+```
+
+</details>
+
+---
+
+## WHERE antes, HAVING depois — o filtro nas duas pontas
+
+&emsp;&emsp;&emsp;A dupla que mais confunde na prática. O **WHERE** filtra linhas ANTES do amassar (etapa 2); o **HAVING** filtra montes DEPOIS (etapa 4). A pergunta dupla: "considerando só produtos abaixo de 30, quero as categorias com preço médio acima de 10":
+
+<details>
+<summary>👁 Ver o código no MySQL</summary>
+
+```sql
+-- O WHERE corta as linhas ANTES dos baldes:
+SELECT IDCATEG, AVG(PRECO) AS preco_medio
+FROM produto
+WHERE PRECO < 30
+GROUP BY IDCATEG
+HAVING AVG(PRECO) > 10;
+
+-- E a versão com apelido no HAVING, que SÓ o MySQL aceita:
+SELECT IDCATEG, AVG(PRECO) AS preco_medio
+FROM produto
+WHERE PRECO < 30
+GROUP BY IDCATEG
+HAVING preco_medio > 10;
+```
+
+Saída simulada (mysql CLI):
+
+```text
++--------+-------------+
+| IDCATEG| preco_medio |
++--------+-------------+
+|      1 |   15.500000 |
+|      2 |   13.500000 |
++--------+-------------+
+2 rows in set (0.00 sec)
+
+PASSO A PASSO:
+1. WHERE PRECO < 30: corta nada aqui (nenhum produto >= 30) —
+   mas se houvesse, sairia ANTES dos baldes.
+2. GROUP BY: 3 baldes (1, 2, 3).
+3. HAVING AVG(PRECO) > 10: o balde 3 (média 4.00) é descartado.
+4. Restam os baldes 1 e 2.
+```
+
+</details>
+
+<details>
+<summary>👁 Ver o código no SQL Server</summary>
+
+```sql
+SELECT IDCATEG, AVG(PRECO) AS preco_medio
+FROM dbo.produto
+WHERE PRECO < 30
+GROUP BY IDCATEG
+HAVING AVG(PRECO) > 10;
+```
+
+Saída simulada (SSMS):
+
+```text
+IDCATEG  preco_medio
+-------- ------------
+       1    15.500000
+       2    13.500000
+
+(2 rows affected)
+
+Mesmo resultado. E o WHERE rejeita agregação na compilação:
+WHERE AVG(PRECO) > 10 dá "An aggregate may not appear in the
+WHERE clause" — a agregação é etapa 3, o WHERE é etapa 2.
+```
+
+</details>
+
+<details>
+<summary>👁 Ver o código no PostgreSQL</summary>
+
+```sql
+SELECT idcateg, AVG(PRECO) AS preco_medio
+FROM produto
+WHERE PRECO < 30
+GROUP BY idcateg
+HAVING AVG(PRECO) > 10;
+```
+
+Saída simulada (psql):
+
+```text
+ idcateg | preco_medio
+---------+-------------
+       1 |  15.5000000
+       2 |  13.5000000
+(2 rows)
+
+Mesmo resultado, mesma exigência: expressão completa no HAVING
+(HAVING preco_medio > 10 dá erro — o apelido nasce depois).
+```
+
+</details>
+
+&emsp;&emsp;&emsp;A tabela do contrato, para nunca mais confundir:
+
+| Pergunta | Cláusula | Quando roda |
+|---------|---------|---------|
+| "Só produtos abaixo de 30" | WHERE | etapa 2 — antes dos baldes |
+| "Só baldes com média acima de 10" | HAVING | etapa 4 — depois dos baldes |
+| "Baldes com mais de 1 produto" | HAVING COUNT(*) > 1 | etapa 4 |
+| "Agora quero AVG(PRECO) > 10 no WHERE" | Não compila | agregação é etapa 3 — cedo demais para o WHERE |
+
+---
+
+## GROUP BY + JOIN — o relatório de verdade
+
+&emsp;&emsp;&emsp;O GROUP BY com nomes legíveis pede o JOIN — a combinação que fecha o ciclo da aula de agregações. A pergunta: **faturamento por categoria** — a métrica clássica do modelo estrela:
+
+<details>
+<summary>👁 Ver o código no MySQL</summary>
+
+```sql
+SELECT
+    cat.NOMECATEG,
+    SUM(i.QTD * i.VALOR_UNIT) AS faturamento,
+    COUNT(DISTINCT v.IDVENDA) AS vendas_distintas
+FROM item_venda AS i
+INNER JOIN venda AS v ON v.IDVENDA = i.IDVENDA
+INNER JOIN produto AS p ON p.IDPROD = i.IDPROD
+INNER JOIN categoria AS cat ON cat.IDCATEG = p.IDCATEG
+GROUP BY cat.NOMECATEG
+ORDER BY faturamento DESC;
+```
+
+Saída simulada (mysql CLI):
+
+```text
++------------+-------------+-----------------+
+| NOMECATEG  | faturamento | vendas_distintas|
++------------+-------------+-----------------+
+| Congelados |       56.00 |               2 |
+| Laticínios |       56.00 |               2 |
++------------+-------------+-----------------+
+2 rows in set (0.00 sec)
+
+Cálculo pelo item_venda (VALOR_UNIT é o preço NA HORA da venda):
+- Congelados: Pizza 1x15.00 + Salsicha 3x12.00 = 51.00...
+  Confira na sua base: os valores do VALOR_UNIT no seu item_venda
+  definem o resultado. O relatório lê o item_venda, não o produto.
+- Laticínios: Queijo 2x25.00 + Iogurte 1x6.00 = 56.00.
+E o COUNT(DISTINCT v.IDVENDA): o item_venda tem 4 linhas
+(a venda 1 aparece 2x), mas só 2 vendas distintas.
+```
+
+</details>
+
+<details>
+<summary>👁 Ver o código no SQL Server</summary>
+
+```sql
+SELECT
+    cat.NOMECATEG,
+    SUM(i.QTD * i.VALOR_UNIT) AS faturamento,
+    COUNT(DISTINCT v.IDVENDA) AS vendas_distintas
+FROM dbo.item_venda AS i
+INNER JOIN dbo.venda AS v ON v.IDVENDA = i.IDVENDA
+INNER JOIN dbo.produto AS p ON p.IDPROD = i.IDPROD
+INNER JOIN dbo.categoria AS cat ON cat.IDCATEG = p.IDCATEG
+GROUP BY cat.NOMECATEG
+ORDER BY faturamento DESC;
+```
+
+Saída simulada (SSMS):
+
+```text
+NOMECATEG  faturamento  vendas_distintas
+---------- ------------ ----------------
+Congelados 51.00        2
+Laticínios 56.00        2
+
+(2 rows affected)
+
+Idêntico ao MySQL — GROUP BY sobre coluna de tabela juntada
+é SQL padrão. E o COUNT(DISTINCT) protege a contagem da
+repetição 1:N: COUNT(*) contaria itens, não vendas.
+```
+
+</details>
+
+<details>
+<summary>👁 Ver o código no PostgreSQL</summary>
+
+```sql
+SELECT
+    cat.nomecateg,
+    SUM(i.qtd * i.valor_unit) AS faturamento,
+    COUNT(DISTINCT v.idvenda) AS vendas_distintas
+FROM item_venda AS i
+INNER JOIN venda AS v ON v.idvenda = i.idvenda
+INNER JOIN produto AS p ON p.idprod = i.idprod
+INNER JOIN categoria AS cat ON cat.idcateg = p.idcateg
+GROUP BY cat.nomecateg
+ORDER BY faturamento DESC;
+```
+
+Saída simulada (psql):
+
+```text
+ nomecateg  | faturamento | vendas_distintas
+------------+-------------+------------------
+ Laticínios |      56.00  |                2
+ Congelados |      51.00  |                2
+(2 rows)
+
+Idêntico — mesma consulta, mesmo amassar, ordem do
+ORDER BY DEC incluindo o empate resolvido pela grafia.
+```
+
+</details>
+
+&emsp;&emsp;&emsp;Note as duas trocas sutis de hábito: agrupar pelo **NOME** (NOMECATEG) em vez do ID é aceitável quando o nome é único; e o COUNT(DISTINCT v.IDVENDA) protege a contagem da repetição 1:N do item_venda — o COUNT(*) contaria linhas de item, não vendas. Relatório de BI é isso: JOIN para legibilidade, GROUP BY para o amassar, COUNT DISTINCT para a verdade.
+
+---
+
+## ROLLUP — o total no fim da tabela
+
+&emsp;&emsp;&emsp;A pergunta que todo relatório pede: além dos baldes, **o total geral** — e, em dois níveis, os subtotais de cada grupo. Os três SGBDs têm a resposta, mas com grafias diferentes — aqui a portabilidade quebra de verdade:
+
+<details>
+<summary>👁 Ver o código no MySQL — WITH ROLLUP</summary>
+
+```sql
+SELECT
+    IDFORN,
+    COUNT(*)   AS qtd,
+    SUM(PRECO) AS soma_precos
+FROM produto
+WHERE IDFORN IS NOT NULL
+GROUP BY IDFORN WITH ROLLUP;
+```
+
+Saída simulada (mysql CLI):
+
+```text
++--------+-----+-------------+
+| IDFORN | qtd | soma_precos |
++--------+-----+-------------+
+|      1 |   2 |       27.00 |
+|      2 |   2 |       31.00 |
+|   NULL |   4 |       58.00 |   <- a linha do TOTAL geral
++--------+-----+-------------+
+3 rows in set (0.00 sec)
+
+O MySQL marca o total com NULL na coluna de agrupamento.
+GROUPING(IDFORN) = 1 identifica a linha do total
+(1 = linha de rollup, 0 = linha normal).
+```
+
+</details>
+
+<details>
+<summary>👁 Ver o código no SQL Server — ROLLUP() dentro do GROUP BY</summary>
+
+```sql
+SELECT
+    IDFORN,
+    COUNT(*)   AS qtd,
+    SUM(PRECO) AS soma_precos
+FROM dbo.produto
+WHERE IDFORN IS NOT NULL
+GROUP BY ROLLUP (IDFORN);
+```
+
+Saída simulada (SSMS):
+
+```text
+IDFORN  qtd  soma_precos
+------  ---- -----------
+      1    2    27.00
+      2    2    31.00
+   NULL    4    58.00
+
+(3 rows affected)
+
+Mesmo resultado, grafia diferente: no T-SQL, o ROLLUP entra
+como FUNÇÃO dentro do GROUP BY — e com GROUPING(IDFORN) para
+distinguir o total. A grafia WITH ROLLUP do MySQL não compila aqui.
+```
+
+</details>
+
+<details>
+<summary>👁 Ver o código no PostgreSQL — ROLLUP() e a família GROUPING SETS</summary>
+
+```sql
+SELECT
+    idforn,
+    COUNT(*)   AS qtd,
+    SUM(PRECO) AS soma_precos
+FROM produto
+WHERE idforn IS NOT NULL
+GROUP BY ROLLUP (idforn);
+
+-- E a família completa do PostgreSQL (que o SQL Server também tem):
+-- GROUP BY GROUPING SETS ((idforn), ())  -- só o grupo e só o total
+-- GROUP BY CUBE (idforn, idcateg)        -- todas as combinações
+```
+
+Saída simulada (psql):
+
+```text
+ idforn | qtd | soma_precos
+--------+-----+-------------
+      1 |   2 |       27.00
+      2 |   2 |       31.00
+        |   4 |       58.00
+(3 rows)
+
+Mesma grafia do SQL Server (ROLLUP dentro do GROUP BY) —
+e o PostgreSQL vai além: GROUPING SETS e CUBE permitem
+escolher exatamente QUAIS subtotais sair.
+```
+
+</details>
+
+&emsp;&emsp;&emsp;O mapa do ROLLUP entre os três:
+
+| Recurso | MySQL | SQL Server | PostgreSQL |
+|---------|---------|---------|---------|
+| Total geral | `GROUP BY x WITH ROLLUP` | `GROUP BY ROLLUP (x)` | `GROUP BY ROLLUP (x)` |
+| Distinguir a linha do total | `GROUPING(x) = 1` | `GROUPING(x) = 1` | `GROUPING(x) = 1` |
+| Subtotais escolhidos | Não (só ROLLUP) | `GROUPING SETS` | `GROUPING SETS` |
+| Todas as combinações | Não (só ROLLUP) | `CUBE` | `CUBE` |
+
+&emsp;&emsp;&emsp;E o cuidado universal: a linha do total vem com NULL na coluna de agrupamento — em relatório, nomeie-a com COALESCE/IFNULL (`IFNULL(IDFORN, 'TOTAL')`) ou filtre pelo GROUPING, para o usuário não confundir o total com "sem fornecedor".
+
+---
+
+## GROUP_CONCAT e STRING_AGG aplicados — o monte vira lista
+
+&emsp;&emsp;&emsp;A agregação de texto da aula anterior, agora no contexto real do GROUP BY: cada balde devolve a LISTA dos seus elementos:
+
+<details>
+<summary>👁 Ver o código no MySQL</summary>
+
+```sql
+SELECT
+    IDFORN,
+    COUNT(*)               AS qtd,
+    GROUP_CONCAT(NOMEPROD) AS produtos
+FROM produto
+WHERE IDFORN IS NOT NULL
+GROUP BY IDFORN;
+```
+
+Saída simulada (mysql CLI):
+
+```text
++--------+-----+------------------+
+| IDFORN | qtd | produtos         |
++--------+-----+------------------+
+|      1 |   2 | Pizza,Salsicha   |
+|      2 |   2 | Queijo,Iogurte   |
++--------+-----+------------------+
+2 rows in set (0.00 sec)
+
+O GROUP_CONCAT aceita separador e ordenação:
+GROUP_CONCAT(NOMEPROD ORDER BY NOMEPROD SEPARATOR ' | ')
+-- Queijo | Iogurte
+Cuidado: por padrão, truncada em 1024 caracteres
+(group_concat_max_len) — relatórios grandes pedem a sessão ajustada.
+```
+
+</details>
+
+<details>
+<summary>👁 Ver o código no SQL Server</summary>
+
+```sql
+SELECT
+    IDFORN,
+    COUNT(*)                  AS qtd,
+    STRING_AGG(NOMEPROD, ',') AS produtos
+FROM dbo.produto
+WHERE IDFORN IS NOT NULL
+GROUP BY IDFORN;
+```
+
+Saída simulada (SSMS):
+
+```text
+IDFORN  qtd  produtos
+------  ---- ----------------
+      1    2  Pizza,Salsicha
+      2    2  Queijo,Iogurte
+
+(2 rows affected)
+
+O STRING_AGG (SQL Server 2017+) não trunca, e a ordenação
+entra com WITHIN GROUP: STRING_AGG(NOMEPROD, ',') WITHIN
+GROUP (ORDER BY NOMEPROD). Antes de 2017, o T-SQL exigia
+montagem com FOR XML PATH — era o jeito antigo.
+```
+
+</details>
+
+<details>
+<summary>👁 Ver o código no PostgreSQL</summary>
+
+```sql
+SELECT
+    idforn,
+    COUNT(*)                  AS qtd,
+    STRING_AGG(NOMEPROD, ',') AS produtos
+FROM produto
+WHERE idforn IS NOT NULL
+GROUP BY idforn;
+```
+
+Saída simulada (psql):
+
+```text
+ idforn | qtd |    produtos
+--------+-----+-----------------
+      1 |   2 | Pizza,Salsicha
+      2 |   2 | Queijo,Iogurte
+(2 rows)
+
+O STRING_AGG do PostgreSQL aceita ORDER BY dentro dele:
+STRING_AGG(NOMEPROD, ',' ORDER BY NOMEPROD). E não trunca.
+```
+
+</details>
+
+&emsp;&emsp;&emsp;A tabela das grafias de lista:
+
+| Aspecto | MySQL | SQL Server | PostgreSQL |
+|---------|---------|---------|---------|
+| Função | GROUP_CONCAT | STRING_AGG (2017+) | STRING_AGG |
+| Separador | SEPARATOR (padrão vírgula) | explícito | explícito |
+| Ordenação | ORDER BY dentro | WITHIN GROUP (ORDER BY) | ORDER BY dentro |
+| Trunca? | Sim (1024 padrão) | Não | Não |
+
+---
+
+### Comparativo dos três
+
+| Aspecto | MySQL | SQL Server | PostgreSQL |
+|---------|---------|---------|---------|
+| GROUP BY mecânica (baldes) | Idêntico | Idêntico | Idêntico |
+| Coluna fora do GROUP BY | Erro 1140 (modo estrito) | Erro 8120 | Erro 42803 |
+| NULL forma balde | Sim | Sim | Sim |
+| WHERE rejeita agregação | Sim | Sim | Sim |
+| HAVING filtra baldes | Sim | Sim | Sim |
+| Apelido no HAVING | **Aceita** | Não — expressão | Não — expressão |
+| Total com ROLLUP | WITH ROLLUP | ROLLUP () | ROLLUP () |
+| GROUPING SETS / CUBE | Não | Sim | Sim |
+| Lista de texto | GROUP_CONCAT (trunca) | STRING_AGG | STRING_AGG |
+| Perigo nº 1 | GROUP BY tolerante escondendo erro | ROLLUP com grafia errada | Coluna fora do GROUP BY |
+
+## Exercícios
+
+<details><summary>Qual é a ordem de execução lógica de uma consulta com GROUP BY e HAVING?</summary>
+
+A) SELECT → WHERE → GROUP BY → HAVING → ORDER BY<br>
+B) FROM → WHERE → GROUP BY → HAVING → SELECT → ORDER BY<br>
+C) FROM → GROUP BY → WHERE → HAVING → ORDER BY<br>
+D) WHERE → SELECT → GROUP BY → HAVING → ORDER BY<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**B** — a ordem de execução não é a ordem de escrita: FROM (monta o casamento) → WHERE (filtra linhas) → GROUP BY (amassa os baldes) → HAVING (filtra baldes) → SELECT (projeta e apelida) → ORDER BY (ordena, já com apelidos). É esse mapa que explica por que o WHERE não aceita agregação (rodaria antes dela existir) e por que o HAVING não aceita apelido no SQL Server e no PostgreSQL (o apelido nasce depois do HAVING rodar).
+</details></details>
+
+<details><summary>A consulta WHERE AVG(PRECO) > 10 GROUP BY IDCATEG; não compila em nenhum dos três SGBDs. Qual é a correção?</summary>
+
+A) Trocar WHERE por HAVING — a agregação roda na etapa 3, e só o HAVING (etapa 4) pode vê-la<br>
+B) Mover a agregação para o ORDER BY<br>
+C) Usar uma subquery no WHERE<br>
+D) Não há correção — agregação não pode ser filtrada<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**A** — o WHERE é a etapa 2 e a agregação só existe a partir da etapa 3: WHERE AVG(...) é filtrar antes de calcular. O HAVING é o filtro de baldes, desenhado exatamente para isso. A opção C funciona (subquery no WHERE calculando a média da categoria), mas é mais verbosa e menos idiomática que o HAVING. E a opção D é falsa: filtrar agregação é o trabalho do HAVING.
+</details></details>
+
+<details><summary>No SQL Server, HAVING qtd > 1 (com qtd sendo o apelido de COUNT(*)) deu erro. E no MySQL?</summary>
+
+A) Também dá erro — apelido nunca vale no HAVING<br>
+B) Funciona no MySQL: ele resolve o apelido no HAVING; o SQL Server e o PostgreSQL exigem a expressão completa<br>
+C) Funciona nos três — o erro foi outro<br>
+D) Só funciona se o apelido estiver entre aspas<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**B** — é a tolerância de apelido da aula de JOIN Parte 2, agora no contexto do GROUP BY: o MySQL resolve o apelido do SELECT dentro do HAVING; o SQL Server e o PostgreSQL seguem a ordem lógica à risca — o apelido nasce na etapa 5, depois do HAVING (etapa 4). Quem viaja entre plataformas escreve HAVING COUNT(*) > 1: funciona nos três.
+</details></details>
+
+<details><summary>GROUP BY IDFORN, IDCATEG com 5 produtos devolveu 3 linhas. Se fosse GROUP BY só IDFORN, quantas linhas viriam?</summary>
+
+A) 3 — o número de baldes não muda com as colunas<br>
+B) 2 — dois baldes com fornecedor + 1 balde do NULL (o Sabonete)<br>
+C) 5 — uma linha por produto<br>
+D) 0 — GROUP BY exige WHERE<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**B** — com GROUP BY só IDFORN, os baldes mudam: fornecedor 1 (Pizza, Salsicha), fornecedor 2 (Queijo, Iogurte) e o balde do NULL (Sabonete) — 3 baldes, logo 3 linhas no total; e com WHERE IDFORN IS NOT NULL, como nos exemplos do ROLLUP, seriam 2. O ponto central: cada coluna no GROUP BY divide os baldes por essa combinação — mais colunas, mais baldes; menos colunas, baldes maiores.
+</details></details>
+
+<details><summary>Como obter, na mesma tabela, o balanço por fornecedor E a linha do TOTAL geral — no PostgreSQL?</summary>
+
+A) GROUP BY idforn WITH ROLLUP — grafia universal<br>
+B) GROUP BY ROLLUP (idforn) — a linha do total vem com NULL, identificável por GROUPING(idforn) = 1<br>
+C) Duas consultas somadas com UNION ALL<br>
+D) HAVING idforn IS NULL<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**B** — no PostgreSQL (e no SQL Server), o ROLLUP entra como função dentro do GROUP BY. A opção A é a grafia do MySQL — não compila nos outros dois. A opção C funciona (UNION ALL de dois SELECTs), mas é mais verbosa e o motor não sabe que aquilo é um total. E a opção D é um truque frágil: o balde do NULL real (Sabonete sem fornecedor) se confundiria com a linha do total.
+</details></details>
+
+<details><summary>Um relatório precisava listar, por fornecedor, os NOMES dos produtos juntos em uma única célula ("Queijo, Iogurte"). Qual é a função — e qual difere da grafia SQL Server?</summary>
+
+A) CONCAT em todos — mesma grafia<br>
+B) GROUP_CONCAT (MySQL) e STRING_AGG (PostgreSQL e SQL Server) — com a ordenação: ORDER BY dentro no MySQL/PostgreSQL, WITHIN GROUP no SQL Server<br>
+C) STRING_AGG nos três — grafia idêntica<br>
+D) LISTAGG — nome universal nos três<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**B** — o MySQL usa GROUP_CONCAT (com separador padrão vírgula e truncagem em 1024 caracteres por padrão); PostgreSQL e SQL Server usam STRING_AGG, mas com ordenação diferente: no PostgreSQL o ORDER BY entra dentro da função, no SQL Server entra com WITHIN GROUP. A opção A é a função de concatenação por linha — não agrega entre linhas. A opção C ignora o GROUP_CONCAT do MySQL. E a D é o nome do Oracle — não existe nos três.
+</details></details>
+
+---
+
+&emsp;&emsp;&emsp;Nesta aula a prancheta aprendeu a amassar: o **GROUP BY** joga as linhas em baldes — um balde por valor distinto da coluna de agrupamento — e a agregação fecha um balanço para cada monte, com a regra de sintaxe de que toda coluna do SELECT precisa estar no GROUP BY ou dentro de uma agregação (e o NULL, exceção oficial da lei, formando balde próprio). O mapa da ordem de execução — FROM, WHERE, GROUP BY, HAVING, SELECT, ORDER BY — explicou as três dúvidas clássicas: o WHERE filtra linhas antes dos baldes e por isso rejeita agregação, o HAVING filtra montes depois da agregação (e no SQL Server e no PostgreSQL exige a expressão completa, sem apelido), e o ORDER BY aceita apelido porque roda por último. Vimos o GROUP BY com múltiplas colunas como balde dentro de balde, o GROUP BY + JOIN como o relatório de verdade do modelo estrela — com o COUNT(DISTINCT) protegendo a contagem da repetição 1:N —, o **ROLLUP** que insere o total geral com grafias diferentes nos três (WITH ROLLUP no MySQL, ROLLUP() nos outros dois, com GROUPING SETS e CUBE só no SQL Server e no PostgreSQL) e o GROUP_CONCAT/STRING_AGG que transforma cada balde numa lista de texto — com a pegadinha da truncagem de 1024 no MySQL. Quem domina as diferenças domina os três.

@@ -1,0 +1,564 @@
+---
+title: "Criando Tabelas de Forma Simples: CREATE TABLE no MySQL, SQL Server e PostgreSQL"
+description: "Aula sobre CREATE TABLE nos três principais SGBDs: sintaxe básica, colunas e tipos de dados, sem constraints por enquanto — o primeiro passo da modelagem de tabelas."
+
+references:
+  - author: "Oracle / MySQL Documentation"
+    title: "CREATE TABLE Statement — MySQL 8.0 Reference Manual"
+    url: "https://dev.mysql.com/doc/refman/8.0/en/create-table.html"
+  - author: "Microsoft Documentation"
+    title: "CREATE TABLE (Transact-SQL) — SQL Server"
+    url: "https://learn.microsoft.com/en-us/sql/t-sql/statements/create-table-transact-sql"
+  - author: "PostgreSQL Documentation"
+    title: "CREATE TABLE — PostgreSQL 17 Documentation"
+    url: "https://www.postgresql.org/docs/current/sql-createtable.html"
+---
+
+# <center>CREATE TABLE</center>
+
+## O Que É CREATE TABLE?
+
+&emsp;&emsp;&emsp;`CREATE TABLE` é uma declaração **DDL** (*Data Definition Language*) que
+**cria uma tabela dentro de um banco de dados**, definindo colunas e tipos de
+dados. Se o `CREATE DATABASE` era a escritura do terreno, o `CREATE TABLE` é
+**erguer a estrutura do prédio**: cada coluna é um "cômodo" com formato
+próprio — o tipo de dado — pronto para receber os móveis (os dados) mais
+tarde.
+
+&emsp;&emsp;&emsp;Nesta aula, vamos criar tabelas **da forma mais simples possível**: apenas
+colunas e tipos, **sem constraints** (PRIMARY KEY, NOT NULL, UNIQUE e afins
+ficam para as próximas aulas). O objetivo é dominar a estrutura básica — que
+é praticamente idêntica nos três SGBDs — antes de adicionar as regras.
+
+## O comando nos três SGBDs
+
+| SGBD | Onde a tabela nasce | Como inspecionar |
+|---|---|---|
+| **MySQL** | No banco selecionado com `USE` | `DESC tabela` / `SHOW TABLES` |
+| **SQL Server** | No schema `dbo` (por padrão) | `EXEC sp_help` / `INFORMATION_SCHEMA.COLUMNS` |
+| **PostgreSQL** | No schema `public` (por padrão) | `\d tabela` (psql) |
+
+Vamos detalhar cada um.
+
+---
+
+## CREATE TABLE no MySQL
+
+### Sintaxe
+
+```sql
+***CREATE TABLE*** nome_da_tabela (
+    coluna1 ***tipo_de_dado***,
+    coluna2 ***tipo_de_dado***,
+    ...
+);
+```
+
+&emsp;&emsp;&emsp;A estrutura é sempre a mesma: nome da tabela entre parênteses, cada
+coluna seguida do seu tipo, separadas por vírgula — e **a última coluna sem
+vírgula**, antes do parêntese de fechamento.
+
+### Exemplo completo
+
+&emsp;&emsp;&emsp;Vamos usar o cenário que acompanha o curso: o banco `livraria`.
+
+```sql
+***USE*** livraria;
+
+***CREATE TABLE*** Livros (
+    Livro    ***VARCHAR(100),***
+    Autor    ***VARCHAR(100),***
+    Sexo     ***CHAR(1),***
+    Paginas  ***INT,***
+    Editora  ***VARCHAR(30),***
+    Valor    ***FLOAT(10,2),***
+    Estado   ***CHAR(2),***
+    Ano      ***INT***
+);
+
+***DESC*** Livros;
+```
+
+<details>
+  <summary>Ver o resultado</summary>
+
+```text
++-----------+--------------+------+-----+---------+-------+
+| Field     | Type         | Null | Key | Default | Extra |
++-----------+--------------+------+-----+---------+-------+
+| Livro     | varchar(100) | YES  |     | NULL    |       |
+| Autor     | varchar(100) | YES  |     | NULL    |       |
+| Sexo      | char(1)      | YES  |     | NULL    |       |
+| Paginas   | int          | YES  |     | NULL    |       |
+| Editora   | varchar(30)  | YES  |     | NULL    |       |
+| Valor     | float(10,2)  | YES  |     | NULL    |       |
+| Estado    | char(2)      | YES  |     | NULL    |       |
+| Ano       | int          | YES  |     | NULL    |       |
++-----------+--------------+------+-----+---------+-------+
+```
+</details>
+
+### Tipos de dados
+
+&emsp;&emsp;&emsp;Cada coluna tem um **TIPO**, que define quais valores ela aceita:
+
+| Categoria | Tipos principais |
+|---|---|
+| **Numéricos** | `INT`, `BIGINT`, `SMALLINT`, `TINYINT`, `DECIMAL`, `FLOAT`, `DOUBLE` |
+| **Texto** | `CHAR`, `VARCHAR`, `TEXT`, `BLOB`, `ENUM`, `SET` |
+| **Data/Tempo** | `DATE`, `DATETIME`, `TIMESTAMP`, `TIME`, `YEAR` |
+| **Outros** | `JSON`, `BOOLEAN` (alias de `TINYINT(1)`) |
+
+```sql
+***CREATE TABLE*** Tipos_Dados (
+    -- Numéricos
+    idade       ***TINYINT UNSIGNED,  ***             -- 0 a 255
+    quantidade  ***SMALLINT,    ***                   -- -32768 a 32767
+    populacao   ***BIGINT,    ***                     -- números enormes
+    preco       ***DECIMAL(10,2), ***                 -- dinheiro (precisão exata)
+    peso        ***FLOAT,    ***                      -- aproximado
+    altura      ***DOUBLE, ***                        -- aproximado (mais preciso)
+
+    -- Texto
+    sigla       ***CHAR(2),***                        -- tamanho fixo
+    nome        ***VARCHAR(100),  ***                 -- tamanho variável
+    descricao   ***TEXT, ***                          -- texto longo
+    foto        ***BLOB,***                           -- binário (imagem)
+    status      ***ENUM('ativo','inativo'), ***       -- lista fixa
+    tags        ***SET('novo','promo','destaque'),*** -- múltiplos valores
+
+    -- Data/Tempo
+    nascimento  ***DATE,     ***                      -- só data
+    cadastro    ***DATETIME, ***                      -- data + hora
+    atualizado  ***TIMESTAMP,***                      -- data + hora (timezone)
+    hora        ***TIME,     ***                      -- só hora
+    ano         ***YEAR,     ***                      -- só ano
+
+    -- Outros
+    config      ***JSON,  ***                         -- JSON nativo
+    ativo       ***BOOLEAN***                         -- alias de TINYINT(1)
+);
+
+***DESC*** Tipos_Dados;
+```
+
+<details>
+  <summary>Ver o resultado (resumido)</summary>
+
+```text
++-------------+-----------------------------+------+---------+
+| Field       | Type                        | Null | Default |
++-------------+-----------------------------+------+---------+
+| id          | int                         | NO   |   NULL    |
+| idade       | tinyint unsigned            | YES  |  NULL    |
+| quantidade  | smallint                    | YES  |  NULL    |
+| populacao   | bigint                      | YES  |  NULL    |
+| preco       | decimal(10,2)               | YES  |  NULL    |
+| peso        | float                       | YES  |  NULL    |
+| altura      | double                      | YES  |  NULL    |
+| sigla       | char(2)                     | YES  |  NULL    |
+| nome        | varchar(100)                | YES  |  NULL    |
+| descricao   | text                        | YES  |  NULL    |
+| foto        | blob                        | YES  |  NULL    |
+| status      | enum('ativo','inativo')     | YES  |  NULL    |
+| tags        | set('novo','promo','destaque') | YES | NULL    |
+| nascimento  | date                        | YES  |  NULL    |
+| cadastro    | datetime                    | YES  |  NULL    |
+| atualizado  | timestamp                   | YES  |  NULL    |
+| hora        | time                        | YES  |  NULL    |
+| ano         | year                        | YES  |  NULL    |
+| config      | json                        | YES  |  NULL    |
+| ativo       | tinyint(1)                  | YES  |  NULL    |
++-------------+-----------------------------+------+----------+
+```
+</details>
+
+### DECIMAL vs FLOAT: a diferença que importa para dinheiro
+
+```sql
+***CREATE TABLE*** Teste_Decimal (
+    valor_decimal DECIMAL(10,2),
+    valor_float   FLOAT(10,2)
+);
+
+***INSERT INTO*** Teste_Decimal ***VALUES*** (0.1, 0.1), (0.2, 0.2);
+
+***SELECT***
+    ***SUM***(valor_decimal) AS soma_decimal,
+    ***SUM***(valor_float)   AS soma_float
+***FROM*** Teste_Decimal;
+```
+
+<details>
+  <summary>Ver o resultado</summary>
+
+```text
++--------------+------------+
+| soma_decimal | soma_float |
++--------------+------------+
+| 0.30         | 0.30000001 |
++--------------+------------+
+```
+
+&emsp;&emsp;&emsp;`DECIMAL` é **EXATO** (0.30). `FLOAT` é **APROXIMADO** (0.30000001, por
+causa da representação binária). Para dinheiro, **SEMPRE use DECIMAL**. Para
+medidas físicas (peso, altura), `FLOAT`/`DOUBLE` é aceitável.
+</details>
+
+
+---
+
+## CREATE TABLE no SQL Server
+
+### Sintaxe
+
+&emsp;&emsp;&emsp;A estrutura é idêntica — colunas e tipos entre parênteses. As diferenças
+ficam nos **nomes dos tipos** e no terminador de lote `GO`:
+
+```sql
+***CREATE TABLE*** Livros (
+    Livro    ***NVARCHAR(100),***
+    Autor    ***NVARCHAR(100),***
+    Sexo     ***CHAR(1),***
+    Paginas  ***INT,***
+    Editora  ***NVARCHAR(30),***
+    Valor    ***DECIMAL(10,2),***
+    Estado   ***CHAR(2),***
+    Ano      ***INT***
+);
+***GO***
+```
+
+&emsp;&emsp;&emsp;A tabela nasce no schema `dbo` do banco em uso. O `GO` é o terminador de lote reconhecido pelo SSMS, não um comando SQL em si.
+
+
+### Tipos de Dados no SQL Server
+
+&emsp;&emsp;&emsp;**Tipos de dados** definem que valores são válidos, quanto espaço em disco
+será usado, quais operações podem ser feitas e como os dados são comparados,
+ordenados e indexados. Escolher o tipo errado é como **comprar um caminhão
+para entregar carta** (gasta espaço à toa) ou **uma moto para levar 2
+toneladas de cimento** (não funciona e quebra).
+
+| Categoria | Tipos principais | Onde usar |
+|---|---|---|
+| **Exatos numéricos** | `INT`, `BIGINT`, `SMALLINT`, `TINYINT`, `DECIMAL`, `NUMERIC` | IDs, contagens, valores monetários, quantidades |
+| **Aproximados numéricos** | `FLOAT`, `REAL` | Científico, coordenadas geo, estatística |
+| **Data e hora** | `DATETIME`, `DATE`, `TIME`, `DATETIME2`, `DATETIMEOFFSET` | Datas de pedido, logs, auditoria, fusos horários |
+| **Caracteres (strings)** | `CHAR`, `VARCHAR`, `TEXT` (obsoleto) | Nomes, endereços, descrições, códigos |
+| **Unicode** | `NCHAR`, `NVARCHAR`, `NTEXT` (obsoleto) | Múltiplos idiomas (árabe, chinês, japonês, emojis) |
+| **Binários** | `BINARY`, `VARBINARY`, `IMAGE` (obsoleto) | Arquivos, hashes, imagens, PDFs |
+| **Outros** | `BIT`, `GUID`, `XML`, `JSON`, `HIERARCHYID`, `GEOGRAPHY` | Booleanos, identificadores globais, dados semiestruturados |
+
+**Numéricos:**
+
+| Tipo | Tamanho | Faixa | Quando usar |
+|---|---|---|---|
+| `TINYINT` | 1 byte | 0 a 255 | Sexo, status pequeno, dias da semana |
+| `SMALLINT` | 2 bytes | -32.768 a 32.767 | Notas de 0 a 1000, estoque pequeno |
+| `INT` | 4 bytes | ±2,1 bilhões | **Padrão para IDs** (Clientes, Pedidos, Produtos) |
+| `BIGINT` | 8 bytes | ±9,2 quintilhões | Logs de acesso, contadores enormes |
+| `DECIMAL(p,s)` | 5 a 17 bytes | Depende de p e s | **Dinheiro, preços, taxas** — exatidão |
+| `NUMERIC(p,s)` | 5 a 17 bytes | Depende de p e s | Idêntico ao `DECIMAL` (sinônimo) |
+| `FLOAT` | 4 ou 8 bytes | ±1,79E+308 | Científico, coordenadas geo, estatística |
+| `REAL` | 4 bytes | ±3,40E+38 | Mesmo que `FLOAT`, com menos precisão |
+
+&emsp;&emsp;&emsp;Detalhando o `DECIMAL`/`NUMERIC`: `p` (precisão) = total de dígitos
+(máximo 38); `s` (escala) = dígitos depois da vírgula — ex.: `DECIMAL(10,2)`.
+
+**Caracteres:**
+
+| Tipo | Tamanho | Quando usar |
+|---|---|---|
+| `CHAR(n)` | Fixo: n bytes (1 a 8.000) | **Tamanho exato e constante** — UF (2), sexo (1), CPF (11). Raro |
+| `VARCHAR(n)` | Variável: dados + 2 bytes (1 a 8.000) | **Padrão para textos em português** — nomes, e-mails, endereços. Usar 99% das vezes |
+| `VARCHAR(MAX)` | Variável + overhead (até 2 GB) | **Textos gigantes** — logs, artigos, observações |
+| `NCHAR(n)` | Fixo: n × 2 bytes | Tamanho exato em Unicode. Muito raro |
+| `NVARCHAR(n)` | Variável: (dados × 2) + 2 bytes (1 a 4.000) | **Múltiplos idiomas, emojis**. Só use quando precisar |
+| `NVARCHAR(MAX)` | Variável + overhead (até 2 GB) | Textos gigantes em Unicode |
+
+**Regras de ouro:**
+
+- Salvo exceção, **use `VARCHAR(n)`**. É o mais eficiente para português.
+- `CHAR(n)` só quando o tamanho é **fixo em TODAS as linhas** (UF, sexo).
+- `NVARCHAR` **dobra o espaço**. Use apenas se realmente precisa.
+- `VARCHAR(MAX)`/`NVARCHAR(MAX)` para textos grandes — não "por garantia" em
+  colunas pequenas.
+
+**Data e hora:**
+
+| Tipo | Precisão | Tamanho | Quando usar |
+|---|---|---|---|
+| `DATE` | 1 dia | 3 bytes | **Só data, sem hora** (nascimento, admissão) |
+| `TIME` | 100 ns | 3-5 bytes | **Só hora** (horário de funcionamento) |
+| `DATETIME` | 0,00333 s | 8 bytes | **Legado — NÃO USE em projetos novos** |
+| `DATETIME2` | 100 ns | 6-8 bytes | ✅ **Substituto moderno do `DATETIME`** |
+| `DATETIMEOFFSET` | 100 ns | 8-10 bytes | **Fuso horário explícito** (sistemas globais) |
+| `SMALLDATETIME` | 1 minuto | 4 bytes | Legado (evite) |
+
+
+
+### Tipos equivalentes
+
+| MySQL | SQL Server | Observação |
+|---|---|---|
+| `VARCHAR(100)` | `VARCHAR(100)` | Texto não-Unicode (usa o codepage da collation do banco) |
+| — | `NVARCHAR(100)` | Texto **Unicode** — grava acentos/emojis com segurança |
+| `TEXT` | `NVARCHAR(MAX)` | Texto longo |
+| `INT` | `INT` | Idêntico |
+| `FLOAT` | `FLOAT` / `REAL` | Aproximado, nos dois |
+| — | `BIT` | 0 ou 1 (o booleano do SQL Server) |
+
+> **Nota:** para sistemas em português, `NVARCHAR` é a escolha segura —
+> garante o armazenamento correto de acentos, independentemente da collation.
+
+
+
+```sql
+-- Estrutura completa da tabela
+***EXEC*** sp_help 'Livros';
+
+-- Só as colunas (o equivalente ao DESC do MySQL)
+***SELECT*** COLUMN_NAME, DATA_TYPE, IS_NULLABLE
+***FROM*** INFORMATION_SCHEMA.COLUMNS
+***WHERE*** TABLE_NAME = 'Livros';
+```
+
+> **Nota:** existem dezenas de tipos no SQL Server, cada um projetado para
+> necessidades específicas. Aqui focamos nos mais usados no dia a dia. Para
+> tipos avançados (`geography`, `hierarchyid`, `xml`, `json`), a documentação
+> oficial da Microsoft é a referência completa.
+### Exemplo de verificação
+---
+
+## CREATE TABLE no PostgreSQL
+
+### Sintaxe
+
+&emsp;&emsp;&emsp;A mesma estrutura dos outros dois. A tabela nasce no schema `public` do
+banco em uso:
+
+```sql
+***CREATE TABLE*** livros (
+    livro    ***VARCHAR(100),***
+    autor    ***VARCHAR(100),***
+    sexo     ***CHAR(1),***
+    paginas  ***INT,***
+    editora  ***VARCHAR(30),***
+    valor    ***NUMERIC(10,2),***
+    estado   ***CHAR(2),***
+    ano      ***INT***
+);
+```
+
+
+### Tipos de Dados no PostgreSQL
+
+&emsp;&emsp;&emsp;A mesma lógica dos outros SGBDs — com uma marca registrada: a lista de
+tipos do PostgreSQL é **muito maior**. Inclui arrays, intervalos, tipos de
+rede, tipos geométricos, `UUID`, `JSONB`. Aqui focamos nos mais usados.
+
+| Categoria | Tipos principais | Onde usar |
+|---|---|---|
+| **Exatos numéricos** | `SMALLINT`, `INTEGER`, `BIGINT`, `NUMERIC` | IDs, contagens, valores monetários, quantidades |
+| **Aproximados numéricos** | `REAL`, `DOUBLE PRECISION` | Científico, coordenadas geo, estatística |
+| **Data e hora** | `DATE`, `TIME`, `TIMESTAMP`, `TIMESTAMPTZ`, `INTERVAL` | Datas de pedido, logs, auditoria, fusos horários |
+| **Caracteres (strings)** | `CHAR(n)`, `VARCHAR(n)`, `TEXT` | Nomes, endereços, descrições, códigos |
+| **Booleanos** | `BOOLEAN` | Flags de verdadeiro/falso — **nativo de verdade** |
+| **Binários** | `BYTEA` | Arquivos, hashes, imagens, PDFs |
+| **Outros** | `UUID`, `JSON`, `JSONB`, `ARRAY`, `INET`, `ENUM` | Identificadores globais, dados semiestruturados, listas, IPs |
+
+**Numéricos:**
+
+| Tipo | Tamanho | Faixa | Quando usar |
+|---|---|---|---|
+| `SMALLINT` | 2 bytes | -32.768 a 32.767 | Notas de 0 a 1000, estoque pequeno |
+| `INTEGER` | 4 bytes | ±2,1 bilhões | **Padrão para IDs** |
+| `BIGINT` | 8 bytes | ±9,2 quintilhões | Logs de acesso, contadores enormes |
+| `NUMERIC(p,s)` | variável | até 131.072 dígitos | **Dinheiro, preços, taxas** — exatidão |
+| `DECIMAL(p,s)` | variável | idem | Idêntico ao `NUMERIC` (sinônimo) |
+| `REAL` | 4 bytes | ±3,40E+38 | Científico aproximado, menos preciso |
+| `DOUBLE PRECISION` | 8 bytes | ±1,79E+308 | Científico aproximado, mais preciso |
+
+&emsp;&emsp;&emsp;Detalhando o `NUMERIC`/`DECIMAL`: `p` (precisão) = total de dígitos;
+`s` (escala) = dígitos depois da vírgula — ex.: `NUMERIC(10,2)`. Curiosidade
+que diferencia o PostgreSQL: `NUMERIC` **sem parâmetros** aceita valores de
+qualquer precisão — útil quando a escala varia por linha. Para dinheiro,
+fixe a regra: `NUMERIC(10,2)`.
+
+**Caracteres:**
+
+| Tipo | Tamanho | Quando usar |
+|---|---|---|
+| `CHAR(n)` | Fixo: n caracteres (completado com espaços) | **Tamanho exato e constante** — UF (2), sexo (1), CPF (11). Raro |
+| `VARCHAR(n)` | Variável, até n caracteres | Padrão para textos com limite definido |
+| **`TEXT`** | Variável, **sem limite** | **O padrão da comunidade PostgreSQL** — nomes, e-mails, descrições |
+
+**Regras de ouro:**
+
+- No PostgreSQL, **`TEXT` é o tipo de texto padrão** — sem limite de tamanho,
+  com a mesma performance de `VARCHAR`. Não existe a separação rígida entre
+  "texto curto" e "texto longo" dos outros SGBDs.
+- `VARCHAR(n)` só quando você **quer** um limite (ex.: UF com 2).
+- `CHAR(n)` só quando o tamanho é **fixo em TODAS as linhas** — o PostgreSQL
+  **completa com espaços**.
+- Todos aceitam acentos e emojis: a codificação vem do **encoding do banco**
+  (`UTF8`), como vimos na aula de `CREATE DATABASE`.
+
+**Data e hora:**
+
+| Tipo | Precisão | Tamanho | Quando usar |
+|---|---|---|---|
+| `DATE` | 1 dia | 4 bytes | **Só data, sem hora** (nascimento, admissão) |
+| `TIME` | 1 microssegundo | 8 bytes | **Só hora** (horário de funcionamento) |
+| `TIMESTAMP` | 1 microssegundo | 8 bytes | Data + hora **sem** fuso |
+| **`TIMESTAMPTZ`** | 1 microssegundo | 8 bytes | ✅ **Data + hora COM fuso — o recomendado para sistemas modernos** |
+| `INTERVAL` | — | 16 bytes | Durações ("3 dias", "2 horas") |
+
+&emsp;&emsp;&emsp;**Nota importante:** no PostgreSQL, `TIMESTAMP` **não guarda fuso
+horário**; `TIMESTAMPTZ` guarda o instante universal e converte na exibição
+para o fuso da sessão. Para sistemas que atendem mais de um fuso (ou que
+podem migrar de servidor), `TIMESTAMPTZ` é a escolha certa.
+
+### Tipos equivalentes
+
+| MySQL | PostgreSQL | Observação |
+|---|---|---|
+| `VARCHAR(100)` | `VARCHAR(100)` | Idêntico |
+| `TEXT` | `TEXT` | No PostgreSQL, texto longo **nativo e ilimitado** |
+| `INT` | `INTEGER` (ou `INT`) | Idêntico |
+| `FLOAT` | `REAL` / `DOUBLE PRECISION` | Aproximado, como nos outros |
+| `DECIMAL(10,2)` | `NUMERIC(10,2)` | Exato — o `DECIMAL` também existe como alias |
+| `BOOLEAN` | `BOOLEAN` | Booleano **nativo de verdade** (`TRUE`/`FALSE`) |
+| `BLOB` | `BYTEA` | Binário |
+| `JSON` | `JSON` / `JSONB` | O `JSONB` é binário e indexável |
+
+### Exemplo de verificação
+
+```sql
+-- No psql: estrutura completa da tabela
+\d livros
+
+-- Via SQL: só as colunas (o equivalente ao DESC do MySQL)
+***SELECT*** column_name, data_type, is_nullable
+***FROM*** information_schema.columns
+***WHERE*** table_name = 'livros';
+```
+
+&emsp;&emsp;&emsp;Repare na nomenclatura: em PostgreSQL, o padrão da comunidade é
+`snake_case` (`data_nascimento`, `id_cliente`) — porque os nomes são
+case-sensitive por padrão, como vimos na aula de `CREATE DATABASE`.
+
+
+---
+
+## Regras e boas práticas (vale para os três)
+
+- **Toda coluna precisa de um tipo** — não existe coluna "sem tipo" em banco
+  relacional. O tipo é o contrato: define o que pode entrar.
+- **Escolha o tamanho com folga, sem exagero:** `VARCHAR(100)` para nome,
+  `VARCHAR(200)` para email. Não use `VARCHAR(5000)` "por precaução".
+- **Última coluna sem vírgula:** o erro de sintaxe mais comum de todos é a
+  vírgula sobrando antes do parêntese de fechamento.
+- **Nomenclatura consistente:** defina o padrão da equipe e use em todo o
+  projeto. Evite espaços e acentos nos nomes de colunas.
+- **Sem constraints por enquanto** — mas note que, sem elas, a tabela aceita
+  qualquer coisa: linhas repetidas, colunas vazias, valores negativos. É
+  exatamente isso que vamos resolver nas próximas aulas.
+
+
+## Comparativo final: a mesma tabela, três realidades
+
+| Aspecto | MySQL | SQL Server | PostgreSQL |
+|---|---|---|---|
+| Sintaxe básica | `CREATE TABLE nome (colunas)` | `CREATE TABLE nome (colunas)` | `CREATE TABLE nome (colunas)` |
+| Onde a tabela nasce | Banco do `USE` | Schema `dbo` | Schema `public` |
+| Texto Unicode | `VARCHAR` (charset da tabela) | `NVARCHAR` | `VARCHAR` (encoding do banco) |
+| Texto longo | `TEXT` | `NVARCHAR(MAX)` | `TEXT` (nativo, ilimitado) |
+| Dinheiro exato | `DECIMAL(10,2)` | `DECIMAL(10,2)` | `NUMERIC(10,2)` |
+| Booleano | `TINYINT(1)` disfarçado | `BIT` (0/1) | `BOOLEAN` nativo |
+| Inspeção rápida | `DESC tabela` | `EXEC sp_help` | `\d tabela` |
+| Lista de tabelas | `SHOW TABLES` | `INFORMATION_SCHEMA.TABLES` | `\dt` (psql) |
+| Apagar a tabela | `DROP TABLE IF EXISTS` | `DROP TABLE IF EXISTS` (2016+) | `DROP TABLE IF EXISTS` |
+
+Repare: a estrutura da tabela é a mesma nos três — colunas e tipos entre
+parênteses — mas **cada SGBD tem sua própria "gramática" para os mesmos
+conceitos**: o SQL Server pede `NVARCHAR` para Unicode, o PostgreSQL usa
+`NUMERIC` e `snake_case`, o MySQL oferece o `DESC` mais simples de todos.
+Saber mapear um conceito entre os três é o que distingue quem decora comandos
+de quem entende modelagem de dados.
+
+## Exercícios
+
+<details><summary>Qual das opções tem a **sintaxe correta** de uma tabela simples (sem
+constraints) no MySQL?</summary>
+
+A) CREATE TABLE Livros (Livro VARCHAR(100); Autor VARCHAR(100));<br>
+B) INSERT TABLE Livros (Livro VARCHAR(100), Autor VARCHAR(100));<br>
+C) CREATE TABLE Livros VALUES (Livro VARCHAR(100), Autor VARCHAR(100));<br>
+D) CREATE TABLE Livros (Livro VARCHAR(100), Autor VARCHAR(100));<br>
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**D** — CREATE TABLE Livros (Livro VARCHAR(100), Autor VARCHAR(100)); — colunas separadas por vírgula, sem vírgula final antes do parêntese.
+</details></details>
+
+<details><summary>No SQL Server, qual coluna garante o armazenamento correto de textos com
+**acentos e emojis**, independentemente da collation do banco?</summary>
+
+A) VARCHAR(100)<br>
+B) CHAR(100)<br>
+C) NVARCHAR(100)<br>
+D) TEXT<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**C** — NVARCHAR(100) — é o tipo Unicode do SQL Server; o VARCHAR comum depende do codepage da collation do banco.
+</details></details>
+
+<details><summary>No PostgreSQL, qual comando mostra a **estrutura completa** de uma tabela
+direto no cliente psql?</summary>
+
+A) DESC livros;<br>
+B) \d livros<br>
+C) SHOW CREATE TABLE livros;<br>
+D) EXEC sp_help 'livros';<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**B** — \d livros — é o metacomando do psql. DESC é do MySQL e sp_help é do SQL Server.
+</details></details>
+
+<details><summary>Uma tabela precisa guardar **preço com 2 casas decimais, com exatidão**
+(financeira). Qual tipo é o correto no PostgreSQL?</summary>
+
+A) NUMERIC(10,2)<br>
+B) FLOAT(10,2)<br>
+C) INT<br>
+D) REAL<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**A** — NUMERIC(10,2) — tipo exato para valores monetários. FLOAT e REAL são binários aproximados (0.30000001 em vez de 0.30).
+</details></details>
+
+<details><summary>Onde a tabela nasce por padrão quando você executa `CREATE TABLE` no
+**PostgreSQL**?</summary>
+
+A) No schema `dbo`<br>
+B) No banco `template1`<br>
+C) No schema `public` do banco em uso<br>
+D) Direto no cluster, sem schema<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**C** — No schema `public` do banco em uso. O `dbo` é do SQL Server; template1 é o banco molde usado pelo CREATE DATABASE.
+</details></details>
+
+---
+
+> "`CREATE TABLE` é erguer a estrutura do prédio sobre o terreno do banco: colunas e tipos entre parênteses — uma sintaxe quase idêntica em MySQL, SQL Server e PostgreSQL, com diferenças apenas na nomenclatura dos tipos, de `NVARCHAR` do SQL Server ao `NUMERIC` e `snake_case` do PostgreSQL."

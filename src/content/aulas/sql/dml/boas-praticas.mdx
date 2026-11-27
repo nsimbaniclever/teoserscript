@@ -1,0 +1,817 @@
+---
+title: "Simulado DML - Salada Russa (100 Questões)"
+description: "100 Exercícios de DML + DDL totalmente aleatórios: temas, bancos e níveis misturados"
+---
+
+# 🎲 Simulado DML - Salada Russa
+
+> Resolva os exercícios abaixo. A ordem é completamente aleatória.
+> **Legenda:** 🟢 Básica | 🟡 Média | 🔴 Avançada
+
+## 🎯 Desafios Aleatórios
+
+### 1. DELETE com OUTPUT (SQL Server)
+<Exercicio 
+  id="ex-1"
+  nivel="media"
+  pergunta="No SQL Server, remova os livros sem editora e devolva o nome e o valor dos removidos no mesmo comando."
+  respostaOficial="DELETE FROM dbo.Livros <br> OUTPUT deleted.Livro, deleted.Valor <br> WHERE Editora IS NULL;"
+/>
+
+### 2. DELETE com BETWEEN (MySQL)
+<Exercicio 
+  id="ex-2"
+  nivel="media"
+  pergunta="No MySQL, remova os livros publicados entre 2016 e 2018, incluindo as pontas."
+  respostaOficial="DELETE FROM Livros <br> WHERE Ano BETWEEN 2016 AND 2018;"
+/>
+
+### 3. NOT EXISTS (conceito)
+<Exercicio 
+  id="ex-3"
+  nivel="avancada"
+  pergunta="Resolva o mesmo problema — clientes sem pedido — com NOT EXISTS, o juiz NULL-safe."
+  respostaOficial="SELECT c.* FROM Cliente c <br> WHERE NOT EXISTS ( <br>     SELECT 1 FROM Pedidos p WHERE p.cliente_id = c.id <br> );"
+/>
+
+### 4. Renomear Coluna (SQL Server)
+<Exercicio 
+  id="ex-4"
+  nivel="media"
+  pergunta="No SQL Server, renomeie a coluna <code>nome</code> para <code>nome_completo</code> na tabela <code>clientes</code>."
+  respostaOficial="EXEC sp_rename 'clientes.nome', <br> 'nome_completo', 'COLUMN';"
+/>
+
+### 5. Backup com LIKE (PostgreSQL)
+<Exercicio 
+  id="ex-5"
+  nivel="avancada"
+  pergunta="No PostgreSQL, crie um backup completo (estrutura, defaults e índices) da tabela <code>livros</code> e depois copie só os livros caros para ele."
+  respostaOficial="CREATE TABLE livros_backup (LIKE livros INCLUDING ALL); <br> INSERT INTO livros_backup <br> SELECT * FROM livros WHERE valor > 100;"
+/>
+
+### 6. UPDATE com LIMIT (MySQL)
+<Exercicio 
+  id="ex-6"
+  nivel="media"
+  pergunta="No MySQL, dê 10% de aumento apenas aos 2 livros mais baratos."
+  respostaOficial="UPDATE Livros <br> SET Valor = Valor * 1.10 <br> ORDER BY Valor ASC <br> LIMIT 2;"
+/>
+
+### 7. Truncate Table (SQL Server)
+<Exercicio 
+  id="ex-7"
+  nivel="basica"
+  pergunta="No SQL Server, esvazie completamente a tabela <code>logs_acesso</code>, mantendo sua estrutura."
+  respostaOficial="TRUNCATE TABLE logs_acesso;"
+/>
+
+### 8. ERROR 1093 (MySQL)
+<Exercicio 
+  id="ex-8"
+  nivel="avancada"
+  pergunta="No MySQL, este comando falha: <code>UPDATE Funcionarios SET Salario = (SELECT AVG(Salario) FROM Funcionarios);</code> — qual o erro e a solução?"
+  respostaOficial="ERROR 1093: não pode consultar a mesma tabela do UPDATE. Solução: envolver em tabela derivada — FROM (SELECT Salario FROM Funcionarios) AS temp."
+/>
+
+### 9. ON DELETE CASCADE (MySQL)
+<Exercicio 
+  id="ex-9"
+  nivel="avancada"
+  pergunta="No MySQL, crie a tabela <code>pedidos</code> que referencia <code>clientes</code>. Se um cliente for deletado, todos os seus pedidos também devem ser deletados."
+  respostaOficial="CREATE TABLE pedidos <br> (id INT AUTO_INCREMENT PRIMARY KEY, <br> cliente_id INT, <br> valor DECIMAL(10,2), <br> FOREIGN KEY (cliente_id) <br> REFERENCES clientes(id) <br> ON DELETE CASCADE);"
+/>
+
+### 10. Coluna Alvo Nua (PostgreSQL)
+<Exercicio 
+  id="ex-10"
+  nivel="avancada"
+  pergunta="No PostgreSQL, este comando dá erro: <code>UPDATE produto SET produto.preco = 10 FROM promocao pr WHERE ...;</code> — por quê?"
+  respostaOficial="A coluna alvo no SET fica nua: prefixar com o nome da tabela é erro. Correto: SET preco = 10."
+/>
+
+### 11. OUTPUT INTO (SQL Server)
+<Exercicio 
+  id="ex-11"
+  nivel="avancada"
+  pergunta="No SQL Server, registre toda atualização de preço numa tabela de log, gravando o valor antigo e o novo."
+  respostaOficial="UPDATE dbo.Produto <br> SET Preco = Preco * 1.10 <br> OUTPUT deleted.IDPROD, deleted.PRECO, inserted.PRECO <br> INTO dbo.ProdutoLog (IdProduto, PrecoAntigo, PrecoNovo) <br> WHERE Ativo = 1;"
+/>
+
+### 12. Adicionar PK (MySQL)
+<Exercicio 
+  id="ex-12"
+  nivel="avancada"
+  pergunta="No MySQL, a tabela <code>categorias</code> já existe, mas sem chave primária. Adicione uma PK na coluna <code>id</code>."
+  respostaOficial="ALTER TABLE categorias <br> ADD PRIMARY KEY (id);"
+/>
+
+### 13. INSERT com SELECT (PostgreSQL)
+<Exercicio 
+  id="ex-13"
+  nivel="media"
+  pergunta="No PostgreSQL, copie para <code>resumo_editoras</code> a quantidade e o valor total de livros por editora."
+  respostaOficial="INSERT INTO resumo_editoras (editora, qtd_livros, total_valor) <br> SELECT editora, COUNT(*), SUM(valor) <br> FROM livros <br> WHERE editora IS NOT NULL <br> GROUP BY editora;"
+/>
+
+### 14. SELECT com LIKE (MySQL)
+<Exercicio 
+  id="ex-14"
+  nivel="media"
+  pergunta="No MySQL, encontre os livros que têm 'cas' em qualquer posição do nome."
+  respostaOficial="SELECT Livro <br> FROM Livros <br> WHERE Livro LIKE '%cas%';"
+/>
+
+### 15. ERROR 21000 (PostgreSQL)
+<Exercicio 
+  id="ex-15"
+  nivel="avancada"
+  pergunta="No PostgreSQL, seu UPDATE ... FROM casou duas linhas de origem para a mesma alvo. O que acontece?"
+  respostaOficial="ERROR 21000 (cardinality violation): o PostgreSQL aborta a execução. Deduplicar a origem (GROUP BY/DISTINCT ON) antes de atualizar."
+/>
+
+### 16. DELETE via CTE (SQL Server)
+<Exercicio 
+  id="ex-16"
+  nivel="media"
+  pergunta="No SQL Server, remova os 5 produtos mais baratos — de forma determinística."
+  respostaOficial="WITH Alvo AS ( <br>     SELECT TOP (5) IDPROD <br>     FROM dbo.Produto <br>     ORDER BY PRECO ASC <br> ) <br> DELETE FROM Alvo;"
+/>
+
+### 17. INSERT com OUTPUT (SQL Server)
+<Exercicio 
+  id="ex-17"
+  nivel="media"
+  pergunta="No SQL Server, insira um cliente e devolva o id gerado no mesmo comando."
+  respostaOficial="INSERT INTO dbo.Cliente (Nome, Email) <br> OUTPUT inserted.Id <br> VALUES ('Ana', 'ana@email.com');"
+/>
+
+### 18. AND/OR com Parênteses (conceito)
+<Exercicio 
+  id="ex-18"
+  nivel="avancada"
+  pergunta="A consulta <code>WHERE Estado = 'RJ' OR Estado = 'SP' AND Valor > 80</code> trouxe livros baratos do RJ. Explique o porquê e corrija."
+  respostaOficial="AND vence OR sem parênteses: o filtro vale (RJ) OU (SP E caro). Correção: WHERE (Estado = 'RJ' OR Estado = 'SP') AND Valor > 80;"
+/>
+
+### 19. UPDATE de Duas Tabelas (MySQL)
+<Exercicio 
+  id="ex-19"
+  nivel="avancada"
+  pergunta="No MySQL, ao registrar uma venda, atualize o estoque do produto e o total do pedido num único comando UPDATE."
+  respostaOficial="UPDATE estoque AS e <br> INNER JOIN pedidos AS p ON p.produto_id = e.produto_id <br> SET e.quantidade = e.quantidade - 5, <br>     p.total = p.total + 250.00 <br> WHERE p.idPedido = 42;"
+/>
+
+### 20. ON CONFLICT (PostgreSQL)
+<Exercicio 
+  id="ex-20"
+  nivel="media"
+  pergunta="No PostgreSQL, insira um livro de <code>id</code> 1; se o id já existir, atualize o valor com o novo."
+  respostaOficial="INSERT INTO livros (id, titulo, valor) <br> VALUES (1, 'Dom Casmurro', 39.90) <br> ON CONFLICT (id) <br> DO UPDATE SET valor = EXCLUDED.valor;"
+/>
+
+### 21. INSERT com DEFAULT (PostgreSQL)
+<Exercicio 
+  id="ex-21"
+  nivel="basica"
+  pergunta="No PostgreSQL, insira um cliente onde <code>saldo</code> e <code>ativo</code> fiquem com os valores padrão da tabela."
+  respostaOficial="INSERT INTO clientes (nome, email, saldo, ativo) <br> VALUES ('Ana', 'ana@email.com', DEFAULT, DEFAULT);"
+/>
+
+### 22. INSERT com RETURNING (PostgreSQL)
+<Exercicio 
+  id="ex-22"
+  nivel="basica"
+  pergunta="No PostgreSQL, insira uma categoria e receba o <code>id</code> gerado na mesma execução do comando."
+  respostaOficial="INSERT INTO categorias (nome) <br> VALUES ('Ficção') <br> RETURNING id;"
+/>
+
+### 23. DELETE com LIKE (MySQL)
+<Exercicio 
+  id="ex-23"
+  nivel="basica"
+  pergunta="No MySQL, remova os livros cujo nome começa com 'C'."
+  respostaOficial="DELETE FROM Livros <br> WHERE Livro LIKE 'C%';"
+/>
+
+### 24. CTE Recursiva (PostgreSQL)
+<Exercicio 
+  id="ex-24"
+  nivel="avancada"
+  pergunta="No PostgreSQL, monte o organograma a partir do CEO usando CTE recursiva."
+  respostaOficial="WITH RECURSIVE arvore AS ( <br>     SELECT id, nome, chefe_id, 1 AS nivel <br>     FROM funcionarios WHERE chefe_id IS NULL <br>     UNION ALL <br>     SELECT f.id, f.nome, f.chefe_id, a.nivel + 1 <br>     FROM funcionarios f JOIN arvore a ON f.chefe_id = a.id <br> ) <br> SELECT * FROM arvore;"
+/>
+
+### 25. NOT IN com NULL (MySQL)
+<Exercicio 
+  id="ex-25"
+  nivel="avancada"
+  pergunta="No MySQL, <code>DELETE ... WHERE Editora NOT IN (SELECT Editora FROM Suspensas)</code> apagou zero linhas — mas havia alvos. Por quê e qual a correção?"
+  respostaOficial="Um NULL na subquery torna toda comparação UNKNOWN: o NOT IN não responde 'não está' para nenhuma linha. Correção: WHERE Editora IS NOT NULL na subquery ou NOT EXISTS."
+/>
+
+### 26. SELECT com HAVING (PostgreSQL)
+<Exercicio 
+  id="ex-26"
+  nivel="media"
+  pergunta="No PostgreSQL, mostre apenas os clientes cujo total gasto ultrapassa 5000."
+  respostaOficial="SELECT cliente_id, SUM(valor) AS total <br> FROM pedidos <br> GROUP BY cliente_id <br> HAVING SUM(valor) > 5000;"
+/>
+
+### 27. Multi-table DELETE (MySQL)
+<Exercicio 
+  id="ex-27"
+  nivel="avancada"
+  pergunta="No MySQL, remova as vendas canceladas e seus itens de venda num único comando DELETE."
+  respostaOficial="DELETE v, iv <br> FROM venda AS v <br> INNER JOIN item_venda AS iv ON iv.idvenda = v.idvenda <br> WHERE v.Status = 'CANCELADA';"
+/>
+
+### 28. SELECT DISTINCT (MySQL)
+<Exercicio 
+  id="ex-28"
+  nivel="basica"
+  pergunta="No MySQL, liste cada editora uma única vez a partir da tabela <code>Livros</code>."
+  respostaOficial="SELECT DISTINCT Editora <br> FROM Livros;"
+/>
+
+### 29. DELETE com JOIN (SQL Server)
+<Exercicio 
+  id="ex-29"
+  nivel="avancada"
+  pergunta="No SQL Server, remova os itens de venda dos pedidos cancelados."
+  respostaOficial="DELETE iv <br> FROM dbo.item_venda AS iv <br> INNER JOIN dbo.venda AS v <br>     ON iv.IDVENDA = v.IDVENDA <br> WHERE v.Status = 'CANCELADA';"
+/>
+
+### 30. SELECT com LIMIT (PostgreSQL)
+<Exercicio 
+  id="ex-30"
+  nivel="basica"
+  pergunta="No PostgreSQL, mostre apenas os 3 livros mais caros."
+  respostaOficial="SELECT livro, valor <br> FROM livros <br> ORDER BY valor DESC <br> LIMIT 3;"
+/>
+
+### 31. Criar Índice com INCLUDE (PostgreSQL)
+<Exercicio 
+  id="ex-31"
+  nivel="media"
+  pergunta="No PostgreSQL, crie um índice na coluna <code>departamento_id</code> e inclua a coluna <code>salario</code> (usando INCLUDE)."
+  respostaOficial="CREATE INDEX idx_depto_salario <br> ON funcionarios(departamento_id) <br> INCLUDE (salario);"
+/>
+
+### 32. SELECT com GROUP BY (MySQL)
+<Exercicio 
+  id="ex-32"
+  nivel="media"
+  pergunta="No MySQL, conte quantos livros cada editora tem."
+  respostaOficial="SELECT Editora, COUNT(*) AS qtd <br> FROM Livros <br> GROUP BY Editora;"
+/>
+
+### 33. SELECT com JOIN (MySQL)
+<Exercicio 
+  id="ex-33"
+  nivel="media"
+  pergunta="No MySQL, liste os livros com o nome da editora usando a tabela <code>Editoras</code>."
+  respostaOficial="SELECT l.Livro, e.Nome <br> FROM Livros AS l <br> INNER JOIN Editoras AS e ON l.idEditora = e.idEditora;"
+/>
+
+### 34. SELECT INTO (SQL Server)
+<Exercicio 
+  id="ex-34"
+  nivel="avancada"
+  pergunta="No SQL Server, crie a tabela <code>ClientesBackup</code> já com os dados dos clientes ativos — sem CREATE TABLE antes."
+  respostaOficial="SELECT * <br> INTO dbo.ClientesBackup <br> FROM dbo.Cliente <br> WHERE Ativo = 1;"
+/>
+
+### 35. Hint de Lock (SQL Server)
+<Exercicio 
+  id="ex-35"
+  nivel="avancada"
+  pergunta="No SQL Server, você precisa atualizar 80% das linhas de uma tabela. Qual hint de lock se justifica e por quê?"
+  respostaOficial="TABLOCK: acima de metade da tabela, travar linha a linha custa mais que uma travada única. ROWLOCK fica para atualizações pontuais."
+/>
+
+### 36. UPDATE com IFNULL (MySQL)
+<Exercicio 
+  id="ex-36"
+  nivel="media"
+  pergunta="No MySQL, preencha a editora com 'Sem editora' onde ela está nula."
+  respostaOficial="UPDATE Livros <br> SET Editora = IFNULL(Editora, 'Sem editora') <br> WHERE Editora IS NULL;"
+/>
+
+### 37. Subquery Correlacionada (conceito)
+<Exercicio 
+  id="ex-37"
+  nivel="avancada"
+  pergunta="Explique a subquery correlacionada: <code>SELECT * FROM produto p WHERE p.preco > (SELECT AVG(preco) FROM produto p2 WHERE p2.categoria = p.categoria);</code>"
+  respostaOficial="A subquery referencia a linha externa (p.categoria) e é reavaliada para cada linha: 'preço acima da média DA PRÓPRIA categoria', não da média geral."
+/>
+
+### 38. DELETE com RETURNING (PostgreSQL)
+<Exercicio 
+  id="ex-38"
+  nivel="media"
+  pergunta="No PostgreSQL, remova os livros acima de 150 e devolva id, título e valor dos removidos."
+  respostaOficial="DELETE FROM livros <br> WHERE valor > 150 <br> RETURNING id, titulo, valor;"
+/>
+
+### 39. Lote com ctid (PostgreSQL)
+<Exercicio 
+  id="ex-39"
+  nivel="avancada"
+  pergunta="No PostgreSQL, apague os 2 livros mais baratos num único comando — sem TOP nem LIMIT no DELETE."
+  respostaOficial="DELETE FROM livros <br> WHERE ctid IN ( <br>     SELECT ctid FROM livros <br>     ORDER BY valor ASC LIMIT 2 <br> );"
+/>
+
+### 40. Unique Composto (MySQL)
+<Exercicio 
+  id="ex-40"
+  nivel="avancada"
+  pergunta="No MySQL, crie a tabela <code>avaliacoes</code> onde um mesmo <code>usuario_id</code> não pode avaliar o mesmo <code>filme_id</code> duas vezes."
+  respostaOficial="CREATE TABLE avaliacoes <br> (id INT AUTO_INCREMENT PRIMARY KEY, <br> usuario_id INT, <br> filme_id INT, <br> nota INT, <br> UNIQUE (usuario_id, filme_id));"
+/>
+
+### 41. MERGE Upsert (SQL Server)
+<Exercicio 
+  id="ex-41"
+  nivel="media"
+  pergunta="No SQL Server, atualize o saldo do cliente se ele existir e insira-o caso contrário, usando um único comando."
+  respostaOficial="MERGE INTO dbo.Cliente AS destino <br> USING (VALUES (1, 'João', 100.00)) AS origem (Id, Nome, Saldo) <br> ON destino.Id = origem.Id <br> WHEN MATCHED THEN <br>     UPDATE SET destino.Saldo = origem.Saldo <br> WHEN NOT MATCHED THEN <br>     INSERT (Id, Nome, Saldo) VALUES (origem.Id, origem.Nome, origem.Saldo);"
+/>
+
+### 42. UPDATE com WHERE (MySQL)
+<Exercicio 
+  id="ex-42"
+  nivel="basica"
+  pergunta="No MySQL, aumente em 10% o valor dos livros da editora Atlas."
+  respostaOficial="UPDATE Livros <br> SET Valor = Valor * 1.10 <br> WHERE Editora = 'Atlas';"
+/>
+
+### 43. UPDATE com JOIN (SQL Server)
+<Exercicio 
+  id="ex-43"
+  nivel="media"
+  pergunta="No SQL Server, aumente 10% o salário dos funcionários do departamento TI, usando a tabela <code>dbo.Departamentos</code>."
+  respostaOficial="UPDATE f <br> SET f.salario = f.salario * 1.10 <br> FROM dbo.Funcionarios AS f <br> INNER JOIN dbo.Departamentos AS d <br>     ON f.idDepartamento = d.idDepartamento <br> WHERE d.nome = 'TI';"
+/>
+
+### 44. UPDATE com FROM (PostgreSQL)
+<Exercicio 
+  id="ex-44"
+  nivel="media"
+  pergunta="No PostgreSQL, atualize o preço dos produtos com o preço promocional da tabela <code>promocao</code>."
+  respostaOficial="UPDATE produto <br> SET preco = pr.preco_promocional <br> FROM promocao pr <br> WHERE produto.idProduto = pr.idProduto;"
+/>
+
+### 45. Criar Tabela com Unique Composto (PostgreSQL)
+<Exercicio 
+  id="ex-45"
+  nivel="avancada"
+  pergunta="No PostgreSQL, crie a tabela <code>avaliacoes</code> onde um mesmo <code>usuario_id</code> não pode avaliar o mesmo <code>filme_id</code> duas vezes."
+  respostaOficial="CREATE TABLE avaliacoes <br> (id SERIAL PRIMARY KEY, <br> usuario_id INT, <br> filme_id INT, <br> nota INT, <br> UNIQUE (usuario_id, filme_id));"
+/>
+
+### 46. ERROR 1062 (MySQL)
+<Exercicio 
+  id="ex-46"
+  nivel="avancada"
+  pergunta="No MySQL, explique o <code>ERROR 1062</code> no INSERT e como transformá-lo em aviso."
+  respostaOficial="ERROR 1062 = violação de UNIQUE/PK (duplicata). Com INSERT IGNORE, o erro vira warning e a linha duplicada não é inserida."
+/>
+
+### 47. Risco do REPLACE (MySQL)
+<Exercicio 
+  id="ex-47"
+  nivel="avancada"
+  pergunta="No MySQL, explique o risco de usar <code>REPLACE INTO</code> para 'atualizar' uma linha: o que acontece com os campos não informados?"
+  respostaOficial="O REPLACE apaga a linha antiga antes de inserir: os campos não informados perdem o valor (vão para NULL/default) e gatilhos/FK CASCADE podem disparar. Em produção, prefira INSERT ... ON DUPLICATE KEY UPDATE."
+/>
+
+### 48. Upsert com Soma (MySQL)
+<Exercicio 
+  id="ex-48"
+  nivel="avancada"
+  pergunta="No MySQL, insira uma entrada de caixa para o cliente 1; se o registro já existir, some o novo valor ao saldo existente."
+  respostaOficial="INSERT INTO Caixa (cliente_id, saldo) <br> VALUES (1, 100.00) <br> ON DUPLICATE KEY UPDATE saldo = saldo + VALUES(saldo);"
+/>
+
+### 49. Criar Tabela com SERIAL (PostgreSQL)
+<Exercicio 
+  id="ex-49"
+  nivel="media"
+  pergunta="No PostgreSQL, crie a tabela <code>categorias</code> onde o <code>id</code> deve ser gerado automaticamente."
+  respostaOficial="CREATE TABLE categorias <br> (id SERIAL PRIMARY KEY, <br> nome VARCHAR(100) NOT NULL);"
+/>
+
+### 50. SELECT com Alias (SQL Server)
+<Exercicio 
+  id="ex-50"
+  nivel="basica"
+  pergunta="No SQL Server, liste nome e e-mail dos clientes com apelidos legíveis para as duas colunas."
+  respostaOficial="SELECT Nome AS NomeCliente, Email AS EmailCliente <br> FROM dbo.Cliente;"
+/>
+
+### 51. Paginação por Chave (conceito)
+<Exercicio 
+  id="ex-51"
+  nivel="avancada"
+  pergunta="Por que <code>OFFSET 100000</code> é lento e qual o padrão profissional de paginação profunda?"
+  respostaOficial="O OFFSET lê e descarta 100 mil linhas antes de devolver 10. Padrão: paginação por chave — WHERE id > ultimo_visto ORDER BY id LIMIT 10 (keyset pagination)."
+/>
+
+### 52. SELECT com ILIKE (PostgreSQL)
+<Exercicio 
+  id="ex-52"
+  nivel="media"
+  pergunta="No PostgreSQL, encontre livros que começam com 'cav' sem se importar com maiúsculas/minúsculas."
+  respostaOficial="SELECT livro <br> FROM livros <br> WHERE livro ILIKE 'cav%';"
+/>
+
+### 53. Criar Banco Case-Insensitive (MySQL)
+<Exercicio 
+  id="ex-53"
+  nivel="basica"
+  pergunta="No MySQL, crie um banco de dados chamado <code>escola</code> que considere a palavra <code>casa</code> e <code>CASA</code> como a mesma."
+  respostaOficial="CREATE DATABASE escola <br> CHARACTER SET utf8mb4 <br> COLLATE utf8mb4_0900_ai_ci;"
+/>
+
+### 54. UPDATE com ISNULL (SQL Server)
+<Exercicio 
+  id="ex-54"
+  nivel="media"
+  pergunta="No SQL Server, preencha a editora com 'Sem editora' onde ela está nula."
+  respostaOficial="UPDATE dbo.Livros <br> SET Editora = ISNULL(Editora, 'Sem editora') <br> WHERE Editora IS NULL;"
+/>
+
+### 55. Comentário em Coluna (MySQL)
+<Exercicio 
+  id="ex-55"
+  nivel="avancada"
+  pergunta="No MySQL, crie a tabela <code>usuarios</code> com uma coluna <code>status</code> que tenha um comentário explicando seus valores ('1=Ativo, 0=Inativo')."
+  respostaOficial="CREATE TABLE usuarios <br> (id INT AUTO_INCREMENT PRIMARY KEY, <br> status TINYINT COMMENT '1=Ativo, 0=Inativo');"
+/>
+
+### 56. UPDATE com CASE (MySQL)
+<Exercicio 
+  id="ex-56"
+  nivel="media"
+  pergunta="No MySQL, aumente o valor dos livros: 15% na Atlas, 10% na Beta e 2% nas demais — apenas para livros abaixo de 200."
+  respostaOficial="UPDATE Livros <br> SET Valor = CASE <br>     WHEN Editora = 'Atlas' THEN Valor * 1.15 <br>     WHEN Editora = 'Beta'  THEN Valor * 1.10 <br>     ELSE Valor * 1.02 END <br> WHERE Valor < 200;"
+/>
+
+### 57. Subquery na Própria Tabela (PostgreSQL)
+<Exercicio 
+  id="ex-57"
+  nivel="media"
+  pergunta="No PostgreSQL, atualize o salário do funcionário 1 com a média salarial do departamento TI — consultando a própria tabela no mesmo comando."
+  respostaOficial="UPDATE funcionarios <br> SET salario = (SELECT AVG(salario) FROM funcionarios f2 WHERE f2.departamento = 'TI') <br> WHERE id_funcionario = 1;"
+/>
+
+### 58. EXCLUDED (PostgreSQL)
+<Exercicio 
+  id="ex-58"
+  nivel="avancada"
+  pergunta="No PostgreSQL, ao dar entrada num produto, some a quantidade ao estoque quando o código já existir — usando a linha proposta do INSERT."
+  respostaOficial="INSERT INTO estoque (codigo, quantidade) <br> VALUES ('ABC', 10) <br> ON CONFLICT (codigo) <br> DO UPDATE SET quantidade = estoque.quantidade + EXCLUDED.quantidade;"
+/>
+
+### 59. SELECT com TOP (SQL Server)
+<Exercicio 
+  id="ex-59"
+  nivel="basica"
+  pergunta="No SQL Server, mostre os 3 livros mais caros da tabela <code>dbo.Livros</code>."
+  respostaOficial="SELECT TOP (3) Livro, Valor <br> FROM dbo.Livros <br> ORDER BY Valor DESC;"
+/>
+
+### 60. MERGE Completo (SQL Server)
+<Exercicio 
+  id="ex-60"
+  nivel="avancada"
+  pergunta="No SQL Server, sincronize <code>dbo.Cliente</code> com a lista nova <code>dbo.ClienteNovo</code>: atualize quem existe, insira quem não existe."
+  respostaOficial="MERGE INTO dbo.Cliente AS destino <br> USING dbo.ClienteNovo AS origem <br> ON destino.Id = origem.Id <br> WHEN MATCHED THEN <br>     UPDATE SET destino.Nome = origem.Nome <br> WHEN NOT MATCHED THEN <br>     INSERT (Id, Nome) VALUES (origem.Id, origem.Nome);"
+/>
+
+### 61. DELETE com IS NULL (PostgreSQL)
+<Exercicio 
+  id="ex-61"
+  nivel="basica"
+  pergunta="No PostgreSQL, remova os livros que não têm editora registrada."
+  respostaOficial="DELETE FROM livros <br> WHERE editora IS NULL;"
+/>
+
+### 62. Criar Tabela com Check (MySQL)
+<Exercicio 
+  id="ex-62"
+  nivel="media"
+  pergunta="No MySQL, crie a tabela <code>produtos</code> onde o <code>preco</code> deve ser sempre maior que zero."
+  respostaOficial="CREATE TABLE produtos <br> (id INT AUTO_INCREMENT PRIMARY KEY, <br> nome VARCHAR(100), <br> preco DECIMAL(10,2) <br> CHECK (preco > 0));"
+/>
+
+### 63. Índice Composto (MySQL)
+<Exercicio 
+  id="ex-63"
+  nivel="media"
+  pergunta="No MySQL, crie um índice composto nas colunas <code>sobrenome</code> e <code>nome</code> da tabela <code>funcionarios</code>."
+  respostaOficial="CREATE INDEX idx_nome_completo_func <br> ON funcionarios(sobrenome, nome);"
+/>
+
+### 64. Msg 547 no INSERT (SQL Server)
+<Exercicio 
+  id="ex-64"
+  nivel="avancada"
+  pergunta="No SQL Server, você recebeu <code>Msg 547</code> ao inserir um pedido. O que significa e qual o remédio?"
+  respostaOficial="Msg 547 = violação de FOREIGN KEY: o pai não existe. Insira o pai (cliente) primeiro, depois o filho (pedido)."
+/>
+
+### 65. TRUNCATE Completo (PostgreSQL)
+<Exercicio 
+  id="ex-65"
+  nivel="avancada"
+  pergunta="No PostgreSQL, esvazie <code>clientes</code> com TRUNCATE, resetando os ids e derrubando as tabelas filhas num único comando."
+  respostaOficial="TRUNCATE TABLE clientes <br> RESTART IDENTITY CASCADE;"
+/>
+
+### 66. Drop Table (SQL Server)
+<Exercicio 
+  id="ex-66"
+  nivel="avancada"
+  pergunta="No SQL Server, remova completamente a tabela <code>logs_acesso</code> do banco de dados."
+  respostaOficial="DROP TABLE logs_acesso;"
+/>
+
+### 67. Protocolo de Segurança (UPDATE/DELETE)
+<Exercicio 
+  id="ex-67"
+  nivel="avancada"
+  pergunta="Liste, em ordem, os cinco passos do protocolo de segurança antes de um UPDATE ou DELETE grande."
+  respostaOficial="1. SELECT COUNT(*) com a mesma condição. 2. SELECT * para ver as linhas. 3. Backup (CREATE TABLE ... AS SELECT). 4. Transação (START TRANSACTION) + comando. 5. Conferir e COMMIT — ou ROLLBACK."
+/>
+
+### 68. DELETE com USING (PostgreSQL)
+<Exercicio 
+  id="ex-68"
+  nivel="media"
+  pergunta="No PostgreSQL, remova os itens de venda cujo pedido está com status 'CANCELADA', usando a tabela <code>venda</code>."
+  respostaOficial="DELETE FROM item_venda iv <br> USING venda v <br> WHERE iv.idvenda = v.idvenda <br>   AND v.status = 'CANCELADA';"
+/>
+
+### 69. Anti-join (conceito)
+<Exercicio 
+  id="ex-69"
+  nivel="avancada"
+  pergunta="Em qualquer SGBD, liste os clientes que NUNCA fizeram pedido, usando LEFT JOIN."
+  respostaOficial="SELECT c.* FROM Cliente c <br> LEFT JOIN Pedidos p ON p.cliente_id = c.id <br> WHERE p.id IS NULL;"
+/>
+
+### 70. INSERT com Colunas (MySQL)
+<Exercicio 
+  id="ex-70"
+  nivel="basica"
+  pergunta="No MySQL, insira um novo livro na tabela <code>Livros</code> informando explicitamente as colunas <code>Livro</code>, <code>Editora</code> e <code>Valor</code>."
+  respostaOficial="INSERT INTO Livros (Livro, Editora, Valor) <br> VALUES ('O Poder da Mente', 'Continental', 56.00);"
+/>
+
+### 71. Criar Banco IF NOT EXISTS (MySQL)
+<Exercicio 
+  id="ex-71"
+  nivel="basica"
+  pergunta="No MySQL, crie o banco <code>rh</code> apenas se ele ainda não existir."
+  respostaOficial="CREATE DATABASE IF NOT EXISTS rh;"
+/>
+
+### 72. WHERE vs HAVING (conceito)
+<Exercicio 
+  id="ex-72"
+  nivel="avancada"
+  pergunta="Qual a diferença entre WHERE e HAVING — e por que <code>WHERE SUM(valor) > 5000</code> falha?"
+  respostaOficial="WHERE filtra linhas antes da agregação; HAVING filtra grupos depois. Funções de agregação não entram no WHERE — só no HAVING."
+/>
+
+### 73. OFFSET-FETCH (SQL Server)
+<Exercicio 
+  id="ex-73"
+  nivel="media"
+  pergunta="No SQL Server, pule os 3 livros mais caros e mostre os 3 seguintes."
+  respostaOficial="SELECT Livro, Valor <br> FROM dbo.Livros <br> ORDER BY Valor DESC <br> OFFSET 3 ROWS FETCH NEXT 3 ROWS ONLY;"
+/>
+
+### 74. NULL no ORDER BY (PostgreSQL)
+<Exercicio 
+  id="ex-74"
+  nivel="avancada"
+  pergunta="No PostgreSQL, o ORDER BY coloca os NULL por último no ASC — mas o MySQL os põe primeiro. Como declarar a intenção no PostgreSQL?"
+  respostaOficial="ORDER BY coluna ASC NULLS FIRST; — ou NULLS LAST. O PostgreSQL permite declarar a posição; nos outros, use um IS NULL auxiliar."
+/>
+
+### 75. Protocolo de Segurança (MySQL)
+<Exercicio 
+  id="ex-75"
+  nivel="media"
+  pergunta="No MySQL, antes de um UPDATE perigoso, conte quantas linhas a condição <code>Editora = 'Atlas'</code> atinge."
+  respostaOficial="SELECT COUNT(*) AS vou_atualizar <br> FROM Livros <br> WHERE Editora = 'Atlas';"
+/>
+
+### 76. ERROR 1701 (MySQL)
+<Exercicio 
+  id="ex-76"
+  nivel="avancada"
+  pergunta="No MySQL, o TRUNCATE de <code>clientes</code> falhou com <code>ERROR 1701</code>. Por quê?"
+  respostaOficial="Não se pode truncar uma tabela referenciada por FK — a menos que as tabelas filhas também entrem na lista do mesmo TRUNCATE."
+/>
+
+### 77. INSERT Múltiplas Linhas (SQL Server)
+<Exercicio 
+  id="ex-77"
+  nivel="basica"
+  pergunta="No SQL Server, insira três clientes de uma vez na tabela <code>dbo.Cliente</code>."
+  respostaOficial="INSERT INTO dbo.Cliente (Id, Nome, Email) <br> VALUES (1, 'João Silva', 'joao@email.com'), <br> (2, 'Maria Santos', 'maria@email.com'), <br> (3, 'José Oliveira', 'jose@email.com');"
+/>
+
+### 78. Origem com Pares Múltiplos (SQL Server)
+<Exercicio 
+  id="ex-78"
+  nivel="avancada"
+  pergunta="No SQL Server, a tabela de origem do seu UPDATE JOIN casa duas linhas para o mesmo cliente. O que acontece e como corrigir?"
+  respostaOficial="O T-SQL aplica um dos valores sem erro e sem dizer qual — resultado imprevisível. Corrija deduplicando a origem (GROUP BY/DISTINCT) antes do UPDATE."
+/>
+
+### 79. Msg 4712 (SQL Server)
+<Exercicio 
+  id="ex-79"
+  nivel="avancada"
+  pergunta="No SQL Server, o TRUNCATE de <code>clientes</code> falhou com <code>Msg 4712</code>. O que significa e o que fazer?"
+  respostaOficial="A tabela é referenciada por uma FK — o TRUNCATE não pode executar. Saídas: desabilitar a FK ou usar DELETE (mais lento, mas transacional)."
+/>
+
+### 80. Msg 8152 (SQL Server)
+<Exercicio 
+  id="ex-80"
+  nivel="avancada"
+  pergunta="No SQL Server, o UPDATE falhou com <code>Msg 8152</code>. O que significa?"
+  respostaOficial="String or binary data would be truncated: o texto excede o tamanho da coluna. Encurte o valor ou amplie a coluna (ALTER COLUMN)."
+/>
+
+### 81. DO NOTHING (PostgreSQL)
+<Exercicio 
+  id="ex-81"
+  nivel="avancada"
+  pergunta="No PostgreSQL, insira um e-mail na tabela <code>newsletter</code> e ignore silenciosamente se ele já estiver cadastrado."
+  respostaOficial="INSERT INTO newsletter (email) <br> VALUES ('ana@email.com') <br> ON CONFLICT (email) DO NOTHING;"
+/>
+
+### 82. SELECT com ORDER BY (MySQL)
+<Exercicio 
+  id="ex-82"
+  nivel="basica"
+  pergunta="No MySQL, liste os livros do mais caro para o mais barato."
+  respostaOficial="SELECT Livro, Valor <br> FROM Livros <br> ORDER BY Valor DESC;"
+/>
+
+### 83. UPDATE com NULL (PostgreSQL)
+<Exercicio 
+  id="ex-83"
+  nivel="basica"
+  pergunta="No PostgreSQL, deixe a editora sem valor (NULL) para o livro 'cavaleiro'."
+  respostaOficial="UPDATE livros <br> SET editora = NULL <br> WHERE titulo = 'cavaleiro';"
+/>
+
+### 84. MVCC e VACUUM (PostgreSQL)
+<Exercicio 
+  id="ex-84"
+  nivel="avancada"
+  pergunta="No PostgreSQL, você apagou milhões de linhas e o espaço não voltou ao sistema. O que aconteceu e qual o remédio?"
+  respostaOficial="O MVCC marca as linhas como mortas; o espaço só é reciclado pelo VACUUM (ou VACUUM FULL, que trava a tabela). Em tabelas com milhões de remoções, é rotina, não correção."
+/>
+
+### 85. UNION vs UNION ALL (conceito)
+<Exercicio 
+  id="ex-85"
+  nivel="avancada"
+  pergunta="Qual a diferença entre UNION e UNION ALL — e quando o ALL é melhor?"
+  respostaOficial="UNION deduplica (custo de ordenação/hash); UNION ALL mantém tudo e é mais rápido. Use ALL quando duplicatas são impossíveis ou desejadas."
+/>
+
+### 86. Renomear Tabela (PostgreSQL)
+<Exercicio 
+  id="ex-86"
+  nivel="basica"
+  pergunta="No PostgreSQL, renomeie a tabela <code>alunos</code> para <code>estudantes</code>."
+  respostaOficial="ALTER TABLE alunos <br> RENAME TO estudantes;"
+/>
+
+### 87. UPDATE com TOP (SQL Server)
+<Exercicio 
+  id="ex-87"
+  nivel="media"
+  pergunta="No SQL Server, dê 10% de aumento apenas aos 2 livros mais baratos."
+  respostaOficial="UPDATE dbo.Livros <br> SET Valor = Valor * 1.10 <br> WHERE id IN ( <br>     SELECT TOP (2) id <br>     FROM dbo.Livros <br>     ORDER BY Valor ASC <br> );"
+/>
+
+### 88. RETURNING com FROM (PostgreSQL)
+<Exercicio 
+  id="ex-88"
+  nivel="avancada"
+  pergunta="No PostgreSQL, após atualizar preços com a tabela <code>promocao</code>, devolva o código e o preço novo no mesmo comando."
+  respostaOficial="UPDATE produto <br> SET preco = pr.preco_promocional <br> FROM promocao pr <br> WHERE produto.idProduto = pr.idProduto <br> RETURNING produto.idProduto, produto.preco;"
+/>
+
+### 89. Criar Tabela com BLOB (MySQL)
+<Exercicio 
+  id="ex-89"
+  nivel="avancada"
+  pergunta="No MySQL, crie a tabela <code>documentos</code> que armazena arquivos PDF em formato binário."
+  respostaOficial="CREATE TABLE documentos <br> (id INT AUTO_INCREMENT PRIMARY KEY, <br> nome_arquivo VARCHAR(255), <br> arquivo BLOB);"
+/>
+
+### 90. NULL sobrescreve DEFAULT (MySQL)
+<Exercicio 
+  id="ex-90"
+  nivel="avancada"
+  pergunta="No MySQL, insira um livro deixando a editora explicitamente nula — e explique a diferença para omitir a coluna."
+  respostaOficial="INSERT INTO Livros (Livro, Autor, Editora) <br> VALUES ('Cavaleiro', 'Ana', NULL); <br> -- NULL explícito grava NULL; coluna omitida grava o DEFAULT"
+/>
+
+### 91. ERROR 1451 (MySQL)
+<Exercicio 
+  id="ex-91"
+  nivel="avancada"
+  pergunta="No MySQL, o DELETE do cliente 1 falhou com <code>ERROR 1451</code>. O que significa e quais as saídas?"
+  respostaOficial="Cannot delete or update a parent row: o cliente tem registros filhos (pedidos). Saídas: apagar os filhos primeiro, mudar a FK para ON DELETE CASCADE ou ON DELETE SET NULL."
+/>
+
+### 92. TRUNCATE com FK (PostgreSQL)
+<Exercicio 
+  id="ex-92"
+  nivel="avancada"
+  pergunta="No PostgreSQL, você tentou executar <code>TRUNCATE TABLE clientes;</code>, mas recebeu erro porque a tabela <code>pedidos</code> tem uma FK apontando para ela. Como resolver com um único comando?"
+  respostaOficial="TRUNCATE TABLE clientes CASCADE;"
+/>
+
+### 93. Chave Primária Composta (SQL Server)
+<Exercicio 
+  id="ex-93"
+  nivel="avancada"
+  pergunta="No SQL Server, crie a tabela <code>matriculas</code> que relaciona <code>aluno_id</code> e <code>curso_id</code>, onde a chave primária é a junção dos dois."
+  respostaOficial="CREATE TABLE matriculas <br> (aluno_id INT, <br> curso_id INT, <br> data_matricula DATE, <br> PRIMARY KEY (aluno_id, curso_id));"
+/>
+
+### 94. DELETE com WHERE (SQL Server)
+<Exercicio 
+  id="ex-94"
+  nivel="basica"
+  pergunta="No SQL Server, remova o produto cujo <code>IDPROD</code> é igual a 10."
+  respostaOficial="DELETE FROM dbo.Produto <br> WHERE IDPROD = 10;"
+/>
+
+### 95. UPDATE Simples (SQL Server)
+<Exercicio 
+  id="ex-95"
+  nivel="basica"
+  pergunta="No SQL Server, corrija o preço do produto 5 para 19.90."
+  respostaOficial="UPDATE dbo.Produto <br> SET PRECO = 19.90 <br> WHERE IDPROD = 5;"
+/>
+
+### 96. INSERT IGNORE (MySQL)
+<Exercicio 
+  id="ex-96"
+  nivel="media"
+  pergunta="No MySQL, tente inserir o cliente de <code>id</code> 1 novamente sem que a duplicata gere erro — o comando deve seguir, apenas avisando."
+  respostaOficial="INSERT IGNORE INTO Cliente (id, Nome, Email) <br> VALUES (1, 'João Silva', 'joao@email.com'); <br> -- ERROR 1062 vira warning"
+/>
+
+### 97. COUNT e NULL (MySQL)
+<Exercicio 
+  id="ex-97"
+  nivel="avancada"
+  pergunta="No MySQL, <code>COUNT(Editora)</code> e <code>COUNT(*)</code> deram números diferentes. Por quê?"
+  respostaOficial="COUNT(coluna) ignora NULLs; COUNT(*) conta todas as linhas. As agregações (SUM, AVG, MIN, MAX) também ignoram NULL."
+/>
+
+### 98. Criar Banco Simples (MySQL)
+<Exercicio 
+  id="ex-98"
+  nivel="basica"
+  pergunta="No MySQL, crie um banco de dados chamado <code>escola</code>."
+  respostaOficial="CREATE DATABASE escola;"
+/>
+
+### 99. Criar Índice Único (MySQL)
+<Exercicio 
+  id="ex-99"
+  nivel="avancada"
+  pergunta="No MySQL, crie um índice único na coluna <code>email</code> da tabela <code>usuarios</code>."
+  respostaOficial="CREATE UNIQUE INDEX idx_email_usuarios <br> ON usuarios(email);"
+/>
+
+### 100. DELETE TOP (SQL Server)
+<Exercicio 
+  id="ex-100"
+  nivel="avancada"
+  pergunta="No SQL Server, <code>DELETE TOP (5) FROM dbo.Produto;</code> compila e executa. Qual o problema e qual o padrão de mercado?"
+  respostaOficial="Sem ORDER BY, apaga 5 linhas aleatórias. Padrão: CTE com SELECT TOP (5) ... ORDER BY trazendo a PK, e DELETE FROM na CTE."
+/>
+
+---
+
+## 🏁 Fim do Simulado de 100 Questões
+
+> **Parabéns!** Você concluiu a salada russa de DML. Revise as respostas e pratique os comandos no seu ambiente. A prática é o que consolida o aprendizado.

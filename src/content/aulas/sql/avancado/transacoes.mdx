@@ -1,0 +1,283 @@
+---
+title: "Transações e Locking — O despacho selado"
+subtitle: "Sai tudo, ou não sai nada — e a fila que se forma enquanto a lacraia"
+tags: [MySQL, SQL Server, PostgreSQL, SQL, Transações, Isolamento]
+refs:
+  - https://dev.mysql.com/doc/refman/8.0/en/innodb-transaction-model.html
+  - https://learn.microsoft.com/en-us/sql/t-sql/language-elements/transactions-transact-sql
+  - https://www.postgresql.org/docs/current/tutorial-transactions.html
+---
+
+# <center>Transações e Locking</center>
+
+&emsp;&emsp;&emsp;O despacho do armazém tem uma regra de ferro: **sai tudo, ou não sai nada**. O lote sai com os pedidos conferidos E a prancheta atualizada E o caminhão lacrado — se um passo falhar no meio, o lote **volta inteiro** para a prateleira, como se nada tivesse acontecido. A `***BEGIN TRAN***` é a lacre: do início ao `***COMMIT***`, o despacho é **um só evento** — o mundo externo não vê o meio do trabalho.
+
+&emsp;&emsp;&emsp;E o lacre tem um preço: enquanto a sua transação trabalha, as **outras caixas esperam**. O `***LOCK***` é a fila que se forma na prateleira que a sua transação toca — e o `***ROLLBACK***` é o lacre quebrado: o despacho desfeito, linha por linha, até o último UPDATE.
+
+| Comando | O que faz | Metáfora |
+|---|---|---|
+| `***BEGIN***`/`***BEGIN TRAN***` | abre a transação | puxa a lacraia |
+| `***COMMIT***` | confirma tudo | sela o despacho |
+| `***ROLLBACK***` | desfaz tudo | quebra o lacre — o lote volta |
+| `***SAVEPOINT***` | marca o meio do caminho | o ponto de retomada dentro do lote |
+
+&emsp;&emsp;&emsp;E o segundo tema da aula: o **isolamento** — o grau de privacidade entre despachos simultâneos. Quanto mais isolado, menos anomalias — e mais fila.
+
+***
+
+## SQL Server
+
+&emsp;&emsp;&emsp;A doca burocrática lacra com o protocolo completo: `***BEGIN TRAN***`, o `***TRY***`/`***CATCH***` como guarda-fios, e o interruptor `***XACT_ABORT***` que decide se o erro quebra o lacre sozinho.
+
+### Exemplo 1: o despacho selado — baixa de estoque
+
+```sql
+***BEGIN TRY***
+    ***BEGIN TRAN***;
+
+    ***UPDATE*** dbo.Estoque ***SET*** Quantidade = Quantidade - 10
+    ***WHERE*** ProdutoId = 7;
+
+    ***INSERT INTO*** dbo.Movimentacoes (ProdutoId, Tipo, Qtde, Data)
+    ***VALUES*** (7, N'SAIDA', 10, ***GETDATE***());
+
+    ***COMMIT TRAN***;   -- o lacre fechou: sai tudo
+***END TRY***
+***BEGIN CATCH***
+    ***IF @@TRANCOUNT > 0*** ***ROLLBACK TRAN***;  -- o lacre quebrou: não sai nada
+    ***THROW***;  -- o erro sobe para o chamador, com o lote intacto
+***END CATCH***;
+```
+
+<details>
+<summary>📋 Saída simulada (SSMS)</summary>
+
+```text
+-- Caminho feliz:
+Commands completed successfully.
+
+-- Caminho com falha no INSERT (produto 7 sem estoque):
+Msg 547, Level 16, State 0
+The UPDATE statement conflicted with the CHECK constraint.
+
+-- Nada foi gravado: o UPDATE que SUCEDIDU foi desfeito.
+-- O armazém está exatamente como antes da BEGIN TRAN.
+```
+
+</details>
+
+&emsp;&emsp;&emsp;**O que a aula ensinou para o SQL Server:** o `***XACT_ABORT ON***` é o interruptor profissional — sem ele, alguns erros deixam a transação **aberta e abandonada**, esperando o chamador lembrar do ROLLBACK. E o `@@TRANCOUNT` é o medidor: quantos lacres estão abertos nesta sessão.
+
+### Exemplo 2: os níveis de isolamento — a fila da prateleira
+
+```sql
+-- O padrão da doca: READ COMMITTED — só despachos selados são lidos
+***SET TRANSACTION ISOLATION LEVEL*** READ COMMITTED;
+
+-- Mais rígido: a fila se repete intacta até o fim da transação
+***SET TRANSACTION ISOLATION LEVEL*** REPEATABLE READ;
+
+-- O nível máximo: a prateleira inteira é só minha
+***SET TRANSACTION ISOLATION LEVEL*** SERIALIZABLE;
+```
+
+***
+
+## MySQL
+
+&emsp;&emsp;&emsp;A doca caseira lacra igual — mas com a armadilha de armazenamento: a lacraia só fecha se a tabela **for InnoDB**. A MyISAM não tem transação: o lote sai linha por linha, sem lacre nenhum.
+
+### Exemplo 3: o despacho selado no InnoDB
+
+```sql
+***START TRANSACTION***;
+
+***UPDATE*** estoque ***SET*** quantidade = quantidade - 10
+***WHERE*** produto_id = 7;
+
+***INSERT INTO*** movimentacoes (produto_id, tipo, qtde, data)
+***VALUES*** (7, 'SAIDA', 10, ***NOW***());
+
+***COMMIT***;   -- sai tudo
+-- ou, se algo falhou:
+***ROLLBACK***;  -- não sai nada
+```
+
+<details>
+<summary>📋 Saída simulada (mysql CLI)</summary>
+
+```text
+mysql> START TRANSACTION;
+Query OK, 0 rows affected (0.00 sec)
+
+mysql> UPDATE estoque SET quantidade = quantidade - 10
+    -> WHERE produto_id = 7;
+Query OK, 1 row affected (0.01 sec)
+
+mysql> ROLLBACK;
+Query OK, 0 rows affected (0.01 sec)
+
+mysql> SELECT quantidade FROM estoque WHERE produto_id = 7;
++------------+
+| quantidade |
++------------+
+|         85 |   -- o valor ORIGINAL: o UPDATE foi desfeito
++------------+
+
+A mesma consulta com ROLLBACK numa tabela MyISAM
+devolveria 75: o UPDATE já saiu — sem lacre, sem volta.
+```
+
+</details>
+
+&emsp;&emsp;&emsp;**O que a aula ensinou para o MySQL:** confira o `***ENGINE***` antes de confiar no lacre — `SHOW TABLE STATUS` mostra o motor. E o padrão da doca é `***REPEATABLE READ***`: a leitura repetida devolve a mesma foto da primeira leitura (as demais docas usam READ COMMITTED).
+
+***
+
+## PostgreSQL
+
+&emsp;&emsp;&emsp;A doca elegante tem a lacre mais generosa: o `***BEGIN***` engloba **também DDL** — criar tabela e índice dentro da transação rola atrás junto com os dados. E o tempero: o `***SAVEPOINT***` — o ponto de retomada dentro do lote.
+
+### Exemplo 4: o despacho selado com SAVEPOINT
+
+```sql
+***BEGIN***;
+
+***UPDATE*** estoque ***SET*** quantidade = quantidade - 10
+***WHERE*** produto_id = 7;
+
+***SAVEPOINT*** ponto_movi;   -- o marco no meio do lote
+
+***INSERT INTO*** movimentacoes (produto_id, tipo, qtde, data)
+***VALUES*** (7, 'SAIDA', 10, ***NOW***());
+
+-- se o INSERT falhar, o SAVEPOINT devolve só até o marco:
+***ROLLBACK TO*** ponto_movi;
+
+***COMMIT***;  -- o UPDATE sobrevive; o INSERT não
+```
+
+<details>
+<summary>📋 Saída simulada (psql)</summary>
+
+```text
+=> BEGIN;
+BEGIN
+=> UPDATE estoque SET quantidade = quantidade - 10 WHERE produto_id = 7;
+UPDATE 1
+=> SAVEPOINT ponto_movi;
+SAVEPOINT
+=> INSERT INTO movimentacoes ...;
+INSERT 0 1
+=> ROLLBACK TO ponto_movi;
+ROLLBACK
+=> COMMIT;
+COMMIT
+
+O estoque ficou em 75 (UPDATE sobreviveu);
+a movimentação não existe (INSERT foi desfeito
+até o marco). O SAVEPOINT é o meio do lacre:
+desfaz só o trecho, não o despacho.
+```
+
+</details>
+
+&emsp;&emsp;&emsp;**O que a aula ensinou para o PostgreSQL:** o DDL entra no lote — `CREATE INDEX` dentro da transação pode ser desfeito, o que torna migrações reversíveis. E a novidade do SERIALIZABLE: a doca implementa por **SSI** (snapshot isolation serializável) — recusa no COMMIT o despacho que teria dado anomalia, com o erro `40001` pedindo reexecução.
+
+***
+
+## Boas práticas do lacre
+
+1. **Transação curta** — o lacre aberto segura fila: dentro do BEGIN, nada de espera de rede, chamada de API ou prompt ao usuário. Abra, trabalhe, feche.
+2. **Erros dentro do TRY, lacre no CATCH** — o ROLLBACK no CATCH com `***THROW***`/re-throw: o erro sobe, o armazém fica como estava. Transação abandonada aberta é a causa raiz de bloqueios misteriosos.
+3. **Use o menor isolamento suficiente** — READ COMMITTED cobre 95% dos casos; REPEATABLE READ e SERIALIZABLE pagam a fila. Subir o isolamento "por precaução" é criar gargalo sem pedir licença.
+4. **Confira o motor na doca MySQL** — MyISAM não lacra. A tabela que parece transacional e não é é bug silencioso em produção.
+5. **SAVEPOINT para lotes parciais** — o marco no meio do lote permite rejeitar o trecho ruim sem perder o lote inteiro: o padrão de processamento em massa.
+6. **O lock é fila, não inimigo** — a prateleira bloqueada durante o despacho é o **preço da integridade**. O problema é o lock demorado: monitorar, encurtar, indexar — não eliminar o lacre.
+
+## Comparativo dos três
+
+| Aspecto | MySQL | SQL Server | PostgreSQL |
+|---------|---------|---------|---------|
+| Abrir | `***START TRANSACTION***` / BEGIN | `***BEGIN TRAN***` | `***BEGIN***` |
+| Desfazer | `***ROLLBACK***` | `***ROLLBACK***` | `***ROLLBACK***` |
+| Confirmar | `***COMMIT***` | `***COMMIT TRAN***` | `***COMMIT***` |
+| SAVEPOINT | ✅ | ✅ | ✅ (+ ROLLBACK TO) |
+| DDL dentro da transação | **não** — DDL causa commit implícito | **não** | **✅** — DDL é transacional |
+| Isolamento padrão | `***REPEATABLE READ***` | READ COMMITTED | READ COMMITTED |
+| SERIALIZABLE | lock-based | lock-based | **SSI** — erro 40001 no commit |
+| Pré-requisito | motor **InnoDB** | sempre | sempre |
+| Tempero exclusivo | MyISAM não lacra | XACT_ABORT, @@TRANCOUNT | DDL reversível, SSI |
+
+&emsp;&emsp;&emsp;A linha que fecha a aula: **o lacre é o mesmo serviço nas três docas — o que muda é a generosidade e o padrão de isolamento**. A doca elegante lacra até DDL; a caseira só lacra se o motor for InnoDB; a burocrática traz o interruptor de erro que quebra sozinho. E as anomalias do isolamento (dirty read, non-repeatable read, phantom) são o que o nível sobe para evitar — a fila da prateleira é o preço. A prática-mor: **transação curta, erro tratado no CATCH, isolamento suficiente** — e o lacre que não fecha rápido é o lacre que travou o armazém.
+
+## Exercícios
+
+<details><summary>Uma transação faz UPDATE e INSERT; o INSERT falha no meio. O que acontece com o UPDATE se a transação for bem administrada?</summary>
+
+A) O UPDATE permanece — cada comando é autônomo<br>
+B) O UPDATE é desfeito pelo ROLLBACK — o armazém volta ao estado do BEGIN<br>
+C) O UPDATE é reexecutado<br>
+D) O banco escolhe entre manter ou desfazer<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**B** — o lacre é tudo ou nada: do `***BEGIN***` ao `***COMMIT***`, os comandos são **um só evento**. O ROLLBACK desfaz **tudo** — inclusive o UPDATE que sucedeu. É a razão de ser da transação: sem ela, o estoque sai, a movimentação não entra, e a prancheta mente sobre o armazém.
+</details></details>
+
+<details><summary>No MySQL, uma transação com ROLLBACK não desfaz nada — e o UPDATE já apareceu na tabela. Suspeita mais provável?</summary>
+
+A) O ROLLBACK está errado<br>
+B) A tabela é MyISAM — sem motor transacional, o lacre não existe<br>
+C) Falta de COMMIT<br>
+D) O nível de isolamento está alto<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**B** — a armadilha-mor da doca caseira: o `***MyISAM***` **não tem transação** — o UPDATE grava na hora, e o ROLLBACK não tem nada a desfazer. Confirme com `SHOW TABLE STATUS` (coluna Engine). O remédio: `ALTER TABLE ... ENGINE=InnoDB` — ou conviver com o risco, o que em produção não é conviver.
+</details></details>
+
+<details><summary>Duas sessões leem o mesmo pedido ao mesmo tempo; a primeira altera e comita; a segunda lê de novo — e o pedido aparece diferente. Qual anomalia é esta?</summary>
+
+A) Dirty read<br>
+B) Non-repeatable read<br>
+C) Phantom read<br>
+D) Deadlock<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**B** — o **non-repeatable read** é a mesma linha lida duas vezes devolvendo valores diferentes. O **dirty read** (A) é ler dado que outra transação ainda não comitou; o **phantom** (C) é o conjunto de LINHAS mudar (novas linhas aparecem no re-scan, não um valor mudar). O REPEATABLE READ impede o B — e é o padrão do MySQL justamente por isso.
+</details></details>
+
+<details><summary>Por que <code>SET TRANSACTION ISOLATION LEVEL SERIALIZABLE</code> "para tudo" em tabelas concorridas?</summary>
+
+A) Porque o nível é caro de computar<br>
+B) Porque a prateleira inteira é bloqueada — cada despacho espera o outro, a fila se forma<br>
+C) Porque o COMMIT fica lento<br>
+D) Não para tudo — é mito<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**B** — o SERIALIZABLE é a privacidade máxima: os despachos executam **como se fossem em série**, o que exige bloqueio amplo (ou, no PostgreSQL SSI, a recusa no COMMIT). O preço é a fila — e a resposta é nem subir de graça, nem descer de graça: escolher o isolamento pela anomalia que o negócio realmente precisa impedir.
+</details></details>
+
+<details><summary>No PostgreSQL, um processamento em lote de 100 mil registros precisa comitar de mil em mil, e um lote falho não deve rejeitar os anteriores. Qual ferramenta devolve?</summary>
+
+A) ROLLBACK completo<br>
+B) SAVEPOINT a cada lote + ROLLBACK TO no falho<br>
+C) COMMIT a cada linha<br>
+D) Nível SERIALIZABLE<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**B** — o `***SAVEPOINT***` é o marco no meio do lote: o `***ROLLBACK TO***` desfaz só o trecho desde o marco, e o COMMIT parcial (ou o commit dos mil anteriores) preserva o que veio antes. A opção C comita demais (cada linha é um despacho — caro); a A perde tudo; a D não resolve lote falho. O SAVEPOINT é a ferramenta de lote — nos três motores.
+</details></details>
+
+---
+
+> &emsp;&emsp;&emsp;Nesta aula vimos o despacho selado: a transação — `***BEGIN***`, `***COMMIT***`, `***ROLLBACK***` e `***SAVEPOINT***` — e a fila que o lacre forma na prateleira. Aprendemos o protocolo completo do SQL Server (TRY/CATCH com `XACT_ABORT` e `@@TRANCOUNT`), a armadilha do MySQL (MyISAM não lacra — InnoDB sim) e o seu padrão REPEATABLE READ, e a generosidade do PostgreSQL (DDL transacional, SAVEPOINT com ROLLBACK TO, e o SERIALIZABLE por SSI). Também as quatro anomalias que o isolamento sobe para impedir. A prática-mor: **transação curta, erro no CATCH, isolamento suficiente** — porque o lacre que não fecha rápido travou o armazém inteiro.

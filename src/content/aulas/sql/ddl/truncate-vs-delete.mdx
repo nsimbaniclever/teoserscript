@@ -1,0 +1,469 @@
+---
+title: "TRUNCATE vs DELETE: A Varredura com Lupa e a Troca da Prateleira no MySQL, SQL Server e PostgreSQL"
+description: "Aula comparativa entre DELETE e TRUNCATE nos três principais SGBDs: velocidade, reset de contadores, triggers, transações, FKs e quando usar cada um."
+
+references:
+  - author: "Oracle / MySQL Documentation"
+    title: "DELETE Statement — MySQL 8.0 Reference Manual"
+    url: "https://dev.mysql.com/doc/refman/8.0/en/delete.html"
+  - author: "Oracle / MySQL Documentation"
+    title: "TRUNCATE TABLE Statement — MySQL 8.0 Reference Manual"
+    url: "https://dev.mysql.com/doc/refman/8.0/en/truncate-table.html"
+  - author: "Microsoft Documentation"
+    title: "DELETE (Transact-SQL) — SQL Server"
+    url: "https://learn.microsoft.com/en-us/sql/t-sql/statements/delete-transact-sql"
+  - author: "Microsoft Documentation"
+    title: "TRUNCATE TABLE (Transact-SQL) — SQL Server"
+    url: "https://learn.microsoft.com/en-us/sql/t-sql/statements/truncate-table-transact-sql"
+  - author: "PostgreSQL Documentation"
+    title: "DELETE — PostgreSQL 17 Documentation"
+    url: "https://www.postgresql.org/docs/current/sql-delete.html"
+  - author: "PostgreSQL Documentation"
+    title: "TRUNCATE — PostgreSQL 17 Documentation"
+    url: "https://www.postgresql.org/docs/current/sql-truncate.html"
+---
+
+# <center>TRUNCATE vs DELETE</center>
+
+## O Que É o Duelo?
+
+&emsp;&emsp;&emsp;Na aula de `TRUNCATE` conhecemos a tríade do armazém: `DELETE` **esvazia
+as caixas**, `TRUNCATE` **esvazia a prateleira** e `DROP` **demole a prateleira**.
+Agora vamos colocar os dois primeiros frente a frente, porque a pergunta que
+todo mundo faz é sempre a mesma: *qual dos dois devo usar?*
+
+&emsp;&emsp;&emsp;A resposta curta: depende do que você quer apagar. `DELETE` é uma
+**varredura com lupa**: o banco lê linha por linha, aplica o filtro do
+`WHERE`, registra cada remoção no log e dispara os triggers. `TRUNCATE` é a
+**troca da prateleira inteira**: em vez de esvaziar caixa por caixa, o banco
+desmonta a estrutura e monta outra nova — sem olhar o conteúdo, muito mais
+rápido, mas sem filtro e sem cerimônia.
+
+&emsp;&emsp;&emsp;E o aviso que fecha a tríade: **nenhum dos dois derruba a prateleira** —
+tabela, colunas, índices e privilégios continuam intactos depois de ambos.
+Isso é trabalho do `DROP`.
+
+## Tabela do confronto
+
+| Critério | DELETE | TRUNCATE |
+|---|---|---|
+| **Filtro (WHERE)** | ✅ Aceita `WHERE` — apaga linhas específicas | ❌ Não aceita — apaga tudo |
+| **Velocidade** | Lenta (linha a linha) | Muito rápida (estrutura inteira) |
+| **Log de transação** | Registra cada linha removida | Log mínimo (ou commit implícito) |
+| **Triggers** | ✅ Dispara `DELETE` triggers | ❌ Não dispara |
+| **Contador** (AUTO_INCREMENT / IDENTITY / sequence) | Mantém o valor atual | Volta ao valor inicial (salvo `CONTINUE IDENTITY` no PostgreSQL e variações) |
+| **Transação** | Transacional nos três SGBDs | MySQL: commit implícito (não desfaz) / SQL Server e PostgreSQL: transacional |
+| **FOREIGN KEY** | Bloqueia só as linhas violadas | Bloqueia a operação inteira (com regras próprias de cada SGBD) |
+| **Privilégio exigido** | `DELETE` (MySQL) / `DELETE` (SQL Server e PostgreSQL) | `DROP` (MySQL) / `ALTER` (SQL Server) / `TRUNCATE` (PostgreSQL) |
+| **Contagem de linhas afetadas** | Retorna o número exato de linhas apagadas | Retorna 0 (não conta linha por linha) |
+| **Uso típico** | Apagar registros específicos, com filtro | Limpar a tabela inteira (dados de teste, reset) |
+
+Vamos ver o duelo na prática em cada SGBD.
+
+---
+
+## O duelo no MySQL
+
+&emsp;&emsp;&emsp;Vamos usar o banco `livraria` do curso, com uma tabela de `Logs`
+populada com 120.000 linhas de teste.
+
+```sql
+***USE*** livraria;
+
+***CREATE TABLE*** Logs (
+    Id        ***INT*** ***AUTO_INCREMENT*** ***PRIMARY KEY***,
+    Mensagem  ***VARCHAR(200)***,
+    Criado_Em ***DATETIME***
+);
+
+-- População de teste (ilustrativa)
+-- 120.000 linhas inseridas
+```
+
+### Experimento 1: o DELETE, linha por linha
+
+```sql
+***DELETE FROM*** Logs;
+
+***SELECT*** ***COUNT***(*) ***FROM*** Logs;
+-- 0
+
+***SELECT*** ***AUTO_INCREMENT***
+***FROM*** information_schema.tables
+***WHERE*** table_schema = 'livraria' ***AND*** table_name = 'Logs';
+-- 120001 (o contador manteve o valor)
+```
+
+<details>
+  <summary>Ver o resultado</summary>
+
+```text
+Query OK, 120000 rows affected (4.32 sec)
+
++----------+
+| COUNT(*) |
++----------+
+|        0 |
++----------+
+
++---------------+
+| AUTO_INCREMENT|
++---------------+
+|        120001 |
++---------------+
+```
+
+&emsp;&emsp;&emsp;O `DELETE` levou mais de 4 segundos: leu as 120.000 linhas, registrou
+cada uma no log e **manteve o contador** — o próximo `INSERT` entra com
+`Id = 120001`.
+</details>
+
+### Experimento 2: o TRUNCATE, prateleira nova
+
+```sql
+***TRUNCATE TABLE*** Logs;
+
+***SELECT*** ***AUTO_INCREMENT***
+***FROM*** information_schema.tables
+***WHERE*** table_schema = 'livraria' ***AND*** table_name = 'Logs';
+-- 1 (o contador voltou ao início)
+```
+
+<details>
+  <summary>Ver o resultado</summary>
+
+```text
+Query OK, 0 rows affected (0.06 sec)
+
++---------------+
+| AUTO_INCREMENT|
++---------------+
+|             1 |
++---------------+
+```
+
+&emsp;&emsp;&emsp;**0.06 segundos contra 4.32** — mais de 70 vezes mais rápido. E o contador
+voltou a 1: por causa da mecânica interna de **DROP + CREATE**, a tabela é
+desmontada e recriada do zero.
+</details>
+
+### O superpoder do DELETE: o WHERE
+
+&emsp;&emsp;&emsp;O `TRUNCATE` não aceita filtro — essa é a razão de existir do `DELETE`:
+
+```sql
+-- Apagar só os logs antigos
+***DELETE FROM*** Logs
+***WHERE*** Criado_Em < ***'2024-01-01'***;
+
+-- O MySQL ainda aceita o LIMIT exclusivo no DELETE
+***DELETE FROM*** Logs
+***ORDER BY*** Criado_Em
+***LIMIT*** 1000;
+```
+
+&emsp;&emsp;&emsp;**Regra prática do MySQL:** precisa de `WHERE`? `DELETE`. Precisa limpar
+tudo e resetar o contador? `TRUNCATE`. E lembre do commit implícito: o
+`TRUNCATE` no MySQL **não pode ser desfeito** — se truncar por engano, só o
+backup salva.
+
+---
+
+## O duelo no SQL Server
+
+&emsp;&emsp;&emsp;Aqui a estrutura muda um pouco: o contador é o `IDENTITY`, e o grande
+diferencial é que **o TRUNCATE é transacional de verdade**.
+
+```sql
+***USE*** Livraria;
+***GO***
+
+***CREATE TABLE*** Logs (
+    Id        ***INT*** ***IDENTITY***(1,1) ***PRIMARY KEY***,
+    Mensagem  ***NVARCHAR(200)***,
+    Criado_Em ***DATETIME2***
+);
+***GO***
+```
+
+### Experimento 1: o DELETE com transação
+
+```sql
+***BEGIN TRANSACTION***;
+
+***DELETE FROM*** Logs;
+
+***SELECT*** IDENT_CURRENT('Logs') AS contador;
+-- 120001 (mantido)
+
+***ROLLBACK***;
+
+***SELECT*** ***COUNT***(*) ***FROM*** Logs;
+-- 120000 (tudo voltou)
+```
+
+<details>
+  <summary>Ver o resultado</summary>
+
+```text
+contador
+-----------
+120001
+
+(1 row affected)
+...
+
+(No column name)
+-----------
+120000
+```
+
+&emsp;&emsp;&emsp;O `DELETE` manteve o contador e o `ROLLBACK` devolveu tudo — transação
+de verdade, linha a linha no log.
+</details>
+
+### Experimento 2: o TRUNCATE com transação
+
+```sql
+***BEGIN TRANSACTION***;
+
+***TRUNCATE TABLE*** Logs;
+
+***SELECT*** IDENT_CURRENT('Logs') AS contador;
+-- 1 (resetado)
+
+***ROLLBACK***;
+
+***SELECT*** ***COUNT***(*) ***FROM*** Logs;
+-- 120000 (tudo voltou!)
+```
+
+<details>
+  <summary>Ver o resultado</summary>
+
+```text
+contador
+-----------
+1
+
+(No column name)
+-----------
+120000
+```
+
+&emsp;&emsp;&emsp;Surpresa para quem veio do MySQL: o `ROLLBACK` devolveu as linhas **mesmo
+depois do `TRUNCATE`**. No SQL Server, o truncate desaloca as páginas de
+dados com log mínimo — e como o log mínimo cabe na transação, o rollback
+funciona. Esse é o melhor dos dois mundos: rápido **e** desfazível.
+</details>
+
+### O detalhe do contador no DELETE
+
+&emsp;&emsp;&emsp;Só um cuidado: o `DELETE` **não reseta** o `IDENTITY`. Se quiser
+recomeçar do 1 após um delete total, é preciso reconfigurar:
+
+```sql
+***DELETE FROM*** Logs;
+
+***DBCC CHECKIDENT*** ('Logs', ***RESEED***, 0);
+```
+
+---
+
+## O duelo no PostgreSQL
+
+&emsp;&emsp;&emsp;O PostgreSQL é o mais completo do duelo: transacional como o SQL Server,
+com extras que só ele tem.
+
+```sql
+***CREATE TABLE*** logs (
+    id        ***SERIAL*** ***PRIMARY KEY***,
+    mensagem  ***TEXT***,
+    criado_em ***TIMESTAMPTZ***
+);
+```
+
+### Experimento 1: o DELETE mantém a sequência
+
+```sql
+***DELETE FROM*** logs;
+
+***SELECT*** nextval('logs_id_seq');
+-- 120001 (a sequência continuou)
+```
+
+<details>
+  <summary>Ver o resultado</summary>
+
+```text
+ nextval
+---------
+  120001
+```
+</details>
+
+### Experimento 2: o TRUNCATE com RESTART IDENTITY
+
+```sql
+***TRUNCATE TABLE*** logs ***RESTART IDENTITY***;
+
+***SELECT*** nextval('logs_id_seq');
+-- 1 (a sequência foi resetada junto)
+```
+
+<details>
+  <summary>Ver o resultado</summary>
+
+```text
+ nextval
+---------
+       1
+```
+
+&emsp;&emsp;&emsp;O `RESTART IDENTITY` é a resposta do PostgreSQL ao reset do contador do
+MySQL: aqui o reset é **opcional e explícito** — sem a cláusula, o
+`TRUNCATE` mantém a sequência, como o `DELETE` faz.
+</details>
+
+### Experimento 3: o TRUNCATE com SAVEPOINT
+
+```sql
+***BEGIN***;
+
+***INSERT INTO*** logs (mensagem) ***VALUES*** ('antes');
+
+***SAVEPOINT*** antes_do_truncate;
+
+***TRUNCATE TABLE*** logs;
+
+***ROLLBACK TO SAVEPOINT*** antes_do_truncate;
+
+***SELECT*** ***COUNT***(*) ***FROM*** logs;
+-- 1 (só o INSERT sobreviveu)
+```
+
+<details>
+  <summary>Ver o resultado</summary>
+
+```text
+ count
+-------
+     1
+```
+
+&emsp;&emsp;&emsp;Nenhum outro SGBD tem isso: desfazer **só o truncate** e manter o que
+veio antes na mesma transação. O `SAVEPOINT` permite retroceder até o ponto
+marcado sem abandonar a transação inteira.
+</details>
+
+---
+
+## Quando usar cada um?
+
+| Cenário | Comando certo | Por quê |
+|---|---|---|
+| Limpar tabela de teste entre execuções | `TRUNCATE` | Rápido, reseta o contador, dados de teste não valem trigger |
+| Apagar pedidos cancelados de 2023 | `DELETE` + `WHERE` | O TRUNCATE não filtra |
+| Manter a sequência de IDs | `DELETE` | TRUNCATE reseta (salvo variação) |
+| Log de auditoria com trigger de apagados | `DELETE` | TRUNCATE não dispara triggers |
+| Reset de ambiente dev/homolog | `TRUNCATE` | Velocidade em grandes volumes |
+| Excluir registros de uma tabela pai com filhos | `DELETE` linha a linha | TRUNCATE bloqueia com FK |
+
+## Regras e boas práticas (vale para os três)
+
+- **Precisa de `WHERE`? Então não é truncate.** Se você está tentando
+  escrever `TRUNCATE ... WHERE`, o comando certo é `DELETE`.
+- **TRUNCATE não dispara triggers** — se a sua lógica de auditoria depende
+  do trigger `ON DELETE`, o truncate passa por cima dela sem avisar.
+- **Contador é decisão, não efeito colateral:** sabe se o reset do contador
+  faz parte do plano. Em ambiente de teste, o reset costuma ser bem-vindo; em
+  produção, pode quebrar referências em planilhas e integrações.
+- **No MySQL, trate o TRUNCATE como irreversível** (commit implícito). No SQL
+  Server e no PostgreSQL, ele é transacional — mas o backup continua sendo a
+  última linha de defesa.
+- **Grandes volumes favorecem o TRUNCATE:** a diferença de performance cresce
+  com o número de linhas — em tabelas pequenas a escolha é quase indiferente.
+- **Verifique a FK antes de truncar:** a regra de bloqueio varia entre os
+  SGBDs (o SQL Server é o mais generoso, o MySQL o mais rígido) — a aula de
+  TRUNCATE + FOREIGN KEY detalha cada caso.
+
+## Comparativo final: o mesmo duelo, três realidades
+
+| Aspecto | MySQL | SQL Server | PostgreSQL |
+|---|---|---|---|
+| DELETE com WHERE | ✅ (+ `LIMIT` e `ORDER BY` exclusivos) | ✅ | ✅ |
+| TRUNCATE com WHERE | ❌ | ❌ | ❌ |
+| TRUNCATE transacional | ❌ (commit implícito) | ✅ | ✅ |
+| Reset do contador | Sempre no TRUNCATE | Sempre no TRUNCATE | Opcional (`RESTART IDENTITY`) |
+| Desfazer só o truncate | ❌ | ❌ | ✅ (`ROLLBACK TO SAVEPOINT`) |
+| Trigger no DELETE | ✅ | ✅ | ✅ |
+| Trigger no TRUNCATE | ❌ | ❌ (a menos de um trigger dedicado `ON TRUNCATE`) | ❌ |
+| Privilégio do TRUNCATE | `DROP` | `ALTER` | `TRUNCATE` |
+| Multi-tabelas num comando | ❌ | ❌ | ✅ (`TRUNCATE t1, t2, t3`) |
+| Velocidade em 120k linhas | ~70x mais rápido | Muito mais rápido | Muito mais rápido |
+
+## Exercícios
+
+<details><summary>Qual a **diferença fundamental** entre DELETE e TRUNCATE no MySQL?</summary>
+
+A) Não há diferença — ambos apagam todas as linhas<br>
+B) DELETE aceita WHERE e dispara triggers; TRUNCATE apaga tudo, é mais rápido e reseta o AUTO_INCREMENT<br>
+C) TRUNCATE aceita WHERE; DELETE não<br>
+D) DELETE é sempre mais rápido<br>
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**B** — DELETE é uma varredura com lupa (WHERE, triggers, log linha a linha); TRUNCATE é a troca da prateleira (tudo de uma vez, sem triggers, contador resetado pela mecânica DROP + CREATE).
+</details></details>
+
+<details><summary>No **SQL Server**, você executa `BEGIN TRANSACTION`, `TRUNCATE TABLE` e depois `ROLLBACK`. O que acontece?</summary>
+
+A) As linhas somem — TRUNCATE é irreversível em qualquer SGBD<br>
+B) Um erro é lançado — não se pode truncar dentro de transação<br>
+C) As linhas voltam — o TRUNCATE do SQL Server é transacional<br>
+D) A tabela é apagada<br>
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**C** — No SQL Server o TRUNCATE é transacional de verdade: o log mínimo permite o ROLLBACK, que devolve todas as linhas. É o contraste direto com o MySQL, onde o commit implícito torna o truncate irreversível.
+</details></details>
+
+<details><summary>No **PostgreSQL**, você quer truncar uma tabela **sem resetar** a sequência do `SERIAL`. Como faz?</summary>
+
+A) TRUNCATE TABLE logs — sem cláusula nenhuma<br>
+B) TRUNCATE TABLE logs RESTART IDENTITY<br>
+C) TRUNCATE TABLE logs CONTINUE IDENTITY<br>
+D) Não é possível — o TRUNCATE sempre reseta<br>
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**A** — O TRUNCATE do PostgreSQL **não reseta** a sequência por padrão (o comportamento é o CONTINUE IDENTITY implícito). O RESTART IDENTITY é opcional e explícito. A alternativa C existe, mas é redundante — é o padrão.
+</details></details>
+
+<details><summary>Uma tabela de auditoria tem um **trigger de DELETE** que grava cada linha apagada num histórico. O que acontece se a tabela for truncada?</summary>
+
+A) O trigger é executado para todas as linhas<br>
+B) O trigger não é executado — o truncate passa por cima dele<br>
+C) O trigger é removido<br>
+D) Um erro impede o truncate<br>
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**B** — Nos três SGBDs o TRUNCATE não dispara triggers de DELETE. Se a lógica depende dele, use DELETE — ou, no SQL Server, um trigger dedicado de TRUNCATE (DDL).
+</details></details>
+
+<details><summary>Qual comando é o certo para **apagar os pedidos cancelados de 2023** mantendo os demais?</summary>
+
+A) TRUNCATE TABLE Pedidos<br>
+B) DELETE FROM Pedidos WHERE Status = 'Cancelado' AND Ano = 2023<br>
+C) DROP TABLE Pedidos<br>
+D) TRUNCATE TABLE Pedidos WHERE Status = 'Cancelado'<br>
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**B** — O filtro é território do DELETE. O TRUNCATE não aceita WHERE (a alternativa D nem existe) e o DROP demoliria a prateleira inteira.
+</details></details>
+
+---
+
+> "`DELETE` é a varredura com lupa: lê, filtra, registra e dispara — linha por linha. `TRUNCATE` é a troca da prateleira inteira: sem olhar, sem filtro, sem cerimônia — e com a velocidade como recompensa. Escolher entre os dois é perguntar ao armazém: quero inspecionar cada caixa ou quero uma prateleira nova já?"

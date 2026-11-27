@@ -1,0 +1,571 @@
+---
+title: "Criando um Banco de Dados: CREATE DATABASE no MySQL, SQL Server e PostgreSQL"
+description: "Aula completa sobre CREATE DATABASE nos três principais SGBDs: sintaxe, arquivos físicos, charset/collation/encoding, idempotência, templates e boas práticas."
+
+references:
+  - author: "Oracle / MySQL Documentation"
+    title: "Supported Character Sets and Collations"
+    url: "https://dev.mysql.com/doc/refman/8.0/en/charset-charsets.html"
+  - author: "Microsoft Documentation"
+    title: "CREATE DATABASE (Transact-SQL) — SQL Server"
+    url: "https://learn.microsoft.com/en-us/sql/t-sql/statements/create-database-transact-sql"
+  - author: "Microsoft Documentation"
+    title: "Collation and Unicode Support"
+    url: "https://learn.microsoft.com/en-us/sql/relational-databases/collations/collation-and-unicode-support"
+  - author: "PostgreSQL Documentation"
+    title: "CREATE DATABASE — PostgreSQL 17 Documentation"
+    url: "https://www.postgresql.org/docs/current/sql-createdatabase.html"
+  - author: "PostgreSQL Documentation"
+    title: "Character Set Support"
+    url: "https://www.postgresql.org/docs/current/multibyte.html"
+---
+
+# <center>CREATE DATABASE</center>
+
+## O Que É CREATE DATABASE?
+
+&emsp;&emsp;&emsp;`CREATE DATABASE` é uma declaração **DDL** (*Data Definition Language*) que
+**provisiona um novo banco de dados no servidor**. O conceito é o mesmo nos
+três SGBDs: criar um espaço de nomes (*namespace*) próprio, com regras de
+armazenamento e de tratamento de texto, dentro do qual todos os objetos
+futuros (tabelas, views, procedures) passarão a pertencer.
+
+&emsp;&emsp;&emsp;O que muda é **como cada SGBD materializa** esse espaço no disco — e essa é a
+principal lição desta aula: o mesmo comando, três realidades físicas
+diferentes. `CREATE DATABASE` é como receber a escritura de um terreno. Você
+ainda não construiu nada (tabelas), nem colocou os móveis (dados) — mas já tem
+um espaço próprio, com regras definidas (codificação de texto, forma de
+ordenação), dentro do qual tudo o que você construir passará a pertencer.
+
+> **Nota terminológica — database vs. schema:** no **MySQL**, os termos
+ *database* e *schema* são **sinônimos**: `CREATE SCHEMA` faz exatamente o
+ mesmo que `CREATE DATABASE`. No **SQL Server** e no **PostgreSQL**, são
+ conceitos **distintos**: o banco contém schemas (como o `dbo` do SQL Server
+ ou o `public` do PostgreSQL), e cada schema contém tabelas.
+
+## O comando nos três SGBDs
+
+| SGBD | O que cria fisicamente | Base da criação |
+|---|---|---|
+| **MySQL** | Uma pasta no diretório de dados, com os arquivos do InnoDB | Padrões da versão do servidor |
+| **SQL Server** | Arquivos explícitos: `.mdf` (dados) e `.ldf` (log de transações) | Cópia do banco de sistema `model` |
+| **PostgreSQL** | Subdiretório no PGDATA (nomeado pelo OID interno), gerido pelo servidor | **Cópia de um banco molde** (`template1` ou `template0`) |
+
+Vamos detalhar cada um.
+
+## CREATE DATABASE no MySQL
+
+### Sintaxe
+
+```sql
+-- Forma mais simples
+***CREATE DATABASE nome_do_banco;***
+
+-- Forma idempotente (recomendada em scripts)
+***CREATE DATABASE IF NOT EXISTS nome_do_banco;***
+
+-- Forma completa, com configurações explícitas
+***CREATE DATABASE IF NOT EXISTS teoeducation_db***
+    ***CHARACTER SET utf8mb4***
+    ***COLLATE utf8mb4_unicode_ci;***
+```
+
+&emsp;&emsp;&emsp;O **`IF NOT EXISTS`** é suportado nativamente no MySQL: se o banco já existir,
+o servidor apenas emite um aviso e ignora o comando — sem erro. Isso é
+essencial em scripts de inicialização e migrações, que podem rodar várias
+vezes.
+
+### CHARSET
+
+&emsp;&emsp;&emsp;O MySQL 8.0 oferece mais de 40 *character sets*. O mais importante para
+sistemas modernos é o `utf8mb4`, que suporta todos os caracteres Unicode
+(acentos, emojis, alfabetos de qualquer idioma). A lista completa pode ser
+consultada no próprio servidor:
+
+```sql
+SHOW CHARACTER SET;             -- lista todos os charsets
+SHOW CHARACTER SET LIKE 'utf%'; -- filtra apenas os UTF
+```
+
+| Charset | Descrição | Maxlen | Situação hoje |
+|---|---|---|---|
+| **utf8mb4** | UTF-8 completo (1 a 4 bytes) | 4 | **Padrão do MySQL 8.0+ — recomendado** |
+| utf8mb3 | "utf8" antigo, limitado a 3 bytes | 3 | **Obsoleto** — não armazena emojis |
+| latin1 | ISO 8859-1, Europa Ocidental | 1 | Legado; padrão até o MySQL 5.7 |
+| ascii | ASCII puro (128 caracteres) | 1 | Legado |
+| binary | Bytes brutos, sem interpretação | 1 | Uso especial (dados binários) |
+| big5, cp1251, cp932... | Idiomas específicos | variado | Somente para dados legados |
+
+&emsp;&emsp;&emsp;**Por que `utf8mb4` e não `utf8`?** O charset chamado `utf8` no MySQL **nunca
+foi UTF-8 de verdade** — ele suporta no máximo 3 bytes por caractere, o que
+exclui emojis e parte do Unicode. Por isso o MySQL o renomeou para `utf8mb3`
+(deprecado) e recomenda o `utf8mb4`, que é o UTF-8 verdadeiro.
+
+### COLLATION
+
+&emsp;&emsp;&emsp;A collation define se `"A"` e `"a"` são iguais e como `"á"` se posiciona na
+ordenação. Decodificando o nome `utf8mb4_0900_ai_ci`:
+
+| Sufixo | Significado |
+|---|---|
+| `_ci` | *Case-insensitive*: `A` = `a` |
+| `_cs` | *Case-sensitive*: `A` ≠ `a` |
+| `_ai` | *Accent-insensitive*: `á` = `a` |
+| `_as` | *Accent-sensitive*: `á` ≠ `a` |
+| `_bin` | Comparação binária (sensível a tudo) |
+| `_0900` | Baseada no algoritmo Unicode UCA 9.0.0 (padrão MySQL 8.0) |
+
+```sql
+SHOW COLLATION;                   -- lista todas as collations
+SHOW COLLATION LIKE 'utf8mb4%';   -- filtra as do utf8mb4
+```
+
+&emsp;&emsp;&emsp;**Recomendação para MySQL 8.0+:** `utf8mb4` + `utf8mb4_0900_ai_ci` — suporta
+todo o Unicode e compara sem se importar com maiúsculas/minúsculas.
+
+### Exemplo completo e verificação
+
+```sql
+***CREATE DATABASE IF NOT EXISTS*** schoolsystem_db
+    ***CHARACTER SET*** utf8mb4
+    ***COLLATE*** utf8mb4_unicode_ci;
+
+***USE*** schoolsystem_db;
+
+***SHOW DATABASES;***
+***SHOW CREATE DATABASE*** schoolsystem_db;  -- mostra charset e collation efetivos
+```
+
+<details>
+  <summary>Ver o código</summary>
+  <img
+    src="/imagens/create-db-mysql.png"
+    alt="Tela do MySQL Workbench com o painel Query Editor aberto. "
+    style="max-width: 100%; height: auto; border-radius: 8px; margin: 1.5rem auto; display: block; box-shadow: 0 4px 12px rgba(0,0,0,0.15);"
+  />
+</details>
+
+---
+
+## CREATE DATABASE no SQL Server
+
+### Sintaxe
+
+No SQL Server, o comando tem **duas formas**:
+
+```sql
+-- Forma simples (herda os padrões do banco model)
+***CREATE DATABASE*** TeoEducationDB;
+
+-- Forma completa (recomendada), com controle de arquivos
+***CREATE DATABASE*** TeoEducationDB
+***ON PRIMARY***
+(
+    ***NAME*** = TeoEducationDB_Data,
+    ***FILENAME*** = 'C:\SQLServer\Data\TeoEducationDB.mdf',
+    ***SIZE*** = 50MB,
+    ***MAXSIZE*** = 2GB,
+    ***FILEGROWTH*** = 64MB
+)
+LOG ON
+(
+    ***NAME*** = TeoEducationDB_Log,
+    ***FILENAME*** = 'C:\SQLServer\Data\TeoEducationDB_log.ldf',
+    ***SIZE*** = 20MB,
+    ***MAXSIZE*** = 512GB,
+    ***FILEGROWTH*** = 10%
+)
+COLLATE Latin1_General_CI_AI;
+```
+
+**Decodificando os parâmetros:**
+
+| Parâmetro | O que define |
+|---|---|
+| `ON PRIMARY` | O(s) arquivo(s) de dados |
+| `NAME` | Nome **lógico** do arquivo (usado em backup, resize) |
+| `FILENAME` | Caminho físico no disco |
+| `SIZE` | Tamanho inicial (KB, MB, GB, TB) |
+| `MAXSIZE` | Tamanho máximo do arquivo (ou `UNLIMITED`) |
+| `FILEGROWTH` | Quanto o arquivo cresce quando enche (fixo ou percentual) |
+| `LOG ON` | O arquivo de log de transações (`.ldf`) |
+| `COLLATE` | Regra de ordenação e comparação de textos |
+
+<details>
+  <summary>Ver o código</summary>
+  <img
+    src="/imagens/create_db_sql_server.png"
+    alt="Interface do SQL Server Management Studio (SSMS) com o Query Editor exibindo o comando CREATE DATABASE."
+    style="max-width: 100%; height: auto; border-radius: 8px; margin: 1.5rem auto; display: block; box-shadow: 0 4px 12px rgba(0,0,0,0.15);"
+  />
+</details>
+
+### O "IF NOT EXISTS" do T-SQL
+
+&emsp;&emsp;&emsp;O SQL Server **não suporta** `IF NOT EXISTS` no `CREATE DATABASE`. O padrão
+profissional é verificar o catálogo antes:
+
+```sql
+***IF NOT EXISTS*** (
+    ***SELECT 1 FROM*** sys.databases ***WHERE*** name = N'TeoEducationDB'
+)
+***BEGIN***
+    ***CREATE DATABASE*** TeoEducationDB;
+***END***
+***GO***
+```
+
+<details>
+  <summary>Ver o código</summary>
+  <img
+    src="/imagens/create_db_sql_server2.png"
+    alt="Interface do SQL Server Management Studio (SSMS)"
+    style="max-width: 100%; height: auto; border-radius: 8px; margin: 1.5rem auto; display: block; box-shadow: 0 4px 12px rgba(0,0,0,0.15);"
+  />
+</details>
+
+&emsp;&emsp;&emsp;O `sys.databases` é a visão de catálogo que lista todos os bancos da
+instância — o equivalente estruturado do `SHOW DATABASES` do MySQL. O `GO` é
+o terminador de lote reconhecido pelo SSMS, não um comando SQL em si.
+
+### COLLATION no SQL Server
+
+&emsp;&emsp;&emsp;Diferente do MySQL, o SQL Server define a codificação **por meio da
+collation** — não há `CHARACTER SET` separado. Decodificando
+`Latin1_General_CI_AI`:
+
+| Parte | Significado |
+|---|---|
+| `Latin1_General` | Idioma base das regras de ordenação (codepage Latin 1) |
+| `CI` | *Case-insensitive*: `A` = `a` (padrão do SQL Server) |
+| `AI` | *Accent-insensitive*: `á` = `a` |
+
+| Collation | Quando usar |
+|---|---|
+| **Latin1_General_CI_AI** | Padrão em PT-BR; serve para a maioria dos casos |
+| Latin1_General_CI_AS | Quando acentos devem ser distintos (`João` ≠ `joao`) |
+| Latin1_General_100_CI_AS_SC | Sistemas novos com suporte completo a Unicode |
+| SQL_Latin1_General_CP1_CI_AS | Legado (prefixo `SQL_`) |
+
+```sql
+SELECT name, description FROM sys.fn_helpcollations() ORDER BY name;
+SELECT DATABASEPROPERTYEX('TeoEducationDB', 'Collation') AS CollationAtual;
+```
+
+### Arquivos: .mdf e .ldf
+
+O SQL Server cria, no mínimo, **dois arquivos físicos**:
+
+- **`.mdf`** (*primary data file*): onde residem tabelas, índices e dados.
+- **`.ldf`**: o log de transações — registro de todas as operações. É ele que
+  permite o ROLLBACK, a recuperação após queda de energia e a propriedade de
+  **durabilidade** (ACID) que estudamos na aula introdutória.
+
+### Exemplo completo e verificação
+
+```sql
+***IF NOT EXISTS*** (
+    ***SELECT 1 FROM*** sys.databases ***WHERE*** name = N'schoolsystem_db'
+)
+***BEGIN***
+    ***CREATE DATABASE*** schoolsystem_db
+    ***ON PRIMARY***
+    (
+        ***NAME      *** = schoolsystem_db_Data,
+        ***FILENAME  *** = 'C:\SQLServer\Data\schoolsystem_db.mdf',
+        ***SIZE      *** = 50MB,
+        ***MAXSIZE   *** = 2GB,
+        ***FILEGROWTH*** = 64MB
+    )
+    ***LOG ON***
+    (
+        ***NAME      *** = schoolsystem_db_Log,
+        ***FILENAME  *** = 'C:\SQLServer\Data\schoolsystem_db_log.ldf',
+        ***SIZE      *** = 20MB,
+        ***MAXSIZE   *** = 512GB,
+        ***FILEGROWTH*** = 10%
+    )
+   ***COLLATE*** Latin1_General_CI_AI;
+***END***
+***GO***
+
+***USE*** schoolsystem_db;
+***GO***
+
+SELECT name, create_date, collation_name
+FROM sys.databases
+WHERE name = N'schoolsystem_db';
+GO
+```
+
+> **Detalhe de interface:** no **SSMS**, também é possível criar o banco pelo
+> Object Explorer: botão direito em `Databases` → `New Database...`. O SSMS
+> gera o T-SQL correspondente — vale sempre clicar em `Script` para **ver** o
+> SQL que ele gerou. A ferramenta gera código; entender o código é o que nos
+> torna profissionais.
+
+<details>
+  <summary>Ver o código</summary>
+  <img
+    src="/imagens/create_db_sql_server1.png"
+    alt="Tela do SQL Server Management Studio (SSMS)"
+    style="max-width: 100%; height: auto; border-radius: 8px; margin: 1.5rem auto; display: block; box-shadow: 0 4px 12px rgba(0,0,0,0.15);"
+  />
+</details>
+
+> **Erro clássico (Msg 5133 / Msg 1802):** se a pasta do `FILENAME` não existir
+> ou o serviço do SQL Server não tiver permissão de gravação, o comando falha
+> com a Msg 5133 (erro de SO: caminho não localizado) seguida da Msg 1802. O
+> SQL Server **não cria pastas** — o caminho precisa já existir. Em ambiente de
+> ensino, prefira a forma simples, sem `FILENAME`: o servidor usa os caminhos
+> do banco `model` e essa classe de problema desaparece.
+
+---
+
+## PostgreSQL: CREATE DATABASE
+
+### Sintaxe
+
+O PostgreSQL usa o formato `PARAMETRO = valor`:
+
+```sql
+-- Forma simples
+***CREATE DATABASE*** library_db;
+
+-- Forma completa (recomendada)
+***CREATE DATABASE*** library_db
+    ***OWNER***          = teo_admin
+    ***ENCODING***       = 'UTF8'
+    ***LC_COLLATE ***    = 'pt_BR.UTF-8'
+    ***LC_CTYPE***       = 'pt_BR.UTF-8'
+    ***CONNECTION LIMIT*** = -1
+    ***TEMPLATE***       = template1;
+```
+
+| Parâmetro | O que define |
+|---|---|
+| `OWNER` | O usuário "dono" do banco — controle total sobre ele |
+| `ENCODING` | A codificação de caracteres (ex.: `'UTF8'`) |
+| `LC_COLLATE` | A regra de **ordenação** de textos (como o dicionário organiza as palavras) |
+| `LC_CTYPE` | A regra de **classificação** de caracteres (o que é letra, maiúscula/minúscula) |
+| `CONNECTION LIMIT` | Máximo de conexões simultâneas; `-1` = ilimitado |
+| `TEMPLATE` | O banco molde a partir do qual o novo será copiado |
+
+### Templates: todo banco novo é uma cópia
+
+&emsp;&emsp;&emsp;Quando você executa `CREATE DATABASE`, o PostgreSQL **não cria um banco vazio
+do zero** — ele copia um banco molde:
+
+| Template | O que contém | Para que serve |
+|---|---|---|
+| **template1** | Objetos padrão + qualquer objeto adicionado (extensões) | O molde padrão do `CREATE DATABASE` |
+| **template0** | Estado limpo e imutável, estrutura mínima | Molde "virgem" para criações com encoding/locale diferente |
+
+&emsp;&emsp;&emsp;**Consequência prática:** se você instalar uma extensão no `template1`, todos
+os bancos criados depois a terão. Para um banco limpo, use
+`TEMPLATE = template0`.
+
+### Sem IF NOT EXISTS: o truque do \gexec
+
+&emsp;&emsp;&emsp;O PostgreSQL **não suporta** `IF NOT EXISTS` — e o `CREATE DATABASE` **não
+pode estar dentro de uma transação**
+(`ERROR: CREATE DATABASE cannot run inside a transaction block`). O truque
+idiomático do cliente **psql**:
+
+```sql
+SELECT 'CREATE DATABASE library_db'
+WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = 'library_db')\gexec
+```
+
+&emsp;&emsp;&emsp;**Como funciona:** o `\gexec` é um metacomando do psql (não é SQL) que
+executa cada linha resultante do `SELECT` como um comando. Se o banco não
+existe, o `SELECT` retorna a string do comando — que é executada. Se existe,
+retorna vazio — nada acontece. Elegante: nenhuma linha, nenhum erro, nenhuma
+operação.
+
+### ENCODING e LOCALE: as três camadas de configuração de texto
+
+O PostgreSQL separa a configuração de texto em **três camadas**:
+
+**1) ENCODING** — quais caracteres podem ser armazenados:
+
+| Encoding | Descrição | Situação |
+|---|---|---|
+| **UTF8** | Unicode completo (emojis, acentos, todos os alfabetos) | **Recomendado** |
+| LATIN1 | ISO 8859-1, Europa Ocidental | Legado |
+| EUC_JP, EUC_KR... | Idiomas específicos | Dados legados |
+| SQL_ASCII | Sem validação — "bytes são bytes" | Evitar |
+
+**2) LC_COLLATE e LC_CTYPE** — delegados aos **locales do sistema
+operacional**:
+
+- `LC_COLLATE` define a ordem alfabética (em `pt_BR.UTF-8`, `"á"` vem depois
+  de `"a"` e antes de `"b"` — a ordem de um dicionário português);
+- `LC_CTYPE` define a classificação (o que é letra, como funciona
+  `UPPER('ção')` → `'ÇÃO'`).
+
+**3) Collations ICU (PostgreSQL 12+)** — para comparações avançadas:
+
+Diferença crucial: o PostgreSQL **não tem sufixos `_ci` / `_cs`**. Por padrão,
+ele é **case-sensitive**: `'João'` e `'joão'` são textos **diferentes**. Para
+comparação case-insensitive, usa-se uma collation **não determinística**:
+
+```sql
+***CREATE COLLATION*** ci_ai (provider = icu, locale = 'und-u-ks-level2', deterministic = false);
+```
+
+### Exemplo completo e verificação
+
+```sql
+-- 1. Criação idempotente via \gexec (executar no psql)
+***SELECT 'CREATE DATABASE*** schoolsystem_db
+    ***OWNER*** teo_admin
+    ***ENCODING ***''UTF8''
+    ***LC_COLLATE*** ''pt_BR.UTF-8''
+    ***LC_CTYPE*** ''pt_BR.UTF-8'''
+***WHERE NOT EXISTS*** (SELECT FROM pg_database WHERE datname = 'schoolsystem_db')***\gexec***
+
+-- 2. Conecta ao banco (equivale ao USE dos outros SGBDs)
+\c schoolsystem_db
+
+-- 3. Confirma a criação e as configurações
+SELECT datname, pg_encoding_to_char(encoding) AS encoding,
+       datcollate AS lc_collate, datctype AS lc_ctype
+FROM pg_database
+WHERE datname = 'schoolsystem_db';
+```
+
+> **Detalhe de interface:** no **pgAdmin** (a interface gráfica do
+> PostgreSQL, equivalente ao SSMS e ao Workbench), a criação é pelo Object
+> Explorer: botão direito em `Databases` → `Create` → `Database...`. Como no
+> SSMS, o pgAdmin gera o SQL por trás — vale abrir a aba **SQL** para ver o
+> comando que ele vai executar.
+
+<details>
+  <summary>Ver o código</summary>
+  <img
+    src="/imagens/create_db_sql_postgresql.png"
+    alt="Interface do noteblock"
+    style="max-width: 100%; height: auto; border-radius: 8px; margin: 1.5rem auto; display: block; box-shadow: 0 4px 12px rgba(0,0,0,0.15);"
+  />
+</details>
+
+## Regras e boas práticas (vale para os três)
+
+- **Unicidade:** o nome deve ser único no servidor/instância/cluster. Duplicado
+  gera erro em todos.
+- **Nomenclatura:** use letras minúsculas, números e underscore (`_`). Evite
+  espaços, acentos e palavras reservadas (`order`, `user`, `group`). No SQL
+  Server, espaços exigiriam colchetes (`[meu banco]`).
+- **Idempotência:** em qualquer script que possa rodar mais de uma vez,
+  proteja a criação — `IF NOT EXISTS` (MySQL), `IF NOT EXISTS` +
+  `sys.databases` (SQL Server) ou `\gexec` (PostgreSQL).
+- **Encoding/charset decidido na criação:** `utf8mb4` no MySQL, `UTF8` no
+  PostgreSQL, collation com `SC` no SQL Server para Unicode completo. Trocar
+  depois de o banco estar populado é delicado — decida no primeiro dia.
+- **Cuidado com `FILEGROWTH` percentual** (SQL Server): 10% de 500 GB são 50
+  GB de crescimento de uma vez. Em bancos grandes, prefira crescimento fixo.
+- **Consciência do servidor:** no SQL Server, sempre defina `MAXSIZE`; um erro
+  de aplicação não deve encher o disco inteiro.
+
+## Comparativo final: o mesmo comando, três realidades
+
+| Aspecto | MySQL | SQL Server | PostgreSQL |
+|---|---|---|---|
+| Comando | `CREATE DATABASE` | `CREATE DATABASE` | `CREATE DATABASE` |
+| `IF NOT EXISTS` | Suportado nativamente | Não; exige `sys.databases` + `IF` | Não; exige `pg_database` + `\gexec` |
+| Codificação | `CHARACTER SET utf8mb4` | Embutida na collation | `ENCODING = 'UTF8'` |
+| Regras de idioma | Collations nomeadas (`_ci`, `_cs`) | Collations nomeadas (`CI`, `AI`) | Locales do SO + collations ICU |
+| Case-insensitive por padrão | Sim (`_ci`) | Sim (`CI`) | **Não** — case-sensitive por padrão |
+| Arquivos físicos | Pasta + arquivos do InnoDB | `.mdf` + `.ldf` explícitos | Automáticos no PGDATA (por OID) |
+| Controle de tamanho | Gerenciado pelo InnoDB | `SIZE` / `MAXSIZE` / `FILEGROWTH` | Gerenciado pelo servidor |
+| Base da criação | Padrões da versão | Cópia do banco `model` | **Cópia do banco `template1`** |
+| Dentro de transação? | Sim | Sim | **Não** — erro explícito |
+| Database vs. Schema | Sinônimos | Conceitos distintos (`dbo`) | Conceitos distintos (`public`) |
+
+Repare: o conceito é sempre o mesmo — provisionar um repositório com regras de
+codificação e ordenação — mas **cada SGBD escolhe onde colocar o controle**: o
+SQL Server te entrega os arquivos e deixa você gerenciá-los; o PostgreSQL
+esconde a infraestrutura e te dá templates e locales; o MySQL fica no meio
+caminho. Entender essas diferenças é o que distingue quem "sabe comandos" de
+quem entende bancos de dados.
+
+## Exercícios 
+
+<details><summary>Qual das opções cria o banco `schoolsystem_db` **sem erro se ele já existir** e
+com codificação adequada para Unicode (acentos, emojis)?</summary>
+
+A) CREATE DATABASE schoolsystem_db;<br>
+B) CREATE SCHEMA schoolsystem_db CHARACTER SET utf8;<br>
+C) CREATE DATABASE IF NOT EXISTS schoolsystem_db CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;<br>
+D) CREATE DATABASE schoolsystem_db IF NOT EXISTS CHARACTER SET latin1;<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**C** — CREATE DATABASE IF NOT EXISTS schoolsystem_db CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;
+</details></details>
+
+
+<details><summary>Qual é a forma **correta e profissional** de criar o banco `schoolsystem_db`
+apenas se ele ainda não existir?</summary>
+
+A) CREATE DATABASE IF NOT EXISTS schoolsystem_db; <br>
+B) IF NOT EXISTS (SELECT 1 FROM sys.databases WHERE name = N'schoolsystem_db') CREATE DATABASE schoolsystem_db; <br>
+C) CREATE DATABASE schoolsystem_db ON (FILENAME = 'C:\Data\schoolsystem_db.mdf');<br>
+D) USE schoolsystem_db; CREATE DATABASE schoolsystem_db;<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**B** — IF NOT EXISTS (SELECT 1 FROM sys.databases WHERE name = N'schoolsystem_db') CREATE DATABASE schoolsystem_db;
+</details></details>
+
+
+<details><summary>Você precisa especificar os arquivos físicos. Qual das opções tem a **sintaxe
+válida** para definir um arquivo de dados e um de log?</summary>
+
+A) CREATE DATABASE schoolsystem_db DATAFILE = 'C:\Data\db.mdf' LOGFILE = 'C:\Data\db.ldf';<br>
+B) CREATE DATABASE schoolsystem_db ON PRIMARY (NAME = db_data, FILENAME = 'C:\Data\db.mdf') LOG ON (NAME = db_log, FILENAME = 'C:\Data\db.ldf');<br>
+C) CREATE DATABASE schoolsystem_db WITH FILES (mdf = 'C:\Data\db.mdf', ldf = 'C:\Data\db.ldf');<br>
+D) CREATE DATABASE schoolsystem_db FILE = ('C:\Data\db.mdf', 'C:\Data\db.ldf');<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**B** — CREATE DATABASE schoolsystem_db ON PRIMARY (NAME = db_data, FILENAME = 'C:\Data\db.mdf') LOG ON (NAME = db_log, FILENAME = 'C:\Data\db.ldf');
+</details></details>
+
+
+<details><summary>O PostgreSQL não aceita `IF NOT EXISTS` nem `CREATE DATABASE` dentro de
+transação. Qual linha implementa a **estratégia correta** de criação
+idempotente no cliente `psql`?</summary>
+
+A) BEGIN; CREATE DATABASE schoolsystem_db IF NOT EXISTS; COMMIT;<br>
+B) SELECT 'CREATE DATABASE schoolsystem_db' WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = 'schoolsystem_db')\gexec<br>
+C) CREATE DATABASE schoolsystem_db TEMPLATE = template1;<br>
+D) IF NOT EXISTS (SELECT * FROM pg_database ...) CREATE DATABASE schoolsystem_db;<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**B** — SELECT 'CREATE DATABASE schoolsystem_db' WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = 'schoolsystem_db')\gexec
+</details></details>
+
+
+<details><summary>Qual linha cria o banco com **UTF-8**, locale brasileiro e **partindo de um
+molde limpo** (sem herdar extensões)?</summary>
+
+A) CREATE DATABASE schoolsystem_db ENCODING 'UTF8' LC_COLLATE 'pt_BR.UTF-8' TEMPLATE template1;<br>
+B) CREATE DATABASE schoolsystem_db ENCODING UTF8 LC_COLLATE pt_BR TEMPLATE template0;<br>
+C) CREATE DATABASE schoolsystem_db ENCODING = 'UTF8', LC_COLLATE = 'pt_BR.UTF-8', TEMPLATE = template0;<br>
+D) CREATE DATABASE schoolsystem_db ENCODING = 'UTF8' LC_COLLATE = 'pt_BR.UTF-8' LC_CTYPE = 'pt_BR.UTF-8' TEMPLATE = template0;<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**D** — CREATE DATABASE schoolsystem_db ENCODING = 'UTF8' LC_COLLATE = 'pt_BR.UTF-8' LC_CTYPE = 'pt_BR.UTF-8' TEMPLATE = template0;
+</details></details>
+
+
+> `CREATE DATABASE` é o ponto de partida em MySQL, SQL Server e PostgreSQL — mesmo conceito, mas cada SGBD o implementa com regras, parâmetros e limitações próprios, do controle físico de arquivos ao tratamento de codificação e ordenação de textos.”

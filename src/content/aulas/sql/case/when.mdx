@@ -1,0 +1,298 @@
+---
+title: "CASE WHEN — A régua de triagem do fiscal"
+subtitle: "A caixa que recebe a etiqueta conforme as perguntas que o fiscal faz"
+tags: [MySQL, SQL Server, PostgreSQL, SQL, Funções, CASE WHEN]
+refs:
+  - https://dev.mysql.com/doc/refman/8.0/en/case.html
+  - https://learn.microsoft.com/en-us/sql/t-sql/language-elements/case-transact-sql
+  - https://www.postgresql.org/docs/current/functions-conditional.html
+---
+
+# <center>CASE WHEN</center>
+
+&emsp;&emsp;&emsp;A terceira ferramenta do cinto do fiscal não é carimbo nem pano: é a **régua de triagem** — a prancheta que classifica a caixa conforme as perguntas que o fiscal faz na ordem em que as faz. *"É frágil? Etiqueta FRÁGIL. Pesou mais de 20 kg? Etiqueta PESADO. Nada das anteriores? Etiqueta PADRÃO."* A primeira caixa que satisfaz uma pergunta **sai com a etiqueta na hora** — o fiscal não continua perguntando.
+
+&emsp;&emsp;&emsp;E ela tem um posto honroso na série: é a primeira ferramenta **idêntica nas três docas**. O que o MySQL, o SQL Server e o PostgreSQL discordam sobre TRIM, NOW e TOP, eles concordam sobre o `***CASE WHEN***` — o padrão SQL de verdade, sem tempero local. O que muda é o cenário em volta, não a régua.
+
+| Forma | Grafia | Uso |
+|---|---|---|
+| Régua completa (searched) | `***CASE WHEN*** cond ***THEN*** r ... ***ELSE*** rpadrão ***END***` | perguntas variadas — a forma padrão da série |
+| Régua simples (simple) | `***CASE*** coluna ***WHEN*** valor ***THEN*** r ... ***END***` | uma coluna, valores fixos — açúcar de sintaxe |
+
+&emsp;&emsp;&emsp;Duas regras de ouro da régua:
+
+1. **A ordem das perguntas é o juízo** — o CASE avalia de cima para baixo e **para na primeira que casa**. Trocar a ordem troca a etiqueta.
+2. **Sem `***ELSE***`, quem não casa recebe `***NULL***`** — a caixa sai sem etiqueta. O `***ELSE***` não é opcional: é a etiqueta padrão do armazém.
+
+---
+
+## MySQL
+
+&emsp;&emsp;&emsp;A doca MySQL recebe a régua como padrão SQL — e o projeto do plano (categorizar clientes por idade) entra direto na prancheta.
+
+### Exemplo 1: o projeto da aula — categorizar por idade
+
+```sql
+-- A régua completa: perguntas em ordem, etiqueta na primeira que casa
+***SELECT*** Nome, Idade,
+       ***CASE***
+           ***WHEN*** Idade < 18 ***THEN*** 'Jovem'
+           ***WHEN*** Idade < 60 ***THEN*** 'Adulto'
+           ***ELSE*** 'Sênior'
+       ***END*** ***AS*** Categoria
+***FROM*** Clientes;
+```
+
+<details>
+<summary>📋 Saída simulada (mysql CLI)</summary>
+
+```text
+mysql> SELECT Nome, Idade,
+    ->        CASE
+    ->            WHEN Idade < 18 THEN 'Jovem'
+    ->            WHEN Idade < 60 THEN 'Adulto'
+    ->            ELSE 'Sênior'
+    ->        END AS Categoria
+    -> FROM Clientes;
++-------------+-------+-----------+
+| Nome        | Idade | Categoria |
++-------------+-------+-----------+
+| João Silva  |    17 | Jovem     |
+| Maria Souza |    45 | Adulto    |
+| Ana Lima    |    72 | Sênior    |
+| Pedro Rojas |    60 | Sênior    |
++-------------+-------+-----------+
+4 rows in set (0.00 sec)
+
+Repare no Pedro: 60 não é < 60 — cai no ELSE.
+A régua é fechada nos LIMITES: o WHERE < 60 empurra
+o 60 para baixo, e o ELSE o recebe. Decidir onde
+fica a fronteira é decisão de negócio, não de SQL.
+```
+
+</details>
+
+### Exemplo 2: a régua simples — açúcar de sintaxe
+
+```sql
+-- Uma coluna, valores fixos: o CASE simples
+***SELECT*** Estado,
+       ***CASE*** Estado
+           ***WHEN*** 'RJ' ***THEN*** 'Rio de Janeiro'
+           ***WHEN*** 'MG' ***THEN*** 'Minas Gerais'
+           ***WHEN*** 'SP' ***THEN*** 'São Paulo'
+       ***END*** ***AS*** NomeEstado
+***FROM*** Livros;
+```
+
+&emsp;&emsp;&emsp;**O que a aula ensinou para o MySQL:** sem `***ELSE***`, o estado fora da lista sai `***NULL***` — a caixa sem etiqueta. E o detalhe da doca: o CASE também entra no `***ORDER BY***` e no `***WHERE***` — ordenar "Jovem antes de Sênior" não sai do alfabeto, sai da régua.
+
+### Exemplo 3: a régua em outros lugares do comando
+
+```sql
+-- A régua ordenando: categoria como ordem de negócio
+***SELECT*** Nome,
+       ***CASE***
+           ***WHEN*** Idade < 18 ***THEN*** 1
+           ***WHEN*** Idade < 60 ***THEN*** 2
+           ***ELSE*** 3
+       ***END*** ***AS*** ordem_categoria
+***FROM*** Clientes
+***ORDER BY*** ordem_categoria;
+```
+
+---
+
+## SQL Server
+
+&emsp;&emsp;&emsp;A doca SQL Server recebe a mesma régua — e a usa no lugar onde as outras usam funções de texto: na leitura de códigos, no agrupamento e no `***PIVOT***` caseiro.
+
+### Exemplo 4: a régua do projeto — mesma gramática
+
+```sql
+-- A MESMA régua, na doca burocrática: nada muda
+***SELECT*** Nome, Idade,
+       ***CASE***
+           ***WHEN*** Idade < 18 ***THEN*** N'Jovem'
+           ***WHEN*** Idade < 60 ***THEN*** N'Adulto'
+           ***ELSE*** N'Sênior'
+       ***END*** ***AS*** Categoria
+***FROM*** dbo.Clientes;
+```
+
+<details>
+<summary>📋 Saída simulada (SSMS)</summary>
+
+```text
+Nome         Idade       Categoria
+------------ ----------- ---------
+João Silva   17          Jovem
+Maria Souza  45          Adulto
+Ana Lima     72          Sênior
+Pedro Rojas  60          Sênior
+
+(4 rows affected)
+
+Nada mudou além do N'...' das strings — a régua
+é padrão SQL. É a primeira ferramenta da série
+que NÃO tem tempero de doca.
+```
+
+</details>
+
+### Exemplo 5: a régua no agregado — a porcentagem por fatia
+
+```sql
+-- Contar quantos caem em cada etiqueta, dentro do agregado
+***SELECT***
+    ***COUNT***(*)                                                  ***AS*** total,
+    ***SUM***(***CASE WHEN*** Idade < 18 ***THEN*** 1 ***ELSE*** 0 ***END***)       ***AS*** jovens,
+    ***SUM***(***CASE WHEN*** Idade >= 18 ***AND*** Idade < 60 ***THEN*** 1 ***ELSE*** 0 ***/***END***)  ***AS*** adultos,
+    ***SUM***(***CASE WHEN*** Idade >= 60 ***THEN*** 1 ***ELSE*** 0 ***END***)       ***AS*** seniores
+***FROM*** dbo.Clientes;
+```
+
+&emsp;&emsp;&emsp;**O que a aula ensinou para o SQL Server:** o CASE dentro do `***SUM***`/`***COUNT***` é o padrão de mercado para **tabela dinâmica** — cada faixa vira coluna sem `***PIVOT***`. E o detalhe da doca: o CASE também entra no `***ORDER BY***` com `***CASE WHEN***` — mesma gramática, mesmo resultado.
+
+---
+
+## PostgreSQL
+
+&emsp;&emsp;&emsp;A doca PostgreSQL recebe a régua idêntica — e o tempero fica por conta do tipo: cada ramo `***THEN***` precisa casar num tipo comum, e a doca **recusa** misturar sem conversão explícita.
+
+### Exemplo 6: a régua do projeto — e o tempero do tipo
+
+```sql
+-- A MESMA régua, na doca elegante
+***SELECT*** nome, idade,
+       ***CASE***
+           ***WHEN*** idade < 18 ***THEN*** 'Jovem'
+           ***WHEN*** idade < 60 ***THEN*** 'Adulto'
+           ***ELSE*** 'Sênior'
+       ***END*** ***AS*** categoria
+***FROM*** clientes;
+
+-- O tempero: ramo de tipo estranho precisa conversão
+***SELECT*** nome,
+       ***CASE***
+           ***WHEN*** idade < 18 ***THEN*** 'Jovem'
+           ***WHEN*** idade < 60 ***THEN*** 18          -- tipo divergente!
+           ***ELSE*** 'Sênior'
+       ***END*** ***AS*** categoria
+***FROM*** clientes;
+-- ERROR: CASE types integer and text cannot be matched
+```
+
+&emsp;&emsp;&emsp;**O que a aula ensinou para o PostgreSQL:** a régua exige **um tipo comum** entre os ramos — o ERROR recusa o CASE que mistura texto com número. A correção: converter (` idade::text`) ou padronizar o ramo. O SQL Server também recusa (`Msg 8114`, que examina e converte); o MySQL **converte silenciosamente** — a doca mais permissiva, e a mais perigosa.
+
+### Exemplo 7: a régua para features — o caso do ML
+
+```sql
+-- O padrão de features para ML: cada faixa vira coluna 0/1
+***SELECT***
+    id,
+    ***CASE WHEN*** idade < 18 ***THEN*** 1 ***ELSE*** 0 ***END*** ***AS*** eh_jovem,
+    ***CASE WHEN*** idade >= 18 ***AND*** idade < 60 ***THEN*** 1 ***ELSE*** 0 ***END*** ***AS*** eh_adulto,
+    ***CASE WHEN*** idade >= 60 ***THEN*** 1 ***ELSE*** 0 ***END*** ***AS*** eh_senior,
+    valor_gasto                                        ***AS*** valor
+***FROM*** clientes;
+```
+
+&emsp;&emsp;&emsp;**O que a aula ensinou para o projeto de ML:** a categorização em **uma coluna** (`Jovem`/`Adulto`/`Sênior`) serve para leitura humana; a codificação em **colunas 0/1** (one-hot encoding) serve para o modelo — cada faixa vira uma feature binária. As duas saem da mesma régua: muda o empacotamento, não as perguntas.
+
+---
+
+## Boas práticas da régua
+
+1. **Pergunte na ordem correta** — o CASE **para na primeira** que casa: `WHEN idade < 18` antes de `WHEN idade < 60` é régua; invertido é bug silencioso. A ordem é parte da lógica.
+2. **Sempre declare o `***ELSE***`** — sem ELSE, quem não casa sai `***NULL***` — etiqueta invisível que quebra GROUP BY e filtros. Se "sem etiqueta" for o desejado, escreva `***ELSE NULL***` explícito.
+3. **A fronteira é decisão de negócio** — `< 60` empurra o 60 para Sênior; `<= 60` o retém. Decida onde fica a fronteira **antes** de escrever a régua, e documente com comentário.
+4. **Ramos com tipos iguais** — o padrão SQL exige tipo comum entre os ramos; o PostgreSQL recusa, o SQL Server recusa, o MySQL converte silenciosamente. Padronize o ramo antes de confiar.
+5. **Régua no SELECT para ler, no UPDATE para gravar** — a mesma estrutura que etiqueta na prancheta etiqueta na prateleira: `***UPDATE*** t ***SET*** categoria = ***CASE*** ... ***END*** ***WHERE*** ...`.
+6. **Régua longa é sinal de modelagem** — mais de 6–7 ramos geralmente é tabela de domínio (uma tabela de faixas) tentando viver dentro do comando. Quando a régua muda com frequência, ela pertence aos dados, não ao código.
+
+## Comparativo dos três
+
+| Aspecto | MySQL | SQL Server | PostgreSQL |
+|---------|---------|---------|---------|
+| Régua completa (searched) | ✅ | ✅ | ✅ — **idêntica nas três** |
+| Régua simples (simple) | ✅ | ✅ | ✅ |
+| `***ELSE***` ausente | devolve `***NULL***` | devolve `***NULL***` | devolve `***NULL***` |
+| Ramos de tipos diferentes | converte **silenciosamente** | recusa — `Msg 8114` | recusa — `ERROR: types cannot be matched` |
+| CASE no `***WHERE***` / `***ORDER BY***` | ✅ | ✅ | ✅ |
+| CASE dentro do `***SUM***` / `***COUNT***` | ✅ — tabela dinâmica caseira | ✅ — padrão de mercado | ✅ |
+| CASE no `***UPDATE***` | ✅ | ✅ | ✅ |
+| Tempero exclusivo | conversão silenciosa | nada — a régua é padrão | tipo comum **obrigatório** |
+
+&emsp;&emsp;&emsp;A linha que fecha a aula: **a régua é a primeira ferramenta sem tempero** — o que cada doca discorda é só o grau de rigidez com os tipos: o MySQL converte e finge que está tudo bem; as outras duas recusam e pedem conversão explícita. A régua em si, viajando nos três, é o padrão SQL trabalhando como manda o manual.
+
+## Exercícios
+
+<details><summary>A régua tem <code>WHEN idade < 18 THEN 'Jovem'</code>, <code>WHEN idade < 60 THEN 'Adulto'</code>, <code>ELSE 'Sênior'</code>. Que etiqueta recebe o cliente de 17 anos?</summary>
+
+A) 'Adulto' — porque 17 é menor que 60<br>
+B) 'Jovem' — a primeira pergunta casa e o CASE para<br>
+C) 'Sênior' — porque ELSE recebe todo mundo<br>
+D) NULL — porque 17 não casa com nenhum WHEN<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**B** — o CASE avalia **de cima para baixo e para na primeira** que casa: 17 < 18 é verdade, etiqueta 'Jovem', as perguntas seguintes nem são lidas. A ordem das perguntas é parte da lógica — trocar a ordem troca a etiqueta.
+</details></details>
+
+<details><summary>Um CASE sem <code>ELSE</code> roda numa tabela com 10 linhas; só 3 satisfazem os WHEN. O que as outras 7 recebem?</summary>
+
+A) Erro — o CASE exige ELSE<br>
+B) 0 — valor padrão numérico<br>
+C) NULL — a caixa sai sem etiqueta<br>
+D) 'PADRAO' — etiqueta automática<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**C** — sem `***ELSE***`, o CASE devolve `***NULL***` para quem não casa. E o perigo é silencioso: o comando roda, a coluna existe — mas 7 caixas estão sem etiqueta, e o GROUP BY pela coluna vai criar um grupo NULL com cara de estranho. Se "sem etiqueta" é o desejado, escreva `***ELSE NULL***` explícito — intenção documentada vale mais que comportamento implícito.
+</details></details>
+
+<details><summary>No PostgreSQL, o CASE tem <code>WHEN x THEN 'Texto'</code> e <code>WHEN y THEN 42</code>. O que acontece?</summary>
+
+A) Roda — o 42 vira '42'<br>
+B) Roda — o PostgreSQL devolve o tipo do primeiro ramo<br>
+C) Erro — os ramos do CASE precisam de tipo comum<br>
+D) Roda — mas só no modo compatibilidade<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**C** — a doca PostgreSQL **recusa** o CASE com ramos de tipos diferentes: `ERROR: CASE types integer and text cannot be matched`. A correção é converter (`42::text`) ou padronizar o ramo. O MySQL aceita e converte silenciosamente — a doca mais permissiva, e a que esconde o bug com mais carinho.
+</details></details>
+
+<details><summary>Você precisa de uma consulta que devolva as contagens de jovens, adultos e seniores em UMA linha, uma coluna por faixa. Qual padrão devolve?</summary>
+
+A) `GROUP BY CASE WHEN idade < 18 THEN 'Jovem' ... END`<br>
+B) `SUM(CASE WHEN idade < 18 THEN 1 ELSE 0 END) AS jovens, ...`<br>
+C) `PIVOT (COUNT(*) FOR idade IN (18, 60))`<br>
+D) `COUNT(idade) FILTER (WHERE idade < 18)`<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**B** — o `***SUM***(***CASE WHEN*** ... ***THEN*** 1 ***ELSE*** 0 ***END***)` é o padrão de mercado para tabela dinâmica caseira: cada faixa vira coluna, uma linha de resultado, sem `***PIVOT***`. A opção A devolve **uma linha por faixa** (o formato vertical, não o pedido). A opção C é do SQL Server e exige `***PIVOT***` completo com sintaxe própria. A D é o FILTER do PostgreSQL — elegante, mas específico da doca.
+</details></details>
+
+<details><summary>Para preparar features para um modelo de ML, qual empacotamento da régua é o mais adequado?</summary>
+
+A) Uma coluna com a etiqueta ('Jovem'/'Adulto'/'Sênior')<br>
+B) Três colunas 0/1 — uma por faixa (one-hot encoding)<br>
+C) Uma coluna com números (1, 2, 3)<br>
+D) Tanto A quanto B — depende do modelo<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**D** — as duas saem da mesma régua, e a escolha é do modelo: a coluna com **etiqueta** (A) serve para leitura humana e relatórios; as colunas **0/1** (B) são o one-hot encoding que a maioria dos modelos exige; a coluna numérica (C) impõe uma **ordem falsa** — o modelo passa a acreditar que Sênior (3) é "maior que" Jovem (1), o que raramente é o desejado. A régua faz as perguntas; o empacotamento é decisão do projeto.
+</details></details>
+
+---
+
+> &emsp;&emsp;&emsp;Nesta aula vimos a terceira ferramenta do cinto do fiscal: a **régua de triagem** — o `***CASE WHEN***`. Aprendemos que ela classifica a caixa conforme as perguntas **em ordem** — e para na primeira que casa; que o `***ELSE***` é a etiqueta padrão — e sem ele a caixa sai `***NULL***`; que a fronteira de cada faixa (`< 18`, `< 60`) é decisão de negócio, não de SQL; e que a régua é a **primeira ferramenta idêntica nas três docas** — o que muda é só a rigidez com os tipos: PostgreSQL e SQL Server recusam ramos divergentes, o MySQL converte silenciosamente. E que a mesma régua empacota de duas formas: etiqueta para o relatório, colunas 0/1 para o modelo. A prática-mor: **pergunte na ordem certa, declare o ELSE, decida a fronteira antes** — e quando a régua passar de sete ramos, ela pertence aos dados, não ao comando.

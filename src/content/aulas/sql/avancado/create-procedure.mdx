@@ -1,0 +1,306 @@
+---
+title: "CREATE PROCEDURE — O cartão de procedimento do armazém"
+subtitle: "O comando gravado na parede: bater uma vez, executar sempre"
+tags: [MySQL, SQL Server, PostgreSQL, SQL, Stored Procedures, Automação]
+refs:
+  - https://dev.mysql.com/doc/refman/8.0/en/create-procedure.html
+  - https://learn.microsoft.com/en-us/sql/t-sql/statements/create-procedure-transact-sql
+  - https://www.postgresql.org/docs/current/sql-createprocedure.html
+---
+
+# <center>CREATE PROCEDURE</center>
+
+&emsp;&emsp;&emsp;O armazém tem comandos que o fiscal bate toda semana: recalcula as métricas da prateleira, confere o estoque, atualiza o cadastro. Bater de memória toda vez é pedir erro — então o procedimento vai para a **parede**: um cartão com o nome do serviço, a lista de perguntas que ele aceita e os passos prontos. O `***CREATE PROCEDURE***` é esse cartão: um bloco de código **gravado no banco**, que qualquer um executa pelo nome — e o banco repete os passos na ordem certa, sempre igual.
+
+&emsp;&emsp;&emsp;A anatomia é comum às três docas: **nome**, **parâmetros** e **corpo**. O que muda é o sotaque: como se declara parâmetro de **entrada** (o fiscal recebe a pergunta) e de **saída** (o fiscal devolve a resposta), e como o cliente termina o cartão — o `***DELIMITER***` do MySQL, o `***GO***` do SQL Server, o `LANGUAGE plpgsql` do PostgreSQL.
+
+| Papel | Parâmetro | Metáfora |
+|---|---|---|
+| o fiscal recebe a pergunta | `***IN***` (ou padrão) | a caixa que entra no balcão |
+| o fiscal devolve a resposta | `***OUTPUT***` / `***OUT***` | o recibo que sai do balcão |
+| entra e sai alterado | `***INOUT***` (MySQL/PG) | a caixa que volta com a etiqueta nova |
+
+***
+
+## SQL Server
+
+&emsp;&emsp;&emsp;A doca burocrática registra o cartão no catálogo com o cabeçalho solene — e pede a etiqueta de silêncio que evita o ruído de 34 mensagens.
+
+### Exemplo 1: o cartão básico — procedimento com parâmetros
+
+```sql
+***CREATE PROCEDURE*** dbo.sp_recalcular_metricas
+    @DataRef ***DATE***,
+    @AtualizadoPor ***NVARCHAR***(50),
+    @TotalRecalculado ***INT*** ***OUTPUT***
+***AS***
+***BEGIN***
+    ***SET NOCOUNT ON***;  -- a etiqueta de silêncio
+
+    ***UPDATE*** dbo.Estoque
+    ***SET*** UltimaConferencia = @DataRef
+    ***WHERE*** Ativo = 1;
+
+    ***SELECT*** @TotalRecalculado = ***COUNT***(*)
+    ***FROM*** dbo.Estoque
+    ***WHERE*** UltimaConferencia = @DataRef;
+***END***;
+```
+
+### Exemplo 2: executar o cartão — EXEC com INPUT e OUTPUT
+
+```sql
+***DECLARE*** @Total ***INT***;
+
+***EXEC*** dbo.sp_recalcular_metricas
+     @DataRef = '2026-11-25',
+     @AtualizadoPor = N'João',
+     @TotalRecalculado = @Total ***OUTPUT***;
+
+***SELECT*** @Total ***AS*** TotalRecalculado;
+```
+
+<details>
+<summary>📋 Saída simulada (SSMS)</summary>
+
+```text
+TotalRecalculado
+----------------
+              47
+
+(1 row affected)
+
+O SET NOCOUNT ON não muda o resultado — ele tira
+as mensagens "N rows affected" do caminho. Sem ele,
+cada UPDATE da procedure devolve uma mensagem ao
+chamador: em laços e chamadas em série, o ruído
+quebra aplicações e drivers.
+```
+
+</details>
+
+&emsp;&emsp;&emsp;**O que a aula ensinou para o SQL Server:** o `***SET NOCOUNT ON***` é higiene de produção — o procedure que não silencia enche o canal de mensagens. E o `***sp_***` no nome é hábito herdado: prefixos reservados ao sistema; o padrão moderno é `uspa_` ou `usp_` — ou o nome do domínio.
+
+***
+
+## MySQL
+
+&emsp;&emsp;&emsp;A doca MySQL tem o rito próprio: o `***DELIMITER***` do **cliente** — que não faz parte do SQL, e sim do mysql CLI — marcando onde o cartão termina.
+
+### Exemplo 3: o cartão com DELIMITER
+
+```sql
+***DELIMITER $$***
+
+***CREATE PROCEDURE*** sp_recalcular_metricas(
+    ***IN***  p_data_ref ***DATE***,
+    ***IN***  p_atualizado_por ***VARCHAR***(50),
+    ***OUT*** p_total_recalculado ***INT***
+)
+***BEGIN***
+    ***UPDATE*** Estoque
+    ***SET*** ultima_conferencia = p_data_ref
+    ***WHERE*** ativo = 1;
+
+    ***SELECT COUNT***(*) ***INTO*** p_total_recalculado
+    ***FROM*** Estoque
+    ***WHERE*** ultima_conferencia = p_data_ref;
+***END$$***
+
+***DELIMITER ;***
+```
+
+### Exemplo 4: executar o cartão — CALL
+
+```sql
+***CALL*** sp_recalcular_metricas('2026-11-25', 'João', @total);
+
+***SELECT*** @total ***AS*** total_recalculado;
+```
+
+<details>
+<summary>📋 Saída simulada (mysql CLI)</summary>
+
+```text
+mysql> CALL sp_recalcular_metricas('2026-11-25', 'João', @total);
+Query OK, 0 rows affected (0.04 sec)
+
+mysql> SELECT @total AS total_recalculado;
++--------------------+
+| total_recalculado  |
++--------------------+
+|                 47 |
++--------------------+
+1 row in set (0.00 sec)
+
+O DELIMITER $$ muda o terminador do CLIENTE — não
+do SQL. Dentro do corpo da procedure, o ponto e
+vírgula dos comandos não encerra o CREATE: o cartão
+só fecha quando chega o END$$.
+```
+
+</details>
+
+&emsp;&emsp;&emsp;**O que a aula ensinou para o MySQL:** o `***DELIMITER***` é configuração do cliente mysql, não do banco — dentro do Workbench ou do DBeaver, ele costuma ser desnecessário. E o par `***IN***/***OUT***` é explícito: sem declaração, o padrão é IN.
+
+***
+
+## PostgreSQL
+
+&emsp;&emsp;&emsp;A doca elegante separou os dois papéis por quase duas décadas: a **função** (que devolve valor, chamada no SELECT) e a **procedure** (que só executa, chamada por CALL). Desde a versão 11, a procedure existe — e é a única que pode fazer `***COMMIT***` interno.
+
+### Exemplo 5: procedure — o cartão moderno
+
+```sql
+***CREATE PROCEDURE*** recalcular_metricas(p_data_ref ***DATE***)
+***LANGUAGE*** plpgsql
+***AS*** $$
+***BEGIN***
+    ***UPDATE*** estoque
+    ***SET*** ultima_conferencia = p_data_ref
+    ***WHERE*** ativo = 1;
+END;
+$$;
+
+-- Executar: o CALL, não o SELECT
+***CALL*** recalcular_metricas('2026-11-25');
+```
+
+### Exemplo 6: função — o cartão que devolve valor
+
+```sql
+***CREATE FUNCTION*** contar_conferidos(p_data_ref ***DATE***)
+***RETURNS*** integer
+***LANGUAGE*** plpgsql
+***AS*** $$
+***DECLARE*** v_total integer;
+***BEGIN***
+    ***SELECT COUNT***(*) ***INTO*** v_total
+    ***FROM*** estoque
+    ***WHERE*** ultima_conferencia = p_data_ref;
+    ***RETURN*** v_total;
+***END***;
+$$;
+
+-- Executar: a função entra no SELECT
+***SELECT*** contar_conferidos('2026-11-25');
+```
+
+<details>
+<summary>📋 Saída simulada (psql)</summary>
+
+```text
+=> CALL recalcular_metricas('2026-11-25');
+CALL
+
+=> SELECT contar_conferidos('2026-11-25');
+ contar_conferidos
+-------------------
+                47
+(1 row)
+
+A regra da doca: procedure EXECUTA (CALL),
+função CONSULTA (SELECT). A função sem COMMIT
+interno não pode: COMMIT dentro de função dá erro.
+O COMMIT interno é território da procedure (PG11+).
+```
+
+</details>
+
+&emsp;&emsp;&emsp;**O que a aula ensinou para o PostgreSQL:** o `$$` (dollar quoting) dispensa o DELIMITER — o corpo vai inteiro entre cifrões. E a escolha função vs procedure é semântica: retorna valor e entra em consulta → função; executa tarefa e pode gerenciar transação → procedure.
+
+***
+
+## Boas práticas do cartão
+
+1. **Nomeie pelo serviço, não pelo mecanismo** — `usp_recalcular_metricas` diz o que faz; `usp_proc_1` não. O cartão na parede precisa ser lido de longe.
+2. **Silencie o ruído no SQL Server** — `***SET NOCOUNT ON***` no início do corpo: o driver agradece, o laço em série não quebra.
+3. **Valide os parâmetros antes do UPDATE** — a procedure é a porta de entrada: conferir NULL e faixa no cabeçalho evita o UPDATE sem WHERE de hoje virar a manchete de amanhã.
+4. **Prefira procedures a SQL solto no aplicativo** — o cartão na parede é versionável, auditável e concede permissão sem expor a tabela: `GRANT EXECUTE` sem `GRANT SELECT`.
+5. **Cuidado com a lógica de negócio escondida** — o cartão que só o banco conhece vira dívida: documente, versione (migrações), evite o procedimento de 500 linhas que ninguém se atreve a abrir.
+6. **Escolha o papel pela semântica** — no PostgreSQL: função para consulta, procedure para tarefa; nos outros, um só tipo — mas a pergunta é a mesma: isto devolve um valor ou executa um serviço?
+
+## Comparativo dos três
+
+| Aspecto | MySQL | SQL Server | PostgreSQL |
+|---------|---------|---------|---------|
+| Comando de criação | `***CREATE PROCEDURE***` | `***CREATE PROCEDURE***` (+ `CREATE OR ALTER`) | `***CREATE PROCEDURE***` (PG11+; antes só função) |
+| Parâmetros | `***IN***`, `***OUT***`, `***INOUT***` | `@param` (IN padrão), `***OUTPUT***` | `IN`, `***OUT***`, `***INOUT***` (explícitos) |
+| Execução | `***CALL***` proc(...) | `***EXEC*** proc @p=...` | `***CALL***` (procedure) / `***SELECT***` (função) |
+| Terminador do corpo | `***DELIMITER***` — rito do **cliente** | `***GO***` — rito do **cliente** | `$$` dollar quoting — rito do **SQL** |
+| COMMIT interno | sim | sim | só em **procedure** (PG11+) |
+| Substituir sem dropar | `CREATE OR REPLACE` | `***CREATE OR ALTER***` (2016 SP1+) | `CREATE OR REPLACE` |
+| Tempero exclusivo | DELIMITER do cliente | SET NOCOUNT ON, CREATE OR ALTER | função vs procedure — dois papéis |
+
+&emsp;&emsp;&emsp;A linha que fecha a aula: **o cartão é o mesmo serviço nas três docas — muda o rito de pendurá-lo na parede**. O MySQL pede o DELIMITER do cliente; o SQL Server, o GO e a etiqueta de silêncio; o PostgreSQL, os dois cartões — função e procedure — cada um com o seu papel. E em todas, a regra de ouro: o procedimento gravado substitui o comando batido de memória — porque a memória esquece, e a parede não.
+
+## Exercícios
+
+<details><summary>No MySQL, por que o <code>DELIMITER $$</code> é necessário antes do <code>CREATE PROCEDURE</code>?</summary>
+
+A) Porque o banco MySQL só aceita procedures com terminador $$<br>
+B) Porque o ponto e vírgula dos comandos internos encerraria o CREATE antes da hora — o DELIMITER muda o terminador do <strong>cliente</strong><br>
+C) Porque o $$ criptografa o corpo da procedure<br>
+D) Porque é exigência do padrão SQL<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**B** — o corpo da procedure tem comandos terminados em `;`; sem trocar o terminador, o cliente encerraria o `CREATE` no primeiro ponto e vírgula interno. O `***DELIMITER***` é comando do **cliente mysql** — não existe como SQL: no Workbench e no DBeaver, ele sobra; em drivers e migradores, é ignorado ou recusado.
+</details></details>
+
+<details><summary>No PostgreSQL, você precisa de uma rotina que devolve o total de conferências para usar direto no SELECT. O que criar?</summary>
+
+A) Uma PROCEDURE com CALL<br>
+B) Uma FUNCTION que RETURN o valor<br>
+C) Um VIEW<br>
+D) Uma TRIGGER<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**B** — na doca PostgreSQL, quem **devolve valor e entra em consulta** é a função: `SELECT contar_conferidos(...)`. A procedure (A) executa tarefa e só entra por `***CALL***` — e não pode aparecer no SELECT. A view (C) é consulta fixa, sem parâmetro; a trigger (D) reage a evento. Papel define a ferramenta.
+</details></details>
+
+<details><summary>Uma procedure no SQL Server é chamada 1000 vezes em série por um aplicativo, e cada chamada demora o mesmo — mas o log do aplicativo está cheio de mensagens e o driver reclama. Suspeita mais provável?</summary>
+
+A) Falta de índice nas tabelas<br>
+B) Falta de <code>SET NOCOUNT ON</code> — cada UPDATE devolve mensagem ao chamador<br>
+C) A procedure deveria ser função<br>
+D) O EXEC deveria ser CALL<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**B** — sem `***SET NOCOUNT ON***`, cada comando do corpo devolve a mensagem "(N rows affected)" — em chamadas em série, o ruído satura o canal. A etiqueta de silêncio é a primeira linha do corpo profissional. As opções C e D confundem sotaques de doca: `EXEC` é o rito certo no SQL Server.
+</details></details>
+
+<details><summary>Qual é a vantagem de conceder <code>GRANT EXECUTE</code> na procedure em vez de <code>GRANT SELECT</code> na tabela?</summary>
+
+A) É mais rápido<br>
+B) O usuário executa o serviço sem ler a tabela diretamente — a lógica e as colunas ficam atrás do cartão<br>
+C) Elimina a necessidade de senha<br>
+D) Não há diferença real<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**B** — o `***GRANT EXECUTE***` expõe o **serviço**, não a prateleira: o usuário chama o cartão, e o cartão decide o que lê e escreve. Colunas sensíveis, regras de negócio e auditoria ficam dentro do procedimento. É o controle de acesso pela porta certa — o balcão, não o armazém.
+</details></details>
+
+<details><summary>No PostgreSQL 11+, qual rotina PODE conter <code>COMMIT</code> no próprio corpo?</summary>
+
+A) Qualquer função<br>
+B) Somente procedure<br>
+C) Somente função, com RETURN<br>
+D) Nenhuma — transação é do cliente<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**B** — desde a versão 11, a `***CREATE PROCEDURE***` roda **fora** da transação única do chamador e pode fazer `***COMMIT***`/`***ROLLBACK***` internos — o que habilita processamento em lotes (commitar de mil em mil). A função roda dentro da transação do chamador: COMMIT interno dá erro. A distinção é o motivo de existirem dois cartões.
+</details></details>
+
+---
+
+> &emsp;&emsp;&emsp;Nesta aula vimos o cartão de procedimento: o `***CREATE PROCEDURE***` — o bloco de código gravado na parede do armazém, com nome, parâmetros e corpo. Aprendemos os papéis dos parâmetros (IN recebe, OUTPUT/OUT devolve), os ritos de terminação de cada doca (DELIMITER do cliente MySQL, GO do SQL Server, dollar quoting do PostgreSQL), a etiqueta de silêncio (`SET NOCOUNT ON`) da doca burocrática e os dois cartões da doca elegante — função que consulta, procedure que executa e pode gerenciar transação. A prática-mor: **nomeie pelo serviço, silencie o ruído, valide na porta** — e quando a lógica repetir-se, ela pertence à parede, não à memória de quem bate o comando.

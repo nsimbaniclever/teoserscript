@@ -1,0 +1,867 @@
+---
+title: "SELECT — Aula 4: Agregações"
+subtitle: "A prancheta que fecha o balanço"
+tags: [MySQL, SQL Server, PostgreSQL, SQL, DQL, SELECT, Agregação, GROUP BY]
+refs:
+  - https://dev.mysql.com/doc/refman/8.0/en/aggregate-functions.html
+  - https://learn.microsoft.com/en-us/sql/t-sql/functions/aggregate-functions-transact-sql
+  - https://www.postgresql.org/docs/current/functions-aggregate.html
+---
+
+# <center>SELECT — AGREGAÇÕES</center>
+
+&emsp;&emsp;&emsp;Até aqui, a **prancheta** anotava linha por linha: leu colunas, cruzou cadernos, ordenou e limitou. Mas nenhuma pergunta de gestão se responde linha por linha — "quanto vendemos?", "qual o produto mais caro?", "quantos clientes temos?". Hoje a prancheta aprende a **fechar o balanço**: as **funções de agregação** recebem muitas linhas e devolvem UM número.
+
+&emsp;&emsp;&emsp;São cinco as funções fundamentais — e uma lei que atravessa todas elas:
+
+| Função | O que faz | Pergunta que responde |
+|---------|---------|---------|
+| `COUNT()` | conta | "Quantos?" |
+| `SUM()` | soma | "Quanto no total?" |
+| `AVG()` | média | "Qual a média?" |
+| `MIN()` | mínimo | "Qual o menor?" |
+| `MAX()` | máximo | "Qual o maior?" |
+
+&emsp;&emsp;&emsp;E, como sempre nesta série, a informação mais importante vem antes dos exemplos: **as cinco agregações se comportam igual nos três SGBDs** — mesma sintaxe, mesma resposta. As diferenças reais desta aula são pontuais e serão destacadas: o tipo de retorno do AVG (o SQL Server trunca médias de inteiros!), os nomes locais de funções estatísticas, as grafias de agregação de texto e um cláusula que só o PostgreSQL tem.
+
+---
+
+## A lei do NULL — agregações ignoram NULL
+
+&emsp;&emsp;&emsp;A lei de ouro: **todas as agregações ignoram NULL**. O NULL não é zero, não é vazio — é ausência, e o balanço simplesmente não o vê. Para demonstrar, usamos a tabela `venda` da loja, com uma coluna de pagamento: a venda 1 foi paga (40.00) e a venda 2 ainda não foi (NULL).
+
+#### Tabela da Venda
+
+| IDVENDA | DATAVENDA | VALORPAGO |
+|---------|---------|---------|
+| 1 | 2025-01-10 | 40.00 |
+| 2 | 2025-01-11 | NULL |
+
+&emsp;&emsp;&emsp;O efeito da lei, função por função — repare que COUNT e AVG são as que mais enganam:
+
+| Expressão | Resultado | Por quê |
+|---------|---------|---------|
+| `COUNT(*)` | **2** | conta LINHAS — NULL ou não, a linha existe |
+| `COUNT(VALORPAGO)` | **1** | conta VALORES — o NULL não entra |
+| `SUM(VALORPAGO)` | **40.00** | 40 + (NULL ignorado) |
+| `AVG(VALORPAGO)` | **40.00** | 40 ÷ 1 — o NULL não entra nem no somatório nem no divisor! |
+| `MIN(VALORPAGO)` | **40.00** | único valor não-NULL |
+| `MAX(VALORPAGO)` | **40.00** | único valor não-NULL |
+
+&emsp;&emsp;&emsp;A pegadinha está no **AVG**: a média é calculada só sobre os valores presentes — 40 ÷ 1 = 40, e não 40 ÷ 2 = 20. Quem espera "média das linhas" recebe "média dos preenchidos". E o **COUNT(*)** é a exceção da família: ele conta linhas, não valores — por isso é o único que "enxerga" o NULL.
+
+&emsp;&emsp;&emsp;**Este comportamento é idêntico nos três SGBDs** — a lei do NULL é SQL padrão. Nos detalhes abaixo, o mesmo código e a mesma resposta nos três palcos:
+
+<details>
+<summary>👁 Ver o código no MySQL</summary>
+
+```sql
+SELECT
+    COUNT(*)                AS total_vendas,
+    COUNT(VALORPAGO)        AS vendas_pagas,
+    SUM(VALORPAGO)          AS total_recebido,
+    AVG(VALORPAGO)          AS media_recebida,
+    MIN(VALORPAGO)          AS menor_pagamento,
+    MAX(VALORPAGO)          AS maior_pagamento
+FROM venda;
+```
+
+Saída simulada (mysql CLI):
+
+```text
++--------------+--------------+----------------+----------------+-----------------+-----------------+
+| total_vendas | vendas_pagas | total_recebido | media_recebida | menor_pagamento | maior_pagamento |
++--------------+--------------+----------------+----------------+-----------------+-----------------+
+|            2 |            1 |          40.00 |          40.00 |           40.00 |           40.00 |
++--------------+--------------+----------------+----------------+-----------------+-----------------+
+1 row in set (0.00 sec)
+
+total_vendas = 2 (linhas). vendas_pagas = 1 (valores não-NULL).
+A média saiu 40.00 — o divisor foi 1, não 2.
+```
+
+</details>
+
+<details>
+<summary>👁 Ver o código no SQL Server</summary>
+
+```sql
+SELECT
+    COUNT(*)          AS total_vendas,
+    COUNT(VALORPAGO)  AS vendas_pagas,
+    SUM(VALORPAGO)    AS total_recebido,
+    AVG(VALORPAGO)    AS media_recebida,
+    MIN(VALORPAGO)    AS menor_pagamento,
+    MAX(VALORPAGO)    AS maior_pagamento
+FROM dbo.venda;
+```
+
+Saída simulada (SSMS):
+
+```text
+total_vendas vendas_pagas total_recebido media_recebida menor_pagamento maior_pagamento
+------------ ------------ -------------- -------------- --------------- ---------------
+           2            1          40.00          40.00           40.00          40.00
+
+(1 row affected)
+
+Idêntico ao MySQL — a lei do NULL é universal.
+```
+
+</details>
+
+<details>
+<summary>👁 Ver o código no PostgreSQL</summary>
+
+```sql
+SELECT
+    COUNT(*)          AS total_vendas,
+    COUNT(VALORPAGO)  AS vendas_pagas,
+    SUM(VALORPAGO)    AS total_recebido,
+    AVG(VALORPAGO)    AS media_recebida,
+    MIN(VALORPAGO)    AS menor_pagamento,
+    MAX(VALORPAGO)    AS maior_pagamento
+FROM venda;
+```
+
+Saída simulada (psql):
+
+```text
+ total_vendas | vendas_pagas | total_recebido | media_recebida | menor_pagamento | maior_pagamento
+--------------+--------------+----------------+----------------+-----------------+-----------------
+            2 |            1 |          40.00 |         40.00  |          40.00  |          40.00
+(1 row)
+
+Idêntico — mesma lei, mesma resposta.
+```
+
+</details>
+
+---
+
+## SUM, AVG, MIN e MAX sobre a tabela produto
+
+&emsp;&emsp;&emsp;Agora o balanço da prateleira: os preços dos produtos da loja.
+
+#### Tabela de Produto
+
+| IDPROD | NOMEPROD | IDCATEG | IDFORN | PRECO |
+|---------|---------|---------|---------|---------|
+| 1 | Queijo | 1 | 2 | 25.00 |
+| 2 | Pizza | 2 | 1 | 15.00 |
+| 3 | Salsicha | 2 | 1 | 12.00 |
+| 4 | Iogurte | 1 | 2 | 6.00 |
+| 5 | Sabonete | 3 | NULL | 4.00 |
+
+<details>
+<summary>👁 Ver o código no MySQL</summary>
+
+```sql
+SELECT
+    SUM(PRECO) AS preco_total,
+    AVG(PRECO) AS preco_medio,
+    MIN(PRECO) AS preco_minimo,
+    MAX(PRECO) AS preco_maximo
+FROM produto;
+```
+
+Saída simulada (mysql CLI):
+
+```text
++-------------+-------------+--------------+--------------+
+| preco_total | preco_medio | preco_minimo | preco_maximo |
++-------------+-------------+--------------+--------------+
+|       62.00 |   12.400000 |         4.00 |        25.00 |
++-------------+-------------+--------------+--------------+
+1 row in set (0.00 sec)
+
+O MAX também funciona em TEXTO: MAX(NOMEPROD) devolve o último
+nome em ordem alfabética ("Sabonete"), MIN(NOMEPROD) o primeiro
+("Iogurte") — comparação lexicográfica, igual nos três SGBDs.
+```
+
+</details>
+
+<details>
+<summary>👁 Ver o código no SQL Server</summary>
+
+```sql
+SELECT
+    SUM(PRECO) AS preco_total,
+    AVG(PRECO) AS preco_medio,
+    MIN(PRECO) AS preco_minimo,
+    MAX(PRECO) AS preco_maximo
+FROM dbo.produto;
+```
+
+Saída simulada (SSMS):
+
+```text
+preco_total preco_medio preco_minimo preco_maximo
+----------- ----------- ------------ ------------
+62.00       12.400000   4.00         25.00
+
+(1 row affected)
+
+Idêntico — PRECO é DECIMAL, então o AVG responde com casas.
+O drama do AVG aqui é com INTEIROS — o Exemplo 5 desta aula.
+```
+
+</details>
+
+<details>
+<summary>👁 Ver o código no PostgreSQL</summary>
+
+```sql
+SELECT
+    SUM(PRECO) AS preco_total,
+    AVG(PRECO) AS preco_medio,
+    MIN(PRECO) AS preco_minimo,
+    MAX(PRECO) AS preco_maximo
+FROM produto;
+```
+
+Saída simulada (psql):
+
+```text
+ preco_total | preco_medio | preco_minimo | preco_maximo
+-------------+-------------+--------------+--------------
+      62.00  |  12.400000  |        4.00  |        25.00
+(1 row)
+
+Idêntico aos dois anteriores.
+```
+
+</details>
+
+&emsp;&emsp;&emsp;E o MIN/MAX em datas também é universal — `MIN(DATAVENDA)` devolve a primeira venda, `MAX(DATAVENDA)` a última. Data é ordem, e ordem é comparável.
+
+---
+
+## COUNT com DISTINCT — contar sem contar repetido
+
+&emsp;&emsp;&emsp;O DISTINCT pode entrar DENTRO da agregação — e é o jeito certo de perguntar "de quantos fornecedores diferentes vêm os produtos?":
+
+```sql
+SELECT
+    COUNT(*)                AS total_produtos,
+    COUNT(IDFORN)           AS produtos_com_fornecedor,
+    COUNT(DISTINCT IDFORN)  AS fornecedores_diferentes
+FROM produto;
+```
+
+<details>
+<summary>👁 Ver o código no MySQL</summary>
+
+```sql
+-- (código acima)
+```
+
+Saída simulada (mysql CLI):
+
+```text
++----------------+--------------------------+-------------------------+
+| total_produtos | produtos_com_fornecedor  | fornecedores_diferentes |
++----------------+--------------------------+-------------------------+
+|              5 |                        4 |                       2 |
++----------------+--------------------------+-------------------------+
+1 row in set (0.00 sec)
+
+total_produtos = 5 — COUNT(*) conta linhas.
+produtos_com_fornecedor = 4 — o Sabonete (IDFORN NULL) ficou fora.
+fornecedores_diferentes = 2 — Frios Bom e Doce Certo:
+o DISTINCT amassa as repetições antes de contar.
+E o NULL do Sabonete não virou um "terceiro fornecedor":
+a lei do NULL vale DENTRO do DISTINCT também.
+```
+
+</details>
+
+<details>
+<summary>👁 Ver o código no SQL Server</summary>
+
+```sql
+SELECT
+    COUNT(*)                AS total_produtos,
+    COUNT(IDFORN)           AS produtos_com_fornecedor,
+    COUNT(DISTINCT IDFORN)  AS fornecedores_diferentes
+FROM dbo.produto;
+```
+
+Saída simulada (SSMS):
+
+```text
+total_produtos produtos_com_fornecedor fornecedores_diferentes
+-------------- ----------------------- -----------------------
+             5                       4                       2
+
+(1 row affected)
+
+Idêntico ao MySQL — o DISTINCT dentro da agregação é SQL padrão.
+```
+
+</details>
+
+<details>
+<summary>👁 Ver o código no PostgreSQL</summary>
+
+```sql
+SELECT
+    COUNT(*)                AS total_produtos,
+    COUNT(IDFORN)           AS produtos_com_fornecedor,
+    COUNT(DISTINCT IDFORN)  AS fornecedores_diferentes
+FROM produto;
+```
+
+Saída simulada (psql):
+
+```text
+ total_produtos | produtos_com_fornecedor | fornecedores_diferentes
+----------------+-------------------------+------------------------
+              5 |                       4 |                      2
+(1 row)
+
+Idêntico. E o DISTINCT dentro do agregado vale para SUM, AVG,
+MIN e MAX também — COUNT(DISTINCT) é só o uso mais comum.
+```
+
+</details>
+
+---
+
+## GROUP BY — um balanço por grupo
+
+&emsp;&emsp;&emsp;Uma linha só raramente basta. O **GROUP BY** divide as linhas em grupos e a agregação fecha um balanço POR GRUPO. Regra mental: "WHERE filtra linhas antes; GROUP BY amassa o que sobrou; a agregação resume cada monte; HAVING filtra os montes — como a Parte 2 do JOIN mostrou".
+
+&emsp;&emsp;&emsp;A regra de sintaxe que os três SGBDs cobram: **toda coluna no SELECT precisa estar no GROUP BY** (ou estar dentro de uma agregação). Coluna solta fora do grupo é erro — `ERROR 1140` no MySQL (com ONLY_FULL_GROUP_BY ligado, o padrão moderno), `Msg 8120` no SQL Server, `ERROR 42803` no PostgreSQL. A pergunta: preço médio por categoria:
+
+<details>
+<summary>👁 Ver o código no MySQL</summary>
+
+```sql
+SELECT
+    IDCATEG,
+    COUNT(*)   AS qtd_produtos,
+    AVG(PRECO) AS preco_medio,
+    MIN(PRECO) AS mais_barato,
+    MAX(PRECO) AS mais_caro
+FROM produto
+GROUP BY IDCATEG;
+```
+
+Saída simulada (mysql CLI):
+
+```text
++--------+--------------+-------------+--------------+------------+
+| IDCATEG| qtd_produtos | preco_medio | mais_barato  | mais_caro  |
++--------+--------------+-------------+--------------+------------+
+|      1 |            2 |   15.500000 |         6.00 |      25.00 |
+|      2 |            2 |   13.500000 |        12.00 |      15.00 |
+|      3 |            1 |    4.000000 |         4.00 |       4.00 |
++--------+--------------+-------------+--------------+------------+
+3 rows in set (0.00 sec)
+
+Cada categoria virou um balanço: conta, média, mínimo, máximo.
+O grupo 3 (Sabonete sozinho) tem média = mínimo = máximo —
+grupo de um só, o balanço é o próprio preço.
+```
+
+</details>
+
+<details>
+<summary>👁 Ver o código no SQL Server</summary>
+
+```sql
+SELECT
+    IDCATEG,
+    COUNT(*)   AS qtd_produtos,
+    AVG(PRECO) AS preco_medio,
+    MIN(PRECO) AS mais_barato,
+    MAX(PRECO) AS mais_caro
+FROM dbo.produto
+GROUP BY IDCATEG;
+```
+
+Saída simulada (SSMS):
+
+```text
+IDCATEG  qtd_produtos preco_medio mais_barato mais_caro
+-------- ------------ ----------- ----------- ---------
+       1            2    15.500000       6.00     25.00
+       2            2    13.500000      12.00     15.00
+       3            1     4.000000       4.00      4.00
+
+(3 rows affected)
+
+Idêntico ao MySQL. E se alguém esquecer o GROUP BY e pedir
+IDCATEG solto com AVG(PRECO): Msg 8120 — a coluna não está
+na lista do GROUP BY nem dentro de uma agregação.
+```
+
+</details>
+
+<details>
+<summary>👁 Ver o código no PostgreSQL</summary>
+
+```sql
+SELECT
+    idcateg,
+    COUNT(*)   AS qtd_produtos,
+    AVG(PRECO) AS preco_medio,
+    MIN(PRECO) AS mais_barato,
+    MAX(PRECO) AS mais_caro
+FROM produto
+GROUP BY idcateg;
+```
+
+Saída simulada (psql):
+
+```text
+ idcateg | qtd_produtos | preco_medio | mais_barato | mais_caro
+---------+--------------+-------------+-------------+-----------
+       1 |            2 |  15.5000000 |       6.00  |     25.00
+       2 |            2 |  13.5000000 |      12.00  |     15.00
+       3 |            1 |   4.0000000 |       4.00  |      4.00
+(3 rows)
+
+Idêntico. E o PostgreSQL é o mais estrito com a regra do
+GROUP BY: coluna solta no SELECT gera ERROR 42803 na hora —
+não existe o modo tolerante que versões antigas do MySQL tinham.
+```
+
+</details>
+
+&emsp;&emsp;&emsp;O **GROUP BY com múltiplas colunas** amassa por combinação — e é a pergunta clássica de BI que a Parte 2 do JOIN preparou. Aqui, produtos por fornecedor e categoria:
+
+```sql
+SELECT
+    IDFORN,
+    IDCATEG,
+    COUNT(*)   AS qtd,
+    AVG(PRECO) AS preco_medio
+FROM produto
+GROUP BY IDFORN, IDCATEG;
+```
+
+<details>
+<summary>📋 Saída simulada (mysql CLI)</summary>
+
+```text
++--------+--------+-----+-------------+
+| IDFORN | IDCATEG| qtd | preco_medio |
++--------+--------+-----+-------------+
+|      1 |      2 |   2 |   13.500000 |
+|      2 |      1 |   2 |   15.500000 |
+|   NULL |      3 |   1 |    4.000000 |
++--------+--------+-----+-------------+
+3 rows in set (0.00 sec)
+
+Cada par (fornecedor, categoria) é um grupo. E repare:
+o grupo do NULL existe! O GROUP BY trata NULL como um valor
+de agrupamento (todos os NULL juntos) — diferente do ON e
+do WHERE, onde NULL nunca casa. É a exceção oficial da lei.
+```
+
+</details>
+
+&emsp;&emsp;&emsp;**Este comportamento é idêntico nos três SGBDs** — o GROUP BY tratando NULL como grupo válido é SQL padrão, e é a rara exceção à "lei do NULL nunca casa".
+
+---
+
+## A pegadinha do AVG inteiro — a maior diferença de plataforma da aula
+
+&emsp;&emsp;&emsp;Aqui o "igual nos três" quebra de verdade — e é a armadilha mais silenciosa desta aula. A pergunta: **média de quantidade por item vendido** (QTD é INTEIRO: 2, 1, 3, 1).
+
+<details>
+<summary>👁 Ver o código no MySQL</summary>
+
+```sql
+SELECT AVG(QTD) AS media_qtd FROM item_venda;
+```
+
+Saída simulada (mysql CLI):
+
+```text
++----------+
+| media_qtd|
++----------+
+|   1.7500 |
++----------+
+1 row in set (0.00 sec)
+
+7 ÷ 4 = 1.75. O MySQL promove a média para DECIMAL sozinho.
+```
+
+</details>
+
+<details>
+<summary>👁 Ver o código no SQL Server</summary>
+
+```sql
+SELECT AVG(QTD) AS media_qtd FROM dbo.item_venda;
+```
+
+Saída simulada (SSMS):
+
+```text
+media_qtd
+-----------
+          1
+
+(1 row affected)
+
+UM — não 1.75! O AVG do T-SQL devolve o MESMO TIPO da coluna:
+coluna INT gera média INT, truncada. 7 ÷ 4 = 1.75 -> 1.
+O relatório perdeu 75% da média sem dar erro.
+
+A correção: converter ANTES da média —
+  AVG(CAST(QTD AS DECIMAL(10,2)))
+ou o truque da multiplicação: AVG(QTD * 1.0).
+```
+
+</details>
+
+<details>
+<summary>👁 Ver o código no PostgreSQL</summary>
+
+```sql
+SELECT AVG(QTD) AS media_qtd FROM item_venda;
+```
+
+Saída simulada (psql):
+
+```text
+    media_qtd
+-------------------
+ 1.7500000000000000
+(1 row)
+
+7 ÷ 4 = 1.75. O PostgreSQL promove AVG(int) para numeric
+automaticamente — como o MySQL.
+```
+
+</details>
+
+&emsp;&emsp;&emsp;A tabela do susto, para guardar de bolso:
+
+| Expressão | MySQL | SQL Server | PostgreSQL |
+|---------|---------|---------|---------|
+| `AVG(QTD)` (INT) | 1.7500 | **1** (truncado!) | 1.7500 |
+| `AVG(PRECO)` (DECIMAL) | 12.400000 | 12.400000 | 12.400000 |
+
+&emsp;&emsp;&emsp;A regra: no SQL Server, **média de coluna inteira é inteira** — converta antes (`CAST(... AS DECIMAL)` ou `* 1.0`). Nos outros dois, o AVG já promove sozinho. Médias de valores monetários e quantidades são exatamente o lugar onde o "funciona no meu banco" explode no relatório do outro.
+
+---
+
+## HAVING — o filtro depois do balanço
+
+&emsp;&emsp;&emsp;O WHERE filtra linhas antes do GROUP BY; o HAVING filtra GRUPOS depois — com a diferença de apelido que a Parte 2 do JOIN registrou (MySQL aceita apelido, os outros dois exigem a expressão). A pergunta: categorias com preço médio acima de 10:
+
+```sql
+SELECT
+    IDCATEG,
+    AVG(PRECO) AS preco_medio
+FROM produto
+GROUP BY IDCATEG
+HAVING AVG(PRECO) > 10;
+```
+
+<details>
+<summary>👁 Ver o código no MySQL</summary>
+
+```sql
+-- E a versão com apelido, que SÓ o MySQL aceita:
+SELECT
+    IDCATEG,
+    AVG(PRECO) AS preco_medio
+FROM produto
+GROUP BY IDCATEG
+HAVING preco_medio > 10;
+```
+
+Saída simulada (mysql CLI):
+
+```text
++--------+-------------+
+| IDCATEG| preco_medio |
++--------+-------------+
+|      1 |   15.500000 |
+|      2 |   13.500000 |
++--------+-------------+
+2 rows in set (0.00 sec)
+
+A categoria 3 (média 4.00) foi barrada pelo HAVING.
+A versão com apelido (preco_medio) funciona no MySQL —
+e NÃO compila no SQL Server nem no PostgreSQL.
+```
+
+</details>
+
+<details>
+<summary>👁 Ver o código no SQL Server</summary>
+
+```sql
+SELECT
+    IDCATEG,
+    AVG(PRECO) AS preco_medio
+FROM dbo.produto
+GROUP BY IDCATEG
+HAVING AVG(PRECO) > 10;
+```
+
+Saída simulada (SSMS):
+
+```text
+IDCATEG  preco_medio
+-------- ------------
+       1    15.500000
+       2    13.500000
+
+(2 rows affected)
+
+O HAVING exige a expressão completa: o apelido preco_medio
+ainda não existe na ordem de execução lógica. HAVING preco_medio
+> 10 dá erro: Invalid column name 'preco_medio'.
+```
+
+</details>
+
+<details>
+<summary>👁 Ver o código no PostgreSQL</summary>
+
+```sql
+SELECT
+    idcateg,
+    AVG(PRECO) AS preco_medio
+FROM produto
+GROUP BY idcateg
+HAVING AVG(PRECO) > 10;
+```
+
+Saída simulada (psql):
+
+```text
+ idcateg | preco_medio
+---------+-------------
+       1 |  15.5000000
+       2 |  13.5000000
+(2 rows)
+
+Mesma exigência do SQL Server: expressão completa no HAVING.
+Quem viaja entre plataformas escreve a expressão — viaja sem medo.
+```
+
+</details>
+
+---
+
+## Onde cada dialeto tem o seu tempero
+
+&emsp;&emsp;&emsp;Além do AVG inteiro, cada SGBD tem agregações extras com grafia própria — mesmo propósito, três assinaturas:
+
+<details>
+<summary>👁 Agregação de texto: GROUP_CONCAT / STRING_AGG</summary>
+
+```sql
+-- MySQL: GROUP_CONCAT
+SELECT IDFORN, GROUP_CONCAT(NOMEPROD) AS produtos
+FROM produto
+WHERE IDFORN IS NOT NULL
+GROUP BY IDFORN;
+
+-- PostgreSQL: STRING_AGG
+SELECT IDFORN, STRING_AGG(NOMEPROD, ',') AS produtos
+FROM produto
+WHERE IDFORN IS NOT NULL
+GROUP BY IDFORN;
+
+-- SQL Server: STRING_AGG (a partir do 2017)
+SELECT IDFORN, STRING_AGG(NOMEPROD, ',') AS produtos
+FROM dbo.produto
+WHERE IDFORN IS NOT NULL
+GROUP BY IDFORN;
+```
+
+Saída simulada (idêntica nos três — só muda a grafia):
+
+```text
+IDFORN  produtos
+------  ----------------
+1       Pizza,Salsicha
+2       Queijo,Iogurte
+
+O MySQL tem a grafia mais antiga (GROUP_CONCAT, com separador
+por padrão vírgula); PostgreSQL e SQL Server (2017+) usam
+STRING_AGG com separador explícito. Mesmo propósito, três
+assinaturas — a mais portável hoje é STRING_AGG.
+```
+
+</details>
+
+<details>
+<summary>👁 Estatística: três nomes para a mesma estatística</summary>
+
+```sql
+-- Desvio-padrão amostral:
+-- MySQL:      STDDEV(NOMEPROD) ou STD() ou STDDEV_SAMP()
+-- SQL Server: STDEV()
+-- PostgreSQL: STDDEV_SAMP() (ou stddev() como apelido)
+SELECT STDDEV(PRECO) FROM produto;         -- MySQL
+SELECT STDEV(PRECO) FROM dbo.produto;      -- SQL Server
+SELECT STDDEV_SAMP(PRECO) FROM produto;    -- PostgreSQL
+
+-- Variância amostral:
+-- MySQL:      VARIANCE() ou VAR_SAMP()
+-- SQL Server: VAR()
+-- PostgreSQL: VAR_SAMP() (ou var_samp)
+```
+
+Saída simulada (MySQL):
+
+```text
++-------------------+
+| STDDEV(PRECO)     |
++-------------------+
+| 8.0079...         |
++-------------------+
+
+Mesma estatística, três grafias. Se precisar de desvio-padrão
+em consulta portátil, vale uma nota no projeto documentando
+o nome local de cada SGBD.
+```
+
+</details>
+
+<details>
+<summary>👁 Exclusivo do PostgreSQL: FILTER (WHERE ...)</summary>
+
+```sql
+-- Várias agregações CONDICIONAIS na mesma consulta, sem CASE:
+SELECT
+    COUNT(*)                       AS total,
+    COUNT(*) FILTER (WHERE IDCATEG = 1) AS laticinios,
+    COUNT(*) FILTER (WHERE IDCATEG = 2) AS congelados
+FROM produto;
+```
+
+Saída simulada (psql):
+
+```text
+ total | laticinios | congelados
+-------+------------+------------
+     5 |          2 |          2
+(1 row)
+
+O FILTER é uma cláusula que SÓ o PostgreSQL tem: uma agregação
+com filtro embutido. Nos outros dois, o equivalente é o CASE
+dentro da agregação:
+
+MySQL/SQL Server: SUM(CASE WHEN IDCATEG = 1 THEN 1 ELSE 0 END)
+— ou o hábito que já funciona nos três:
+COUNT(CASE WHEN IDCATEG = 1 THEN 1 END)
+```
+
+</details>
+
+---
+
+### Comparativo dos três
+
+| Aspecto | MySQL | SQL Server | PostgreSQL |
+|---------|---------|---------|---------|
+| COUNT, SUM, MIN, MAX | Idêntico | Idêntico | Idêntico |
+| Agregações ignoram NULL | Sim | Sim | Sim |
+| COUNT(*) conta linhas (NULL incluído) | Sim | Sim | Sim |
+| COUNT(DISTINCT) | Idêntico | Idêntico | Idêntico |
+| GROUP BY NULL = um grupo | Sim | Sim | Sim |
+| Coluna fora do GROUP BY | Erro 1140 (modo estrito) | Erro 8120 | Erro 42803 |
+| AVG de coluna INT | Decimal (1.7500) | **Inteiro (1) — truncado!** | Decimal (1.75) |
+| Apelido no HAVING | Aceita | Não — expressão | Não — expressão |
+| Agregação de texto | GROUP_CONCAT | STRING_AGG (2017+) | STRING_AGG |
+| Agregação condicional | CASE dentro do agregado | CASE dentro do agregado | **FILTER (WHERE ...)** |
+| Desvio-padrão | STDDEV / STD | STDEV | STDDEV_SAMP / stddev |
+| Perigo nº 1 | GROUP_CONCAT truncado (limites) | AVG inteiro truncado | Coluna fora do GROUP BY |
+
+## Exercícios
+
+<details><summary>A tabela venda tem 2 linhas: VALORPAGO = 40.00 e VALORPAGO = NULL. Quanto devolve SELECT COUNT(*), COUNT(VALORPAGO), AVG(VALORPAGO) FROM venda;?</summary>
+
+A) 2, 2, 20.00 — o COUNT conta tudo e a média divide por 2<br>
+B) 2, 1, 40.00 — o COUNT(*) conta linhas, o COUNT(coluna) ignora o NULL e o AVG divide só pelos presentes<br>
+C) 1, 1, 40.00 — o COUNT(*) também ignora o NULL<br>
+D) 2, 1, NULL — o AVG devolve NULL quando há NULL na coluna<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**B** — o COUNT(*) conta LINHAS (2, o NULL é linha existente); o COUNT(VALORPAGO) conta VALORES (1, o NULL não entra); e o AVG divide o somatório pelo COUNT da coluna — 40 ÷ 1 = 40.00, não 20. A pegadinha é o divisor: quem espera "média das linhas" recebe "média dos preenchidos". E a opção D é falsa: agregações nunca devolvem NULL por causa de um NULL na entrada — só quando TODOS os valores são NULL (SUM de coluna toda-NULL devolve NULL, não zero — outra pegadinha fina).
+</details></details>
+
+<details><summary>SELECT COUNT(IDFORN) FROM produto; devolveu 4, mas a tabela tem 5 produtos. Por quê?</summary>
+
+A) O COUNT não funciona sem GROUP BY<br>
+B) O Sabonete tem IDFORN NULL — e o COUNT(coluna) ignora NULL<br>
+C) Falta o DISTINCT no COUNT<br>
+D) A tabela está duplicada<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**B** — COUNT(coluna) conta valores não-NULL: o Sabonete, sem fornecedor, ficou fora da contagem. Se a pergunta é "quantos produtos existem", a resposta é COUNT(*) (5); se é "quantos têm fornecedor", é COUNT(IDFORN) (4). A diferença entre as duas perguntas É o NULL — e o relatório que escolhe o COUNT errado responde a pergunta errada sem aviso.
+</details></details>
+
+<details><summary>No SQL Server, AVG(QTD) sobre uma coluna INTEIRA com valores 2, 1, 3, 1 devolveu 1 — mas a média real é 1.75. Qual é a correção?</summary>
+
+A) Não há correção — o AVG sempre trunca<br>
+B) O AVG do T-SQL devolve o tipo da coluna: AVG(CAST(QTD AS DECIMAL(10,2))) ou AVG(QTD * 1.0) corrige<br>
+C) Trocar AVG por SUM e dividir na aplicação<br>
+D) Trocar QTD por FLOAT no banco<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**B** — o AVG do T-SQL devolve o mesmo tipo da coluna: INT entra, INT sai (7 ÷ 4 = 1). A correção é converter antes da média — CAST para DECIMAL ou o truque da multiplicação por 1.0, que promove o tipo. A opção A é falsa: com DECIMAL na entrada, o AVG devolve casas. A opção C funciona mas espalha a lógica na aplicação — o banco calcula melhor. E a opção D muda o modelo de dados para resolver um problema de consulta.
+</details></details>
+
+<details><summary>SELECT IDCATEG, AVG(PRECO) FROM produto; (sem GROUP BY) deu erro nos três SGBDs. Qual é a causa?</summary>
+
+A) AVG não pode ser usado sem WHERE<br>
+B) Quando existe agregação no SELECT, toda coluna solta precisa estar no GROUP BY — ou dentro de uma agregação<br>
+C) O AVG só funciona com colunas numéricas<br>
+D) Falta o HAVING<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**B** — é a regra de sintaxe que os três cobram: coluna solta fora do grupo não tem como caber numa consulta de uma linha só. O erro tem número diferente em cada palco (1140 / 8120 / 42803), mas a causa é uma: ou a coluna entra no GROUP BY, ou entra dentro de uma agregação. A opção C é falsa — o AVG funciona sim com colunas não-numéricas dentro da regra certa; e a D confunde filtro de grupos com sintaxe do SELECT.
+</details></details>
+
+<details><summary>Na cadeia GROUP BY IDFORN, IDCATEG, o produto Sabonete (IDFORN NULL, IDCATEG 3) apareceu num grupo próprio. Como o NULL pode formar grupo se "NULL nunca casa"?</summary>
+
+A) Bug do banco — o Sabonete deveria sair do resultado<br>
+B) O GROUP BY trata NULL como um valor de agrupamento válido: todos os NULL da coluna caem no MESMO grupo — é a exceção oficial da lei<br>
+C) O NULL virou zero dentro do GROUP BY<br>
+D) O grupo do NULL só existe no MySQL<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**B** — é a exceção que prova a lei: no ON e no WHERE, NULL nunca casa com nada; no GROUP BY, NULL é um valor de agrupamento legítimo — todos os NULL da coluna amassam no mesmo grupo. O comportamento é idêntico nos três SGBDs (SQL padrão). Por isso, em relatórios, vale nomear o grupo com COALESCE(IDFORN, 'sem fornecedor') para o leitor do relatório não confundir o grupo NULL com uma falha.
+</details></details>
+
+<details><summary>Como contar, na MESMA consulta, quantos produtos são de laticínios (IDCATEG = 1) e quantos são do total — no MySQL e no SQL Server?</summary>
+
+A) FILTER (WHERE IDCATEG = 1) — cláusula padrão SQL<br>
+B) COUNT(CASE WHEN IDCATEG = 1 THEN 1 END) junto com COUNT(*)<br>
+C) Duas consultas separadas concatenadas<br>
+D) HAVING COUNT(IDCATEG = 1)<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**B** — o CASE dentro da agregação é o padrão universal: o COUNT conta só as linhas onde o CASE devolve valor (o ELSE omitido devolve NULL, que a lei ignora). A opção A existe — mas apenas no PostgreSQL: o FILTER não compila no MySQL nem no SQL Server. A opção C funciona, mas é pobre em performance e legibilidade. E a opção D mistura conceitos: HAVING filtra grupos, não faz agregação condicional — e COUNT(IDCATEG = 1) não é sintaxe válida em nenhum dos três.
+</details></details>
+
+---
+
+&emsp;&emsp;&emsp;Nesta aula a prancheta aprendeu a fechar o balanço: as cinco funções de agregação — **COUNT** para contar, **SUM** para somar, **AVG** para a média, **MIN** e **MAX** para os extremos — recebem muitas linhas e devolvem um número. A lei que atravessa todas: **agregações ignoram NULL** — exceto o COUNT(*), que conta linhas e enxerga a existência, não o valor; e por isso COUNT(*) e COUNT(coluna) quase nunca dão o mesmo número, sendo essa diferença a resposta exata de quantas linhas têm NULL. Vimos o DISTINCT dentro da agregação para contar valores únicos — lembrando que NULL também não vira "categoria" na contagem —, o **GROUP BY** que amassa as linhas em grupos e exige toda coluna do SELECT na lista (com erro de número diferente em cada plataforma), a exceção oficial da lei (no GROUP BY, NULL forma grupo legítimo), o **HAVING** como filtro de grupos com a diferença do apelido só no MySQL, e a pegadinha mais silenciosa da série: o AVG do SQL Server devolve o tipo da coluna — média de inteiros é truncada — enquanto MySQL e PostgreSQL promovem a casas sozinhos. E os temperos de cada dialeto: GROUP_CONCAT e STRING_AGG para juntar texto, três nomes para desvio-padrão e variância, e o FILTER que só o PostgreSQL tem (com o CASE dentro do agregado como equivalente universal). Quem domina as diferenças domina os três.

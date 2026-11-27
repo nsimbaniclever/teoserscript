@@ -1,0 +1,577 @@
+# <center>🎯 União de Eventos (∪)</center>
+
+## Introdução
+
+
+&emsp;&emsp;&emsp;O cálculo da probabilidade da interseção de eventos já foi estabelecido a probabilidade de **A e B** acontecerem simultaneamente. A palavra-chave da interseção é **"E"**, e o cálculo pode ser feito por **contagem direta** ($P(A \cap B) = \frac{n(A \cap B)}{n(\Omega)}$) ou por **fórmulas de multiplicação**, dependendo da relação entre os eventos.<br><br>
+
+
+&emsp;&emsp;&emsp;Agora vamos dar o passo seguinte: aprender a calcular a probabilidade de **pelo menos um** de dois eventos acontecer. Essa é a ideia de **união** — a palavra-chave é **"OU"**. Quando dizemos "sair par **ou** maior que 4", estamos a pedir os resultados que satisfazem **pelo menos uma** das duas condições. Nesta aula, vamos aprender a calcular essa probabilidade pela **fórmula fundamental da união**, que subtrai a interseção para corrigir a **dupla contagem**, e também pela **estratégia do complementar**, que simplifica muitos problemas.
+
+> **💡 Objetivo da aula:** Ao final, você será capaz de calcular a probabilidade da união de dois ou mais eventos, identificando quando subtrair a interseção, quando a fórmula se simplifica e quando usar o complementar.
+
+### 1. 🎯 O que é União?
+
+> **União (A ∪ B)** é o evento que ocorre quando **A OU B acontecem** (pelo menos um deles).
+
+**Palavra-chave:** **OU** (pelo menos um).
+
+Imagine que você tem dois eventos:
+
+- **A** = "hoje é domingo"
+- **B** = "está chovendo"
+
+&emsp;&emsp;&emsp;A união **A ∪ B** = "hoje é domingo **OU** está chovendo" — basta que **uma** das condições seja verdade (ou ambas).
+
+### Notação
+
+- **A ∪ B** (lê-se "A união B")
+- **P(A ∪ B)** = probabilidade de A ou B acontecerem (ou ambos)
+
+### Representação Visual
+
+<center>
+<div style="position:relative;width:340px;height:220px;margin:20px auto;font-family:system-ui,sans-serif;">
+  <!-- Círculo A -->
+  <div style="position:absolute;width:180px;height:180px;border:3px solid #2980b9;border-radius:50%;background:rgba(41,128,185,0.15);left:0;top:20px;"></div>
+  <!-- Círculo B -->
+  <div style="position:absolute;width:180px;height:180px;border:3px solid #e74c3c;border-radius:50%;background:rgba(231,76,60,0.15);left:120px;top:20px;"></div>
+  <!-- Região de interseção -->
+  <div style="position:absolute;left:40px;top:100px;font-weight:bold;color:#2980b9;font-size:18px;">A</div>
+  <div style="position:absolute;left:260px;top:100px;font-weight:bold;color:#e74c3c;font-size:18px;">B</div>
+  <div style="position:absolute;left:135px;top:100px;font-weight:bold;color:#8e44ad;font-size:13px;">A ∩ B</div>
+  <div style="position:absolute;left:30px;top:200px;font-weight:bold;color:#333;font-size:13px;">A ∪ B = toda a área colorida</div>
+</div>
+</center>
+
+&emsp;&emsp;&emsp;**A ∪ B** é **toda a área** ocupada pelos dois círculos (incluindo a sobreposição).
+
+## 2. 📋 Cálculo por Contagem Direta
+
+&emsp;&emsp;&emsp;A forma mais simples de calcular a probabilidade da união é por **contagem direta**. Basta listar todos os elementos que pertencem a **A ou a B** (ou a ambos) e aplicar a definição clássica:
+
+$$P(A \cup B) = \frac{n(A \cup B)}{n(\Omega)}$$
+
+onde:
+
+- $n(A \cup B)$ = número de elementos que estão em pelo menos um dos eventos
+- $n(\Omega)$ = número de elementos do espaço amostral
+
+> **📌 Vantagem:** Este método **funciona sempre**. É o ponto de partida.
+
+**Exemplo Unificador:** Considere uma urna com **4 bolas vermelhas** (V₁, V₂, V₃, V₄) e **5 bolas azuis** (A₁, A₂, A₃, A₄, A₅). Tira-se uma bola ao acaso.
+
+$$\Omega = \{V_1, V_2, V_3, V_4, A_1, A_2, A_3, A_4, A_5\}, \quad n(\Omega) = 9$$
+
+**Eventos:**
+
+- $A$ = "sair bola vermelha" = $\{V_1, V_2, V_3, V_4\}$
+- $B$ = "sair bola com número par" = $\{V_2, V_4, A_2, A_4\}$
+
+**União:**
+
+$$A \cup B = \{V_1, V_2, V_3, V_4, A_2, A_4\}, \quad n(A \cup B) = 6$$
+
+$$P(A \cup B) = \frac{6}{9} = \frac{2}{3} \approx 66,67\%$$
+
+> **🔍 Interpretação:** Há **6 chances em 9** de sair uma bola vermelha **ou** com número par (ou ambas). As bolas que satisfazem pelo menos uma condição são V₁, V₂, V₃, V₄, A₂ e A₄.
+
+## 3. 📐 A Fórmula Fundamental da União
+
+&emsp;&emsp;&emsp;A contagem direta funciona sempre, mas nem sempre é prática — especialmente quando o espaço amostral é muito grande. Nesses casos, usamos a **fórmula fundamental da união**:
+
+$$P(A \cup B) = P(A) + P(B) - P(A \cap B)$$
+
+### Por que subtrair P(A ∩ B)?
+
+&emsp;&emsp;&emsp;Quando somamos $P(A) + P(B)$, estamos a contar os elementos que estão **nos dois eventos ao mesmo tempo** **duas vezes** — uma vez em $A$ e outra vez em $B$. A subtração de $P(A \cap B)$ **corrige essa dupla contagem**.
+
+**Exemplo da dupla contagem:** Imagine 10 pessoas:
+
+- 6 gostam de café (A)
+- 5 gostam de chá (B)
+- 3 gostam de ambos (A ∩ B)
+
+&emsp;&emsp;&emsp;Se somarmos $6 + 5 = 11$, contamos as 3 pessoas que gostam de ambos **duas vezes**. Por isso subtraímos 3:
+
+$$6 + 5 - 3 = 8 \text{ pessoas gostam de café OU chá}$$
+
+**Aplicando ao exemplo unificador:**
+
+- $P(A) = 4/9$
+- $P(B) = 4/9$
+- $P(A \cap B) = 2/9$
+
+$$P(A \cup B) = \frac{4}{9} + \frac{4}{9} - \frac{2}{9} = \frac{6}{9} = \frac{2}{3} \approx 66,67\%$$
+
+> **🔍 Verificação:** O resultado é o mesmo da contagem direta. ✅
+
+## 4. 📊 Os Casos Fundamentais
+
+&emsp;&emsp;&emsp;A fórmula fundamental é sempre a mesma: $P(A \cup B) = P(A) + P(B) - P(A \cap B)$. O que muda é **como se calcula $P(A \cap B)$**, que depende da **relação entre os eventos**. Existem **3 casos fundamentais**:
+
+| Caso | Relação entre os eventos | Cálculo de $P(A \cap B)$ | Fórmula da União |
+|---|---|---|---|
+| **1** | Mutuamente Exclusivos | $P(A \cap B) = 0$ | $P(A \cup B) = P(A) + P(B)$ |
+| **2** | Independentes | $P(A \cap B) = P(A) \times P(B)$ | $P(A \cup B) = P(A) + P(B) - P(A) \times P(B)$ |
+| **3** | Dependentes | $P(A \cap B) = P(A) \times P(B \mid A)$ | $P(A \cup B) = P(A) + P(B) - P(A) \times P(B \mid A)$ |
+
+### 4.1 Eventos Mutuamente Exclusivos
+
+**Definição:**
+
+> Dois eventos são **mutuamente exclusivos** quando **NÃO podem ocorrer juntos** ($A \cap B = \emptyset$).
+
+**Fórmula:**
+
+$$P(A \cup B) = P(A) + P(B)$$
+
+> **📌 Regra de Ouro:** Só use esta fórmula se tiver **certeza** de que $A \cap B = \emptyset$!
+
+**Exemplo 1.1 — Moeda:**
+
+**Enunciado:** Lança-se uma moeda. Qual a probabilidade de sair **cara OU coroa**?
+
+**Passo 1 — Identificar os eventos:**
+
+- A = sair **cara** = {Cara} → $P(A) = 1/2$
+- B = sair **coroa** = {Coroa} → $P(B) = 1/2$
+
+**Passo 2 — Verificar se são mutuamente exclusivos:**
+
+- Uma moeda não pode dar cara e coroa ao mesmo tempo.
+- **$A \cap B = \emptyset$** → **Mutuamente Exclusivos!** ✅
+
+**Passo 3 — Aplicar a fórmula:**
+
+$$P(A \cup B) = \frac{1}{2} + \frac{1}{2} = 1 = 100\%$$
+
+_**Resposta:** A probabilidade é **100%** (certeza — sempre sai cara ou coroa)._ <br><br>
+
+**Exemplo 1.2 — Dado (par ou ímpar):**
+
+**Enunciado:** Lança-se um dado. Qual a probabilidade de sair **número par OU número ímpar**?
+
+**Passo 1 — Identificar os eventos:**
+
+- A = sair **par** = {2, 4, 6} → $P(A) = 3/6 = 1/2$
+- B = sair **ímpar** = {1, 3, 5} → $P(B) = 3/6 = 1/2$
+
+**Passo 2 — Verificar se são mutuamente exclusivos:**
+
+- Não há número que seja par e ímpar ao mesmo tempo.
+- **$A \cap B = \emptyset$** → **Mutuamente Exclusivos!** ✅
+
+**Passo 3 — Aplicar a fórmula:**
+
+$$P(A \cup B) = \frac{1}{2} + \frac{1}{2} = 1 = 100\%$$
+
+_**Resposta:** A probabilidade é **100%** (certeza — todo número é par ou ímpar)._ <br><br>
+
+**Exemplo 1.3 — Urna com bolas de cores diferentes:**
+
+**Enunciado:** Uma urna tem 3 bolas vermelhas, 2 azuis e 5 verdes (total 10). Sorteia-se uma bola. Qual a probabilidade de sair **vermelha OU azul**?
+
+**Passo 1 — Identificar os eventos:**
+
+- A = sair **vermelha** → $P(A) = 3/10$
+- B = sair **azul** → $P(B) = 2/10$
+
+**Passo 2 — Verificar se são mutuamente exclusivos:**
+
+- Uma bola não pode ser vermelha e azul ao mesmo tempo.
+- **$A \cap B = \emptyset$** → **Mutuamente Exclusivos!** ✅
+
+**Passo 3 — Aplicar a fórmula:**
+
+$$P(A \cup B) = \frac{3}{10} + \frac{2}{10} = \frac{5}{10} = \frac{1}{2} = 50\%$$
+
+_**Resposta:** A probabilidade é **50%**._<br><br>
+
+### 4.2 Eventos Independentes
+
+**Definição:**
+
+> Dois eventos são **independentes** quando a ocorrência de um **NÃO altera** a probabilidade do outro.
+
+**Fórmula:**
+
+$$P(A \cup B) = P(A) + P(B) - P(A) \times P(B)$$
+
+**Exemplo 2.1 — Dois dados:**
+
+**Enunciado:** Lançam-se um dado vermelho e um dado azul. Qual a probabilidade de sair **número par no vermelho OU número 5 no azul**?
+
+**Passo 1 — Identificar os eventos:**
+
+- A = dado vermelho dá **par** = {2, 4, 6} → $P(A) = 3/6 = 1/2$
+- B = dado azul dá **5** = {5} → $P(B) = 1/6$
+
+**Passo 2 — Verificar se são independentes:**
+
+- O resultado do dado vermelho **não afeta** o resultado do dado azul.
+- **São independentes!** ✅
+
+**Passo 3 — Calcular a interseção:**
+
+$$P(A \cap B) = \frac{1}{2} \times \frac{1}{6} = \frac{1}{12}$$
+
+**Passo 4 — Aplicar a fórmula:**
+
+$$P(A \cup B) = \frac{1}{2} + \frac{1}{6} - \frac{1}{12} = \frac{6}{12} + \frac{2}{12} - \frac{1}{12} = \frac{7}{12} \approx 58,33\%$$
+
+_**Resposta:** A probabilidade é **7/12** (cerca de 58,33%)._<br><br>
+
+**Exemplo 2.2 — Moeda e dado:**
+
+**Enunciado:** Lança-se uma moeda e um dado. Qual a probabilidade de sair **coroa OU número maior que 4**?
+
+**Passo 1 — Identificar os eventos:**
+
+- A = moeda dá **coroa** → $P(A) = 1/2$
+- B = dado dá **número > 4** = {5, 6} → $P(B) = 2/6 = 1/3$
+
+**Passo 2 — Verificar se são independentes:**
+
+- A moeda **não afeta** o dado.
+- **São independentes!** ✅
+
+**Passo 3 — Calcular a interseção:**
+
+$$P(A \cap B) = \frac{1}{2} \times \frac{1}{3} = \frac{1}{6}$$
+
+**Passo 4 — Aplicar a fórmula:**
+
+$$P(A \cup B) = \frac{1}{2} + \frac{1}{3} - \frac{1}{6} = \frac{3}{6} + \frac{2}{6} - \frac{1}{6} = \frac{4}{6} = \frac{2}{3} \approx 66,67\%$$
+
+_**Resposta:** A probabilidade é **2/3** (cerca de 66,67%)._<br><br>
+
+### 4.3 Eventos Dependentes
+
+**Definição:**
+
+> Dois eventos são **dependentes** quando a ocorrência de um **altera** a probabilidade do outro.
+
+**Fórmula:**
+
+$$P(A \cup B) = P(A) + P(B) - P(A) \times P(B \mid A)$$
+
+**Exemplo 3.1 — Cartas sem reposição:**
+
+**Enunciado:** Retiram-se 2 cartas **sem reposição** de um baralho de 52. Qual a probabilidade de **a 1ª ser um Ás OU a 2ª ser um Rei**?
+
+**Passo 1 — Identificar os eventos:**
+
+- A = 1ª carta é **Ás** → $P(A) = 4/52 = 1/13$
+- B = 2ª carta é **Rei** → $P(B) = 4/52 = 1/13$ (probabilidade marginal)
+
+**Passo 2 — Verificar se são dependentes:**
+
+- A 1ª carta **afeta** a 2ª (não há reposição).
+- **São dependentes!** ✅
+
+**Passo 3 — Calcular a interseção:**
+
+$$P(A \cap B) = \frac{4}{52} \times \frac{4}{51} = \frac{16}{2652} = \frac{4}{663}$$
+
+**Passo 4 — Aplicar a fórmula:**
+
+$$P(A \cup B) = \frac{1}{13} + \frac{1}{13} - \frac{4}{663} = \frac{51}{663} + \frac{51}{663} - \frac{4}{663} = \frac{98}{663} \approx 14,78\%$$
+
+_**Resposta:** A probabilidade é **98/663** (cerca de 14,78%)._<br><br>
+
+**Exemplo 3.2 — Urna sem reposição:**
+
+**Enunciado:** Uma urna tem 4 bolas vermelhas e 6 azuis (total 10). Retiram-se **2 bolas sem reposição**. Qual a probabilidade de **a 1ª ser vermelha OU a 2ª ser azul**?
+
+**Passo 1 — Identificar os eventos:**
+
+- A = 1ª bola é **vermelha** → $P(A) = 4/10 = 2/5$
+- B = 2ª bola é **azul** → $P(B) = 6/10 = 3/5$ (probabilidade marginal)
+
+**Passo 2 — Verificar se são dependentes:**
+
+- A 1ª bola **afeta** a 2ª (não há reposição).
+- **São dependentes!** ✅
+
+**Passo 3 — Calcular a interseção:**
+
+$$P(A \cap B) = \frac{4}{10} \times \frac{6}{9} = \frac{24}{90} = \frac{4}{15}$$
+
+**Passo 4 — Aplicar a fórmula:**
+
+$$P(A \cup B) = \frac{2}{5} + \frac{3}{5} - \frac{4}{15} = \frac{6}{15} + \frac{9}{15} - \frac{4}{15} = \frac{11}{15} \approx 73,33\%$$
+
+_**Resposta:** A probabilidade é **11/15** (cerca de 73,33%)._<br><br>
+
+## 5. 🧠 Estratégia do Complementar
+
+&emsp;&emsp;&emsp;Muitas vezes é mais fácil calcular a probabilidade de **nenhum** evento acontecer e subtrair de 1. Essa é a **estratégia do complementar**, extremamente útil quando a união envolve muitos eventos ou a expressão "pelo menos um".
+
+**Fórmula:**
+
+$$P(A \cup B) = 1 - P(A^c \cap B^c)$$
+
+**Explicação:** "A ou B acontecem" é o complementar de "nem A nem B acontecem".
+
+**Exemplo 5.1 — Dois dados (pelo menos um 6):**
+
+**Enunciado:** Lançam-se dois dados. Qual a probabilidade de sair **pelo menos um 6**?
+
+**Passo 1 — Identificar os eventos:**
+
+- A = dado1 dá **6**
+- B = dado2 dá **6**
+- Queremos $P(A \cup B)$
+
+**Passo 2 — Usar o complementar:**
+
+- $P(A \cup B) = 1 - P(A^c \cap B^c)$
+- $A^c$ = dado1 NÃO dá 6 → $P(A^c) = 5/6$
+- $B^c$ = dado2 NÃO dá 6 → $P(B^c) = 5/6$
+
+**Passo 3 — Calcular:**
+
+$$P(A^c \cap B^c) = \frac{5}{6} \times \frac{5}{6} = \frac{25}{36}$$
+
+$$P(A \cup B) = 1 - \frac{25}{36} = \frac{11}{36} \approx 30,56\%$$
+
+_**Resposta:** A probabilidade é **11/36** (cerca de 30,56%)._<br><br>
+
+**Exemplo 5.2 — Três moedas (pelo menos uma cara):**
+
+**Enunciado:** Lançam-se 3 moedas. Qual a probabilidade de sair **pelo menos uma cara**?
+
+**Passo 1 — Usar o complementar:**
+
+- $P(\text{pelo menos 1 cara}) = 1 - P(\text{nenhuma cara})$
+- $P(\text{nenhuma cara}) = P(\text{todas coroas}) = (1/2)^3 = 1/8$
+
+**Passo 2 — Calcular:**
+
+$$P = 1 - \frac{1}{8} = \frac{7}{8} = 87,5\%$$
+
+_**Resposta:** A probabilidade é **7/8** (87,5%)._<br><br>
+
+## 6. 📊 Generalização para Múltiplos Eventos ($n$ eventos)
+
+&emsp;&emsp;&emsp;Para **três eventos**, a fórmula da união é:
+
+$$P(A \cup B \cup C) = P(A) + P(B) + P(C) - P(A \cap B) - P(A \cap C) - P(B \cap C) + P(A \cap B \cap C)$$
+
+**Exemplo — Três eventos (turma com M, P, H):**
+
+**Enunciado:** Em uma turma de 30 alunos:
+
+- 18 gostam de Matemática (M)
+- 12 gostam de Português (P)
+- 10 gostam de História (H)
+- 6 gostam de M e P
+- 5 gostam de M e H
+- 4 gostam de P e H
+- 3 gostam dos 3
+
+**Pergunta:** Qual a probabilidade de sortear um aluno que goste de **Matemática OU Português OU História**?
+
+**Passo 1 — Aplicar a fórmula:**
+
+$$P(M \cup P \cup H) = P(M) + P(P) + P(H) - P(M \cap P) - P(M \cap H) - P(P \cap H) + P(M \cap P \cap H)$$
+
+**Passo 2 — Substituir:**
+
+$$= \frac{18}{30} + \frac{12}{30} + \frac{10}{30} - \frac{6}{30} - \frac{5}{30} - \frac{4}{30} + \frac{3}{30}$$
+
+$$= \frac{18 + 12 + 10 - 6 - 5 - 4 + 3}{30} = \frac{28}{30} = \frac{14}{15} \approx 93,33\%$$
+
+_**Resposta:** A probabilidade é **14/15** (cerca de 93,33%)._<br><br>
+
+## 📝 Exercícios
+
+<details>
+<summary>📗 Exercício 1 — União com mutuamente exclusivos</summary>
+
+**Enunciado:** Uma urna tem 5 bolas vermelhas, 3 azuis e 2 verdes (total 10). Sorteia-se uma bola. Qual a probabilidade de sair **vermelha OU verde**?
+
+<details>
+<summary>💡 Ver resposta</summary>
+
+- A = sair **vermelha** → $P(A) = 5/10 = 1/2$
+- B = sair **verde** → $P(B) = 2/10 = 1/5$
+- $A \cap B = \emptyset$ → **Mutuamente Exclusivos!**
+
+$$P(A \cup B) = \frac{1}{2} + \frac{1}{5} = \frac{5}{10} + \frac{2}{10} = \frac{7}{10} = 70\%$$
+
+</details>
+</details>
+
+<details>
+<summary>📗 Exercício 2 — União com independentes</summary>
+
+**Enunciado:** Lança-se uma moeda e um dado. Qual a probabilidade de sair **cara OU número 6**?
+
+<details>
+<summary>💡 Ver resposta</summary>
+
+- A = moeda dá **cara** → $P(A) = 1/2$
+- B = dado dá **6** → $P(B) = 1/6$
+- São **independentes**.
+
+$$P(A \cap B) = \frac{1}{2} \times \frac{1}{6} = \frac{1}{12}$$
+
+$$P(A \cup B) = \frac{1}{2} + \frac{1}{6} - \frac{1}{12} = \frac{7}{12} \approx 58,33\%$$
+
+</details>
+</details>
+
+<details>
+<summary>📗 Exercício 3 — União com dependentes</summary>
+
+**Enunciado:** Retiram-se 2 cartas **sem reposição** de um baralho de 52. Qual a probabilidade de **a 1ª ser um Ás OU a 2ª ser um Ás**?
+
+<details>
+<summary>💡 Ver resposta</summary>
+
+- A = 1ª carta é **Ás** → $P(A) = 4/52 = 1/13$
+- B = 2ª carta é **Ás** → $P(B) = 4/52 = 1/13$
+- São **dependentes**.
+
+$$P(A \cap B) = \frac{4}{52} \times \frac{3}{51} = \frac{12}{2652} = \frac{1}{221}$$
+
+$$P(A \cup B) = \frac{1}{13} + \frac{1}{13} - \frac{1}{221} = \frac{33}{221} \approx 14,93\%$$
+
+</details>
+</details>
+
+<details>
+<summary>📗 Exercício 4 — Usando o complementar</summary>
+
+**Enunciado:** Lançam-se 3 dados. Qual a probabilidade de sair **pelo menos um 6**?
+
+<details>
+<summary>💡 Ver resposta</summary>
+
+$$P(\text{pelo menos 1 seis}) = 1 - P(\text{nenhum seis}) = 1 - \left(\frac{5}{6}\right)^3 = 1 - \frac{125}{216} = \frac{91}{216} \approx 42,13\%$$
+
+</details>
+</details>
+
+<details>
+<summary>📗 Exercício 5 — Contagem direta</summary>
+
+**Enunciado:** No lançamento de um dado, considera:
+
+- A = "sair número par" = {2, 4, 6}
+- B = "sair número maior que 3" = {4, 5, 6}
+
+Calcula $P(A \cup B)$ por **contagem direta**.
+
+<details>
+<summary>💡 Ver resposta</summary>
+
+- $A \cup B = \{2, 4, 5, 6\}$, logo $n(A \cup B) = 4$
+- $n(\Omega) = 6$
+
+$$P(A \cup B) = \frac{4}{6} = \frac{2}{3} \approx 66,67\%$$
+
+</details>
+</details>
+
+<details>
+<summary>📗 Exercício 6 — Fórmula da união</summary>
+
+**Enunciado:** No lançamento de um dado, calcula $P(A \cup B)$ usando a fórmula, sabendo que:
+
+- $P(A) = 3/6$ (sair par)
+- $P(B) = 2/6$ (sair maior que 4)
+- $P(A \cap B) = 1/6$ (sair 6)
+
+<details>
+<summary>💡 Ver resposta</summary>
+
+$$P(A \cup B) = \frac{3}{6} + \frac{2}{6} - \frac{1}{6} = \frac{4}{6} = \frac{2}{3} \approx 66,67\%$$
+
+</details>
+</details>
+
+<details>
+<summary>📗 Exercício 7 — Aplicação real</summary>
+
+**Enunciado:** Numa turma de 40 alunos, 25 gostam de Matemática, 20 gostam de Física e 10 gostam de ambas. Escolhe-se um aluno ao acaso. Qual a probabilidade de ele gostar de **Matemática OU Física**?
+
+<details>
+<summary>💡 Ver resposta</summary>
+
+- $P(A) = 25/40$
+- $P(B) = 20/40$
+- $P(A \cap B) = 10/40$
+
+$$P(A \cup B) = \frac{25}{40} + \frac{20}{40} - \frac{10}{40} = \frac{35}{40} = \frac{7}{8} = 87,5\%$$
+
+</details>
+</details>
+
+<details>
+<summary>📗 Exercício 8 — Duas moedas</summary>
+
+**Enunciado:** Lançam-se duas moedas. Qual a probabilidade de sair **cara na primeira OU cara na segunda**?
+
+<details>
+<summary>💡 Ver resposta</summary>
+
+- $\Omega = \{CC, CK, KC, KK\}$, $n(\Omega) = 4$
+- $A$ = "cara na 1ª" = $\{CC, CK\}$
+- $B$ = "cara na 2ª" = $\{CC, KC\}$
+- $A \cap B = \{CC\}$
+
+**Contagem direta:**
+
+- $A \cup B = \{CC, CK, KC\}$, $n(A \cup B) = 3$
+
+$$P(A \cup B) = \frac{3}{4} = 75\%$$
+
+**Por fórmula:**
+
+$$P(A \cup B) = \frac{2}{4} + \frac{2}{4} - \frac{1}{4} = \frac{3}{4} = 75\%$$
+
+</details>
+</details>
+
+<details>
+<summary>📗 Exercício 9 — 3 eventos (fórmula geral)</summary>
+
+**Enunciado:** Em uma turma de 40 alunos:
+
+- 20 gostam de Matemática (M)
+- 18 gostam de Português (P)
+- 14 gostam de História (H)
+- 8 gostam de M e P
+- 6 gostam de M e H
+- 5 gostam de P e H
+- 3 gostam dos 3
+
+**Pergunta:** Qual a probabilidade de sortear um aluno que goste de **Matemática OU Português OU História**?
+
+<details>
+<summary>💡 Ver resposta</summary>
+
+$$P(M \cup P \cup H) = \frac{20}{40} + \frac{18}{40} + \frac{14}{40} - \frac{8}{40} - \frac{6}{40} - \frac{5}{40} + \frac{3}{40}$$
+
+$$= \frac{20 + 18 + 14 - 8 - 6 - 5 + 3}{40} = \frac{36}{40} = \frac{9}{10} = 90\%$$
+
+</details>
+</details>
+
+<details>
+<summary>📗 Exercício 10 — Desafio</summary>
+
+**Enunciado:** Lançam-se 4 moedas. Qual a probabilidade de sair **pelo menos uma coroa**?
+
+<details>
+<summary>💡 Ver resposta</summary>
+
+$$P(\text{pelo menos 1 coroa}) = 1 - P(\text{nenhuma coroa}) = 1 - P(\text{todas caras}) = 1 - \left(\frac{1}{2}\right)^4 = 1 - \frac{1}{16} = \frac{15}{16} = 93,75\%$$
+
+</details>
+</details>
+
+> **Em resumo:** nesta aula, aprendeste a calcular a probabilidade da **união** de eventos — a probabilidade de **A ou B** acontecerem (pelo menos um). Vimos que o cálculo pode ser feito por **contagem direta** ($P(A \cup B) = \frac{n(A \cup B)}{n(\Omega)}$) ou pela **fórmula fundamental** ($P(A \cup B) = P(A) + P(B) - P(A \cap B)$), que subtrai a interseção para corrigir a **dupla contagem**. Vimos também os **3 casos fundamentais**: **mutuamente exclusivos** ($P(A \cup B) = P(A) + P(B)$), **independentes** ($P(A \cup B) = P(A) + P(B) - P(A) \times P(B)$) e **dependentes** ($P(A \cup B) = P(A) + P(B) - P(A) \times P(B \mid A)$). Por fim, aprendeste a **estratégia do complementar** ($P(A \cup B) = 1 - P(A^c \cap B^c)$), que simplifica muitos problemas com "pelo menos um". Na próxima aula, vamos explorar as **Definições de Probabilidade** — clássica, frequentista e axiomática — e aprofundar a **classificação da Probabilidade**.

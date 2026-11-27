@@ -1,0 +1,237 @@
+# <center>DROP — PARTE 2: SQL SERVER</center>
+
+&emsp;&emsp;&emsp;No SQL Server, o DROP é a **ferramenta mais destrutiva** do banco. Ele remove objetos inteiros de forma permanente — e, como vimos na PARTE 1, não há lixeira, não há "desfazer", não há recuperação sem backup. Nesta parte, vamos ver **cada DROP do SQL Server na prática**: `DROP TABLE`, `DROP SCHEMA`, `DROP INDEX`, `DROP PROCEDURE/FUNCTION` e `DROP USER/LOGIN/ROLE` — além do método gráfico do SSMS.
+
+&emsp;&emsp;&emsp;Antes de começar, um recap rápido do que diferencia o DROP do ALTER:
+
+| Aspecto | ALTER | DROP |
+|---|---|---|
+| **O que faz** | Modifica estrutura existente | Remove objeto inteiro |
+| **Atinge dados?** | Não (exceto DROP COLUMN) | **Sim** (em objetos que contêm dados) |
+| **Pode perder dados?** | Apenas em DROP COLUMN | **Sempre** em DATABASE, TABLE, COLUMN |
+| **Pode ser desfeito?** | Não (sem backup) | Não (sem backup) |
+| **Objeto permanece?** | Sim (apenas modificado) | Não (desaparece completamente) |
+
+&emsp;&emsp;&emsp;**ALTER mantém o objeto. DROP elimina o objeto.** Se o objeto continha dados, os dados são perdidos junto com a estrutura — como demolir uma parede que tinha prateleiras: prateleiras e produtos vão junto.
+
+---
+
+## PARTE 2 — DROP no SQL Server
+
+### DROP TABLE — a demolição da prateleira
+
+&emsp;&emsp;&emsp;O `DROP TABLE` remove uma tabela inteira do banco de dados. Todas as linhas (dados), todas as colunas, todas as constraints, todos os índices, todos os triggers associados — **tudo desaparece**. A tabela deixa de existir.
+
+&emsp;&emsp;&emsp;**Analogia:** não é esvaziar as caixas (DELETE) nem esvaziar a prateleira (TRUNCATE) — é **arrancar a prateleira do armazém**, com tudo que estava nela.
+
+```sql
+-- Remover tabela com verificação de existência
+***DROP TABLE IF EXISTS*** Vendas.Pedidos;
+
+-- Remover uma tabela
+***DROP TABLE*** Vendas.Pedidos;
+
+-- Remover várias tabelas em um único comando
+***DROP TABLE*** Vendas.Pedidos, Vendas.Clientes, RH.Funcionarios;
+```
+
+&emsp;&emsp;&emsp;O **`IF EXISTS`** evita o erro "tabela não existe" quando o objeto já foi removido — o que torna o script **idempotente** (pode rodar quantas vezes quiser sem quebrar). E o uso de **nomes qualificados** (`schema.tabela`) deixa claro qual gaveta está sendo demolida.
+
+&emsp;&emsp;&emsp;**Atenção:** se a tabela for referenciada por uma `FOREIGN KEY` de outra tabela, o DROP é **bloqueado** — você precisa remover a FK primeiro (ou a tabela filha). E se a tabela for referenciada por views, procedures ou código de aplicação, tudo isso **quebra** depois do DROP.
+
+### DROP SCHEMA — a gaveta vazia
+
+&emsp;&emsp;&emsp;O `DROP SCHEMA` remove um schema do banco de dados. **Importante:** o schema só pode ser removido se estiver **completamente vazio** — nenhuma tabela, view, procedure ou função dentro dele. Se houver qualquer objeto, o DROP é bloqueado.
+
+&emsp;&emsp;&emsp;**Analogia:** é como jogar fora uma gaveta do armário — mas só depois de tirar tudo de dentro. Gaveta com pastas não sai do trilho.
+
+```sql
+-- Remover schema com verificação de existência
+***DROP SCHEMA IF EXISTS*** Temporario;
+
+-- Remover schema (bloqueado se houver objetos dentro)
+***DROP SCHEMA*** Temporario;
+```
+
+### DROP INDEX — arrancar o sumário
+
+&emsp;&emsp;&emsp;O `DROP INDEX` remove um índice de uma tabela. Os **dados da tabela permanecem intactos** — apenas a estrutura de aceleração de buscas é removida. As consultas ficarão mais lentas, mas os dados continuam lá.
+
+&emsp;&emsp;&emsp;**Analogia:** é arrancar o sumário do livro — o livro continua completo, só fica mais difícil achar o capítulo.
+
+```sql
+-- Remover um índice simples
+***DROP INDEX*** IX_Clientes_Email ***ON*** Vendas.Clientes;
+
+-- Remover índice com verificação
+***DROP INDEX IF EXISTS*** IX_Clientes_Email ***ON*** Vendas.Clientes;
+```
+
+&emsp;&emsp;&emsp;**Atenção com a PK:** a `PRIMARY KEY` é implementada como índice, mas você não remove ela pelo `DROP INDEX` — o caminho é `***ALTER TABLE*** ... ***DROP CONSTRAINT*** PK_Clientes`. E lembre da distinção da aula de ALTER TABLE: `DROP CONSTRAINT` remove a **regra** (a etiqueta) e mantém os dados; `DROP COLUMN` remove a **coluna inteira** com seus dados.
+
+### DROP PROCEDURE / DROP FUNCTION — o script que some
+
+&emsp;&emsp;&emsp;O `DROP PROCEDURE` e o `DROP FUNCTION` removem o **código armazenado** (procedimento ou função). Os dados nas tabelas permanecem intactos. Apenas o bloco de código desaparece.
+
+```sql
+-- Remover procedure
+***DROP PROCEDURE IF EXISTS*** Vendas.sp_CalcularTotal;
+
+-- Remover função
+***DROP FUNCTION IF EXISTS*** Vendas.fn_CalcularImposto;
+```
+
+### DROP USER / DROP LOGIN / DROP ROLE — revogar as chaves
+
+&emsp;&emsp;&emsp;Três comandos relacionados à **segurança**:
+
+- **DROP USER** — remove um usuário do banco de dados (permissões de acesso);
+- **DROP LOGIN** — remove um login do **servidor** (conta de acesso);
+- **DROP ROLE** — remove um papel/grupo (coleção de permissões).
+
+&emsp;&emsp;&emsp;**Nenhum dado de tabela é perdido.** Apenas contas de acesso e permissões são removidas. **Analogia:** você não demole o armazém — só recolhe as chaves de quem não deve mais entrar.
+
+```sql
+-- Remover usuário do banco
+***DROP USER IF EXISTS*** JoaoSilva;
+
+-- Remover login do servidor
+***DROP LOGIN IF EXISTS*** joao;
+
+-- Remover role do banco
+***DROP ROLE IF EXISTS*** db_auditor;
+```
+
+### DROP DATABASE — demoler o armazém
+
+&emsp;&emsp;&emsp;O `DROP DATABASE` remove o banco inteiro — e, com ele, os arquivos físicos **.mdf** (dados) e **.ldf** (log) do disco. Tudo que estava dentro: schemas, tabelas, índices, procedures, logins do banco — **some**.
+
+&emsp;&emsp;&emsp;Uma exceção famosa: os bancos de **sistema** (`master`, `msdb`, `model`, `tempdb`) não podem simplesmente ser dropados — versões modernas do SQL Server **bloqueiam** o `DROP DATABASE master`, porque sem ele a própria instância não sobe. Mas ainda existem formas de corrompê-lo — por isso os bancos de sistema merecem um respeito especial.
+
+> ⚠️ **IMPORTANTE:** Não existe comando "UNDO DROP" no SQL Server. As únicas formas de recuperar após um DROP são:
+>
+> 1. **Restaurar a partir de um backup** (a única forma segura)
+> 2. **Usar ferramentas de recuperação de terceiros** (caras, sem garantia)
+> 3. **Restaurar de uma réplica** (se você tiver)
+
+### MÉTODO GRÁFICO (SSMS) — DROP
+
+&emsp;&emsp;&emsp;No SSMS, o DROP também pode ser feito sem código. O SSMS, por baixo dos panos, gera e executa o comando `DROP` automaticamente.
+
+**Para dropar um banco:**
+
+1. No Object Explorer, clique com botão direito no banco
+2. Selecione **Delete**
+3. Marque **"Close existing connections"** (se necessário)
+4. Clique em **OK**
+
+**Para dropar uma tabela:**
+
+1. Localize a tabela no Object Explorer
+2. Botão direito → **Delete**
+3. Verifique se há dependências listadas
+4. Clique em **OK**
+
+**Para dropar uma coluna:**
+
+1. Botão direito na tabela → **Design**
+2. Botão direito na coluna → **Delete Column**
+3. Salve a tabela (CTRL + S)
+
+> ⚠️ **Cuidado:** o método gráfico **não mostra o `IF EXISTS`** e pode ser perigoso em tabelas grandes. Em scripts de produção, prefira sempre o comando SQL.
+
+### Tabela-resumo dos DROPs no SQL Server
+
+| Comando | O que remove | Dados somem? | O que sobrevive |
+|---|---|---|---|
+| `DROP DATABASE` | Banco + arquivos .mdf/.ldf | **Sim, tudo** | Apenas um backup |
+| `DROP SCHEMA` | A gaveta (se vazia) | Não (bloqueado se houver objetos) | Os objetos (que impedem o DROP) |
+| `DROP TABLE` | Tabela inteira + índices + triggers | **Sim, todas as linhas** | Backup, FKs dependentes (que bloqueiam) |
+| `DROP INDEX` | A estrutura de aceleração | **Não** | Os dados da tabela |
+| `DROP PROCEDURE/FUNCTION` | O código armazenado | **Não** | Os dados das tabelas |
+| `DROP USER/LOGIN/ROLE` | Contas de acesso e permissões | **Não** | Os dados das tabelas |
+| `DROP CONSTRAINT` (via ALTER) | A regra (etiqueta) | **Não** | Os dados e a coluna |
+
+### Regras e boas práticas (SQL Server)
+
+&emsp;&emsp;&emsp;O comando DROP é a ferramenta mais destrutiva do SQL Server. Use-o com **extremo respeito**. Sempre:
+
+- ✅ **Verifique** o nome do objeto duas vezes;
+- ✅ **Faça backup** antes de qualquer DROP em produção;
+- ✅ **Teste** em ambiente de desenvolvimento primeiro;
+- ✅ **Use** `IF EXISTS` para evitar erros desnecessários;
+- ✅ **Documente** o motivo do DROP (quem, quando, por quê).
+
+&emsp;&emsp;&emsp;Lembre-se: **não existe "ctrl+z" no banco de dados**.
+
+## Exercícios
+
+<details><summary>No SQL Server, qual comando remove a tabela `Vendas.Pedidos` de forma **segura contra erro de objeto inexistente**?</summary>
+
+A) DELETE FROM Vendas.Pedidos<br>
+B) DROP TABLE IF EXISTS Vendas.Pedidos<br>
+C) DROP TABLE Vendas.Pedidos GO<br>
+D) TRUNCATE TABLE IF EXISTS Vendas.Pedidos<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**B** — o `DROP TABLE IF EXISTS` remove a tabela com verificação de existência, tornando o script idempotente. O DELETE (A) apaga linhas, não a tabela; o C quebra se a tabela já não existir; o TRUNCATE (D) esvazia a prateleira, não a demole.
+</details></details>
+
+<details><summary>Você tenta executar `DROP SCHEMA Temporario` e o SQL Server **bloqueia** a operação. Qual a explicação?</summary>
+
+A) O schema precisa de permissão de ADMIN<br>
+B) O schema só pode ser removido se estiver completamente vazio — há algum objeto dentro dele<br>
+C) Schemas nunca podem ser removidos no SQL Server<br>
+D) Falta usar o comando GO depois do DROP SCHEMA<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**B** — no SQL Server, o `DROP SCHEMA` só funciona com a gaveta **completamente vazia**: nenhuma tabela, view, procedure ou função dentro dela. Se houver qualquer objeto, o DROP é bloqueado. A alternativa D é o erro clássico: o GO separa batches, mas não resolve bloqueio de objetos.
+</details></details>
+
+<details><summary>Após executar `DROP INDEX IX_Clientes_Email ON Vendas.Clientes`, o que acontece com a tabela?</summary>
+
+A) A tabela inteira é removida<br>
+B) Os dados continuam intactos, mas as consultas por Email ficam mais lentas<br>
+C) Os dados são apagados, mas a tabela continua<br>
+D) A constraint PK é removida junto<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**B** — o `DROP INDEX` remove apenas a estrutura de aceleração: os **dados permanecem intactos**, apenas as consultas ficam mais lentas. E a PK não sai pelo DROP INDEX — ela é removida via `ALTER TABLE ... DROP CONSTRAINT`.
+</details></details>
+
+<details><summary>Qual comando remove o **login do servidor** sem afetar os dados de nenhuma tabela?</summary>
+
+A) DROP USER IF EXISTS joao<br>
+B) DROP LOGIN IF EXISTS joao<br>
+C) DROP ROLE IF EXISTS joao<br>
+D) DROP TABLE IF EXISTS joao<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**B** — o `DROP LOGIN` remove a conta de acesso **do servidor**. O `DROP USER` (A) remove as permissões de acesso **ao banco**, e o `DROP ROLE` (C) remove um papel/grupo de permissões. Nos três casos, **nenhum dado de tabela é perdido** — apenas contas de acesso e permissões são removidas.
+</details></details>
+
+<details><summary>Um DROP foi executado por engano em produção. Qual é a **única forma segura** de recuperação?</summary>
+
+A) Executar ROLLBACK no banco<br>
+B) Usar o método gráfico do SSMS para reverter<br>
+C) Restaurar a partir de um backup<br>
+D) Executar o CREATE TABLE novamente e recriar os dados de memória<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**C** — não existe "UNDO DROP" no SQL Server. A única forma segura é **restaurar a partir de um backup**; ferramentas de terceiros são caras e sem garantia, e réplica é um extra, não uma promessa. Por isso: backup antes de qualquer DROP em produção, teste em dev e documentação do motivo — e nunca se esqueça: não existe "ctrl+z" no banco de dados.
+</details></details>
+
+---
+
+> "`DROP` no SQL Server é a demolição planejada: cada comando derruba um objeto — a prateleira (TABLE), a gaveta (SCHEMA), o sumário (INDEX), o script (PROCEDURE) ou a chave (LOGIN/USER) — e só o backup devolve o que foi demolido. Porque no banco de dados não existe ctrl+z: existe verificação, IF EXISTS e respeito ao botão de executar."
+```

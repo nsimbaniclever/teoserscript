@@ -1,0 +1,366 @@
+---
+title: "Desfazendo o Esvaziamento: TRUNCATE e Transações no MySQL, SQL Server e PostgreSQL"
+description: "Aula sobre TRUNCATE dentro de transações: por que o MySQL confirma o truncate na hora (commit implícito), enquanto SQL Server e PostgreSQL permitem desfazer com ROLLBACK — e os extras exclusivos de cada um."
+
+references:
+  - author: "Oracle / MySQL Documentation"
+    title: "TRUNCATE TABLE Statement — MySQL 8.0 Reference Manual"
+    url: "https://dev.mysql.com/doc/refman/8.0/en/truncate-table.html"
+  - author: "Microsoft Documentation"
+    title: "TRUNCATE TABLE (Transact-SQL) — SQL Server"
+    url: "https://learn.microsoft.com/en-us/sql/t-sql/statements/truncate-table-transact-sql"
+  - author: "PostgreSQL Documentation"
+    title: "TRUNCATE — PostgreSQL 17 Documentation"
+    url: "https://www.postgresql.org/docs/current/sql-truncate.html"
+---
+
+# <center>TRUNCATE E TRANSAÇÕES</center>
+
+## O Que Acontece Quando o TRUNCATE Entra Numa Transação?
+
+&emsp;&emsp;&emsp;Nas aulas anteriores vimos o `TRUNCATE TABLE` como o comando que **esvazia a prateleira inteira de uma vez** — mais rápido que o `DELETE` sem `WHERE`, com o contador zerado. Mas falta a pergunta que separa o operador de armazém experiente do novato: **se eu esvaziar a prateleira e me arrepender, dá para desfazer?**
+
+&emsp;&emsp;&emsp;A resposta depende de uma instituição que o banco de dados tem desde a aula de DML: a **transação**. Ela funciona como o expediente do armazém:
+
+- `BEGIN` (ou `START TRANSACTION`) — **abre o turno**. A partir daqui, tudo o que acontecer fica registrado num livro de ocorrências *provisório*;
+- `COMMIT` — **assinatura no livro**. Tudo que aconteceu no turno vira permanente;
+- `ROLLBACK` — **rasura o livro**. Tudo que aconteceu no turno volta a ser como era antes do `BEGIN`.
+
+&emsp;&emsp;&emsp;O detalhe é que o `TRUNCATE TABLE` é um comando **DDL**, e cada SGBD trata DDL dentro da transação de um jeito diferente. A pergunta central desta aula — *posso desfazer um TRUNCATE?* — tem uma resposta diferente para cada um dos três:
+
+| SGBD | TRUNCATE dentro de uma transação pode ser desfeito? | Por quê |
+|---|---|---|
+| **MySQL** | ❌ **Não** — o truncate confirma sozinho na hora | **Commit implícito**: DDL dispara um `COMMIT` automático antes e depois |
+| **SQL Server** | ✅ **Sim** — `ROLLBACK` devolve as linhas | O TRUNCATE é registrado no log de transação (log mínimo, mas registrado) |
+| **PostgreSQL** | ✅ **Sim** — e com extras: `SAVEPOINT`, multi-truncate atômico | DDL é transacional de verdade: tudo vive dentro da transação |
+
+&emsp;&emsp;&emsp;Essa é uma das diferenças mais perigosas entre os três SGBDs — e é o tema desta aula. Vamos a elas.
+
+---
+
+## TRUNCATE e Transações no MySQL
+
+### O commit implícito
+
+&emsp;&emsp;&emsp;No MySQL, comandos DDL (`CREATE`, `ALTER`, `DROP`, `TRUNCATE`...) disparam um **commit implícito**: antes de executar o comando, o servidor **confirma sozinho** a transação aberta. O resultado prático é brutal: **o TRUNCATE nunca fica "pendurado" numa transação** — ele vira permanente no instante em que é executado.
+
+&emsp;&emsp;&emsp;Vamos provar com o experimento decisivo, no banco `livraria`:
+
+```sql
+-- Cenário: 120 pedidos na tabela
+***SELECT*** COUNT(*) ***FROM*** Pedidos;
+-- +----------+
+-- | COUNT(*) |
+-- +----------+
+-- |      120 |
+-- +----------+
+
+***START TRANSACTION***;          -- abre o turno
+
+***TRUNCATE TABLE*** Pedidos;     -- esvazia a prateleira...
+
+***SELECT*** COUNT(*) ***FROM*** Pedidos;
+-- +----------+
+-- | COUNT(*) |
+-- +----------+
+-- |        0 |                 -- ... e já está confirmado
+
+***ROLLBACK***;                    -- tentando rasurar o livro...
+
+***SELECT*** COUNT(*) ***FROM*** Pedidos;
+-- +----------+
+-- | COUNT(*) |
+-- +----------+
+-- |        0 |                 -- as 120 linhas NÃO voltaram
+-- +----------+
+```
+
+<details>
+  <summary>Ver o resultado passo a passo</summary>
+
+```text
+mysql> START TRANSACTION;
+Query OK, 0 rows affected (0.00 sec)
+
+mysql> TRUNCATE TABLE Pedidos;
+Query OK, 0 rows affected (0.04 sec)
+
+mysql> ROLLBACK;
+Query OK, 0 rows affected (0.00 sec)   -- executa em silêncio, sem desfazer nada
+
+mysql> SELECT COUNT(*) FROM Pedidos;
++----------+
+| COUNT(*) |
++----------+
+|        0 |                          -- as 120 linhas foram PERDIDAS
++----------+
+```
+
+&emsp;&emsp;&emsp;O detalhe mais traiçoeiro: **nenhum erro é lançado**. O `ROLLBACK` executa, responde "Query OK" e não desfaz nada — porque não havia mais nada pendente para desfazer. O truncate já se confirmou sozinho, dentro dele mesmo.
+</details>
+
+### Por que o MySQL faz isso?
+
+&emsp;&emsp;&emsp;A razão é a mecânica interna do `TRUNCATE TABLE` que vimos na aula anterior: no MySQL, o truncate é implementado como um **`DROP TABLE` + `CREATE TABLE` disfarçados**. E `DROP` e `CREATE` são DDL — que, por design do MySQL, vivem **fora** do controle transacional do DML. O dicionário de dados (a lista de prateleiras) é alterado direto, sem livro provisório.
+
+&emsp;&emsp;&emsp;Consequências práticas:
+
+- **`ROLLBACK` não recupera** as linhas truncadas — só o backup;
+- **Não é preciso nem ter abrido transação**: o truncate confirma sozinho de qualquer forma;
+- Se havia **outras operações pendentes** na transação, o truncate confirma **todas elas junto** — o commit implícito que antecede o DDL "assina" tudo que veio antes.
+
+> ⚠️ **Sem UNDO:** no MySQL, se você truncar por engano, não há `ROLLBACK` que salve — só o backup. Cada `TRUNCATE TABLE` digitado no MySQL precisa ser tratado como permanente no instante do Enter.
+
+---
+
+## TRUNCATE e Transações no SQL Server
+
+### Transacional de verdade
+
+&emsp;&emsp;&emsp;No SQL Server, a história é outra: o `TRUNCATE TABLE` é registrado no **log de transação** (com log mínimo, mas registrado — as páginas de dados são desalocadas, não o conteúdo apagado linha a linha). Isso significa que ele **respeita a transação aberta**: enquanto o `COMMIT` não vier, o `ROLLBACK` devolve tudo.
+
+&emsp;&emsp;&emsp;O mesmo experimento, agora no SQL Server:
+
+```sql
+-- Cenário: 120 pedidos na tabela
+***BEGIN TRANSACTION***;          -- abre o turno
+
+***TRUNCATE TABLE*** Vendas.Pedidos;   -- esvazia a prateleira...
+
+***SELECT*** COUNT(*) ***FROM*** Vendas.Pedidos;
+-- (retorna 0 — mas só dentro da sua transação)
+
+***ROLLBACK***;                    -- rasura o livro...
+
+***SELECT*** COUNT(*) ***FROM*** Vendas.Pedidos;
+-- (retorna 120 — as linhas VOLTARAM)
+```
+
+<details>
+  <summary>Ver o resultado passo a passo</summary>
+
+```text
+1> BEGIN TRANSACTION;
+2> TRUNCATE TABLE Vendas.Pedidos;
+3> SELECT COUNT(*) FROM Vendas.Pedidos;
+   (retorna 0)
+4> ROLLBACK;
+5> SELECT COUNT(*) FROM Vendas.Pedidos;
+   (retorna 120)                  -- as 120 linhas voltaram intactas
+```
+
+&emsp;&emsp;&emsp;O `ROLLBACK` devolve não só as linhas, mas o **estado da tabela**: identidade (`IDENTITY`), estatísticas e a própria estrutura. Como se o truncate nunca tivesse acontecido.
+</details>
+
+### O efeito espelho do COMMIT
+
+&emsp;&emsp;&emsp;E funciona nos dois sentidos: se o experimento terminar com `COMMIT` em vez de `ROLLBACK`, o truncate vira permanente **para todos os efeitos** — com a velocidade do truncate, não do delete.
+
+```sql
+***BEGIN TRANSACTION***;
+
+***TRUNCATE TABLE*** Vendas.Pedidos;
+
+***COMMIT***;                      -- agora sim: permanente, para sempre
+```
+
+### A pegadinha do erro dentro da transação
+
+&emsp;&emsp;&emsp;Cuidado com um detalhe que pega muita gente: se dentro da transação o truncate **falha por causa de FK** (a regra que vimos na aula anterior — recusa se a tabela filha tem linhas), o erro **não desfaz automaticamente** a transação. O que veio **antes** do erro permanece pendente — e um `COMMIT` descuidado na sequência confirma tudo junto:
+
+```sql
+***BEGIN TRANSACTION***;
+
+***UPDATE*** Vendas.Clientes ***SET*** Nome = 'Teste' ***WHERE*** ID = 1;  -- pendente
+
+***TRUNCATE TABLE*** Vendas.Pedidos;   -- ❌ ERRO: filha com linhas (referenciada por FK)
+
+-- se o código segue em frente e executa COMMIT...
+***COMMIT***;                          -- o UPDATE acima é confirmado junto!
+```
+
+&emsp;&emsp;&emsp;Por isso a boa prática em código é sempre **tratar o erro** (`TRY...CATCH` / `@@ERROR`) e decidir conscientemente entre `COMMIT` e `ROLLBACK`. Uma transação com erro ignorado é uma transação confirmada pela metade.
+
+---
+
+## TRUNCATE e Transações no PostgreSQL
+
+### Transacional — com os extras exclusivos
+
+&emsp;&emsp;&emsp;No PostgreSQL, o `TRUNCATE TABLE` é transacional como no SQL Server — mas com os recursos extras do PostgreSQL, onde **até o DDL vive dentro da transação**. O experimento básico se comporta como o do SQL Server:
+
+```sql
+***BEGIN***;
+
+***TRUNCATE TABLE*** pedidos;
+
+***SELECT*** count(*) ***FROM*** pedidos;
+-- count
+-- -------
+--      0
+
+***ROLLBACK***;
+
+***SELECT*** count(*) ***FROM*** pedidos;
+-- count
+-- -------
+--    120   -- as linhas voltaram
+```
+
+### O extras: ROLLBACK TO SAVEPOINT desfaz só o truncate
+
+&emsp;&emsp;&emsp;O primeiro extra exclusivo do PostgreSQL (e do SQL Server, que também tem `SAVEPOINT`) é a **rasura parcial**: com `SAVEPOINT`, dá para desfazer **só o truncate** e manter o que veio antes:
+
+```sql
+***BEGIN***;
+
+***INSERT INTO*** auditoria (evento) ***VALUES*** ('início do maintenance');  -- pendente
+
+***SAVEPOINT*** antes_truncate;
+
+***TRUNCATE TABLE*** pedidos;                 -- esvazia a prateleira...
+
+***ROLLBACK TO*** antes_truncate;             -- desfaz SÓ o truncate
+
+***SELECT*** count(*) ***FROM*** pedidos;
+-- count
+-- -------
+--    120   -- linhas intactas
+
+***SELECT*** count(*) ***FROM*** auditoria;      -- o INSERT antes do savepoint continua pendente
+-- count
+-- -------
+--      1
+
+***COMMIT***;                                  -- confirma o INSERT, mantém os 120 pedidos
+```
+
+&emsp;&emsp;&emsp;No MySQL esse fluxo é impossível: o `SAVEPOINT` também não sobrevive ao commit implícito disparado pelo truncate.
+
+### O extra: RESTART IDENTITY é transacional
+
+&emsp;&emsp;&emsp;O segundo extra: no PostgreSQL, a cláusula `RESTART IDENTITY` (que zera as sequências das colunas identity/serial, como vimos na aula de TRUNCATE) **também entra na transação**. Se o `ROLLBACK` vier, a sequência volta ao valor anterior junto com as linhas:
+
+```sql
+***BEGIN***;
+
+***TRUNCATE TABLE*** pedidos ***RESTART IDENTITY***;   -- zera a sequência
+
+***ROLLBACK***;                                      -- a sequência volta também
+
+***INSERT INTO*** pedidos (cliente_id) ***VALUES*** (42) ***RETURNING*** id;
+-- id
+-- ----
+-- 121  -- continua de onde parava, NÃO reinicia em 1
+```
+
+&emsp;&emsp;&emsp;Compare com o MySQL: lá, o truncate reinicia o `AUTO_INCREMENT` **na hora, de forma permanente** — não há rollback que devolva nem as linhas nem o contador.
+
+### O extra: multi-truncate atômico na transação
+
+&emsp;&emsp;&emsp;Na aula de TRUNCATE + FOREIGN KEY vimos que o PostgreSQL sugere truncar **a cadeia inteira de uma vez** (`TRUNCATE pedidos, clientes`). Dentro de uma transação, isso ganha um refinamento: o multi-truncate é **atômico** — ou truncada toda a lista, ou nada é truncado:
+
+```sql
+***BEGIN***;
+
+***TRUNCATE TABLE*** pedidos, clientes ***RESTART IDENTITY***;
+
+***ROLLBACK***;   -- as DUAS tabelas voltam completas, e as DUAS sequências também
+```
+
+&emsp;&emsp;&emsp;Contraste com o MySQL: lá, cada `TRUNCATE TABLE` confirma **por si** (commit implícito). Se você truncar três tabelas e o script quebrar na segunda, a primeira **já foi perdida** — não há como agrupar os truncates numa única transação "tudo ou nada".
+
+---
+
+## Regras e boas práticas (vale para os três)
+
+- **Nunca teste TRUNCATE em produção no MySQL** — o commit implícito não perdoa: `ROLLBACK`, `SAVEPOINT`, nada salva. Teste em dev, replique com backup.
+- **No SQL Server e no PostgreSQL, o padrão de segurança é** `BEGIN` → `TRUNCATE` → `SELECT COUNT(*)` (conferir) → só então `COMMIT`. Se algo parecer errado, `ROLLBACK` devolve tudo.
+- **DDL primeiro, DML depois** — dentro da transação, prefira fazer os truncates no início e as operações DML depois: se algo falhar, dá para desfazer o conjunto inteiro (no SQL Server e no PostgreSQL).
+- **No MySQL, trate todo TRUNCATE como permanente** — a única rede é o backup. Se o objetivo é "esvaziar mas poder desfazer", use `DELETE FROM tabela;` (transacional de verdade) — mais lento, mas reversível.
+- **SAVEPOINT para o plano B** — antes de um truncate arriscado no SQL Server ou no PostgreSQL, crie um `SAVEPOINT`. Se o truncate revelar um problema, `ROLLBACK TO` desfaz só ele.
+
+## Comparativo final: TRUNCATE nas transações
+
+| Aspecto | MySQL | SQL Server | PostgreSQL |
+|---|---|---|---|
+| TRUNCATE dentro de transação pode ser desfeito? | ❌ Não (commit implícito) | ✅ Sim (`ROLLBACK` devolve) | ✅ Sim (`ROLLBACK` devolve) |
+| Por quê | Mecânica DROP + CREATE, fora do controle transacional | Registrado no log de transação (log mínimo) | DDL transacional de verdade |
+| Erro no meio da transação | Confirma o que veio antes (commit implícito) | Não desfaz sozinho — exige tratamento (TRY/CATCH) | Não desfaz sozinho — exige tratamento |
+| `SAVEPOINT` antes do truncate | ❌ Inútil (o commit implícito destrói o savepoint) | ✅ Funciona | ✅ Funciona |
+| `RESTART IDENTITY` transacional? | — (AUTO_INCREMENT reinicia na hora, permanente) | — (DBCC CHECKIDENT é separado) | ✅ Sim — rollback devolve a sequência |
+| Multi-truncate atômico na transação | ❌ Cada truncate confirma por si | ❌ Um por comando (mas na mesma transação) | ✅ `TRUNCATE t1, t2, t3` — tudo ou nada |
+| Rede de segurança | **Backup** | Transação + backup | Transação + backup |
+
+&emsp;&emsp;&emsp;Repare no padrão que atravessa as últimas três aulas: **MySQL prioriza a velocidade bruta e paga com a irreversibilidade** (commit implícito, FK recusada mesmo vazia, contador permanente). **SQL Server e PostgreSQL priorizam o controle** — e pagam com um pouco de complexidade a mais no manejo das transações. Saber em qual lado do balanço o seu projeto está é o que separa quem usa `TRUNCATE` de quem entende `TRUNCATE`.
+
+## Exercícios
+
+<details><summary>No **MySQL**, você executa `START TRANSACTION;`, depois `TRUNCATE TABLE Pedidos;` e, por fim, `ROLLBACK;`. Quantas linhas restam na tabela Pedidos?</summary>
+
+A) As linhas voltam — o ROLLBACK desfaz o truncate<br>
+B) Zero — o truncate confirmou sozinho na hora<br>
+C) As linhas voltam, mas o AUTO_INCREMENT continua zerado<br>
+D) O ROLLBACK retorna um erro e a transação fica aberta<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**B** — Zero. No MySQL, o TRUNCATE dispara um commit implícito: ele se confirma sozinho no instante da execução. O ROLLBACK executa em silêncio, sem erro, mas não desfaz nada — as linhas só voltariam de um backup.
+</details></details>
+
+<details><summary>Que detalhe torna o cenário anterior **mais perigoso** do que parece?</summary>
+
+A) O TRUNCATE retorna erro quando está dentro de transação<br>
+B) O ROLLBACK retorna erro, avisando que não desfez nada<br>
+C) Nenhum erro é lançado — o ROLLBACK executa em silêncio, sem desfazer nada<br>
+D) O MySQL executa o ROLLBACK duas vezes automaticamente<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**C** — O ROLLBACK responde "Query OK" mesmo sem ter nada para desfazer. Nenhum erro alerta que o truncate já se confirmou — é por isso que o cenário pega operadores de surpresa.
+</details></details>
+
+<details><summary>No **SQL Server**, dentro de uma transação, o `TRUNCATE TABLE` falha porque a tabela pai é referenciada por uma FK com a filha populada. O que acontece com o `UPDATE` executado **antes** do truncate?</summary>
+
+A) É desfeito automaticamente pelo erro<br>
+B) Permanece pendente — e um COMMIT descuidado o confirma junto<br>
+C) Nunca chegou a ser executado<br>
+D) É convertido em ROLLBACK automático<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**B** — O erro não desfaz automaticamente a transação: o UPDATE anterior continua pendente. Se o código executa COMMIT sem tratar o erro (TRY/CATCH ou @@ERROR), o UPDATE é confirmado junto — transação confirmada pela metade.
+</details></details>
+
+<details><summary>No **PostgreSQL**, você executa `BEGIN; INSERT INTO auditoria VALUES ('inicio'); SAVEPOINT sp1; TRUNCATE TABLE pedidos; ROLLBACK TO sp1;`. O que acontece com a tabela pedidos e com o INSERT na auditoria?</summary>
+
+A) Ambos são desfeitos<br>
+B) Ambos são confirmados<br>
+C) O truncate é desfeito (as linhas voltam) e o INSERT anterior permanece pendente<br>
+D) O rollback falha — SAVEPOINT não sobrevive ao TRUNCATE<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**C** — O ROLLBACK TO sp1 desfaz só o truncate (as linhas voltam), enquanto o INSERT executado antes do SAVEPOINT permanece pendente na transação. No MySQL esse fluxo seria impossível: o commit implícito destruiria o savepoint.
+</details></details>
+
+<details><summary>No **PostgreSQL**, dentro de uma transação, você executa `TRUNCATE TABLE pedidos, clientes RESTART IDENTITY;` seguido de `ROLLBACK;`. O que o rollback devolve?</summary>
+
+A) Só as linhas das duas tabelas; as sequências ficam zeradas<br>
+B) As linhas E as sequências das duas tabelas — o RESTART IDENTITY é transacional<br>
+C) Nada — o multi-truncate se confirma sozinho<br>
+D) Só as linhas de pedidos; clientes fica vazia<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**B** — No PostgreSQL, o RESTART IDENTITY também entra na transação: o rollback devolve as linhas das duas tabelas E os valores das sequências. Além disso, o multi-truncate é atômico — ou ambas as tabelas são truncadas, ou nenhuma. No MySQL, cada truncate confirma por si, e o AUTO_INCREMENT reinicia de forma permanente.
+</details></details>
+
+---
+
+> "`TRUNCATE TABLE` dentro da transação revela a alma de cada SGBD: o MySQL confirma sozinho na hora — velocidade bruta, sem volta; o SQL Server e o PostgreSQL registram o esvaziamento no livro provisório do turno e deixam o `ROLLBACK` rasurar tudo — até a sequência, até o dominó de tabelas. Truncar sem saber em qual mundo você está é apostar sem conhecer as regras do jogo."

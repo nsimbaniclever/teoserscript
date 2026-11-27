@@ -1,0 +1,400 @@
+---
+title: "Esvaziando com Restrições: TRUNCATE e FOREIGN KEY no MySQL, SQL Server e PostgreSQL"
+description: "Aula sobre a interação entre TRUNCATE e FOREIGN KEY nos três principais SGBDs: por que o truncate é bloqueado quando há chaves estrangeiras, o comportamento de cada SGBD e os caminhos seguros para contornar o bloqueio."
+references:
+  - author: "Oracle / MySQL Documentation"
+    title: "TRUNCATE TABLE Statement — MySQL 8.0 Reference Manual"
+    url: "https://dev.mysql.com/doc/refman/8.0/en/truncate-table.html"
+  - author: "Microsoft Documentation"
+    title: "TRUNCATE TABLE (Transact-SQL) — SQL Server"
+    url: "https://learn.microsoft.com/en-us/sql/t-sql/statements/truncate-table-transact-sql"
+  - author: "PostgreSQL Documentation"
+    title: "TRUNCATE — PostgreSQL 17 Documentation"
+    url: "https://www.postgresql.org/docs/current/sql-truncate.html"
+---
+
+# <center>TRUNCATE + FOREIGN KEY</center>
+
+## O Que Acontece Quando o TRUNCATE Encontra uma FOREIGN KEY?
+
+&emsp;&emsp;&emsp;Na aula anterior vimos que o `TRUNCATE` **esvazia a prateleira inteira de uma
+vez**: mais rápido que o `DELETE`, log mínimo e sem fila de gatilhos. Mas essa
+velocidade tem um limite — e esse limite se chama **FOREIGN KEY**.
+
+&emsp;&emsp;&emsp;Pense na analogia do armazém: se a prateleira `Clientes` tem **etiquetas
+amarradas** às caixas da prateleira `Pedidos` (cada pedido aponta para um
+cliente), esvaziar a prateleira de clientes de repente deixa cada etiqueta de
+pedido **apontando para uma caixa que não existe mais**. É o mesmo problema da
+aula de `DROP TABLE` — e a resposta do banco é a mesma: **bloquear**.
+
+&emsp;&emsp;&emsp;A questão é que **cada SGBD decide o bloqueio de um jeito diferente** — e essa
+é uma das maiores armadilhas de quem troca de banco. Vamos ver os três.
+
+## A regra geral, antes das diferenças
+
+| Situação | O que o banco faz |
+|---|---|
+| Tabela truncada **não referencia** ninguém e ninguém a referencia | `TRUNCATE` funciona normalmente |
+| Tabela truncada é **filha** (tem FK apontando para outra tabela) | Normalmente funciona — truncar filhos não quebra ninguém |
+| Tabela truncada é **pai** (outra tabela tem FK apontando para ela) | Depende do SGBD — aí está a diferença |
+
+&emsp;&emsp;&emsp;O problema é sempre **truncar a tabela pai**. Vamos detalhar cada SGBD.
+
+---
+
+## TRUNCATE + FOREIGN KEY no MySQL
+
+### O bloqueio: erro 1701
+
+&emsp;&emsp;&emsp;No MySQL (InnoDB), o `TRUNCATE TABLE` é **recusado sempre que existe
+qualquer FK apontando para a tabela** — mesmo que a tabela filha esteja
+**completamente vazia**:
+
+```sql
+***TRUNCATE TABLE*** Clientes;
+```
+
+<details>
+  <summary>Ver o resultado</summary>
+
+```text
+ERROR 1701 (42000): Cannot truncate a table referenced in a
+foreign key constraint (`livraria`.`Pedidos`, CONSTRAINT `fk_pedidos_cliente`)
+```
+</details>
+
+&emsp;&emsp;&emsp;Repare no detalhe cruel: **o MySQL recusa mesmo com `Pedidos` vazia**.
+Não importa se há zero linhas referenciando — a existência da constraint já
+bloqueia. Isso vem da mecânica interna do truncate, que vimos na aula anterior:
+o InnoDB implementa o `TRUNCATE` como **DROP + CREATE interno** — e o `DROP`
+de uma tabela com FK dependente é proibido.
+
+### O contorno clássico: SET FOREIGN_KEY_CHECKS
+
+```sql
+***SET FOREIGN_KEY_CHECKS*** = 0;
+
+***TRUNCATE TABLE*** Pedidos;
+***TRUNCATE TABLE*** Clientes;
+
+***SET FOREIGN_KEY_CHECKS*** = 1;
+```
+
+&emsp;&emsp;&emsp;O `SET FOREIGN_KEY_CHECKS = 0` **suspende a verificação das FKs para a
+sessão atual** — e o truncate passa. A ordem importa: esvazie primeiro as
+tabelas **filhas**, depois as **pais**, para que o estado seja consistente
+quando a verificação voltar (na verdade, com a verificação desligada o MySQL
+sequer revalida o que ficou lá dentro — quem garante a ordem correta é você).
+
+> ⚠️ **Atenção:** esse contorno é o mesmo que o material da aula de TRUNCATE
+> apresentou — e o aviso é o mesmo. Desligar `FOREIGN_KEY_CHECKS` desliga a
+> fiscalização **de todas as FKs da sessão**, não só a do truncate em
+> questão. Num `TRUNCATE` isso é aceitável (a prateleira fica vazia, então
+> não há etiquetas apontando para nada). Num `DELETE` seletivo, é um risco
+> real de órfãos.
+
+### O caminho "honesto": DELETE em vez de TRUNCATE
+
+```sql
+***DELETE FROM*** Pedidos;
+***DELETE FROM*** Clientes;
+```
+
+&emsp;&emsp;&emsp;O `DELETE` passa pela verificação normal das FKs (e por isso exige a
+ordem correta: filhas antes das pais). A troca é pagar com **velocidade e
+log** — o `DELETE` escreve cada linha no log e não reinicia o `AUTO_INCREMENT`:
+
+| Aspecto | `TRUNCATE` com FK desligada | `DELETE` na ordem certa |
+|---|---|---|
+| Velocidade | Rápido (log mínimo) | Mais lento (linha a linha) |
+| `AUTO_INCREMENT` | Reinicia em 1 | Continua de onde parou |
+| Verificação de FK | Suspensa (sessão) | Ativa e respeitada |
+| Transação | **Commit implícito** — não há ROLLBACK | Transacional de verdade |
+
+&emsp;&emsp;&emsp;E lembre do commit implícito: se você errou o que truncou, **não há
+ROLLBACK que salve — só o backup**.
+
+---
+
+## TRUNCATE + FOREIGN KEY no SQL Server
+
+### A regra: bloqueia só se houver linhas na tabela filha
+
+&emsp;&emsp;&emsp;O SQL Server tem a regra **mais generosa dos três**: o `TRUNCATE TABLE`
+é recusado **apenas se a tabela pai é referenciada por uma FK e a tabela
+filha contém linhas**:
+
+```sql
+-- Pedidos está VAZIA:
+***TRUNCATE TABLE*** Clientes;
+```
+
+<details>
+  <summary>Ver o resultado (com Pedidos vazia)</summary>
+
+```text
+Commands completed successfully.
+```
+</details>
+
+```sql
+-- Pedidos tem LINHAS:
+***TRUNCATE TABLE*** Clientes;
+```
+
+<details>
+  <summary>Ver o resultado (com Pedidos populada)</summary>
+
+```text
+Msg 4712, Level 16, State 1, Line 1
+Cannot truncate table 'Clientes' because it is being referenced
+by a FOREIGN KEY constraint.
+```
+</details>
+
+&emsp;&emsp;&emsp;A lógica é elegante: se não há linhas na filha, não há etiqueta
+apontando para caixa nenhuma — esvaziar o pai não quebra nada. A verificação
+é **dinâmica**, baseada no conteúdo, não na existência da constraint.
+
+&emsp;&emsp;&emsp;E o contraste com o MySQL continua: no SQL Server o `TRUNCATE` é
+**transacional de verdade** — se o truncate estiver numa transação, o
+`ROLLBACK` devolve as linhas:
+
+```sql
+***BEGIN TRANSACTION***;
+***TRUNCATE TABLE*** Clientes;
+***ROLLBACK***;
+
+-- As linhas voltaram. A prateleira nunca foi realmente esvaziada.
+```
+
+### A única exceção: FK com referência à própria tabela
+
+&emsp;&emsp;&emsp;Existe um caso em que o SQL Server recusa o truncate **mesmo com a
+tabela filha vazia**: quando a tabela referencia **a si mesma** (auto-relação,
+como `Funcionarios.GerenteID -> Funcionarios.ID`). Aí não há ordem de
+esvaziamento possível — a filha é a própria pai.
+
+### O caminho alternativo
+
+&emsp;&emsp;&emsp;Quando o bloqueio acontecer, os caminhos são os mesmos dos outros SGBDs:
+esvaziar a **filha primeiro** (por truncate ou delete), ou trocar o
+`TRUNCATE` do pai por um `DELETE`:
+
+```sql
+***TRUNCATE TABLE*** Pedidos;   -- filha primeiro
+***TRUNCATE TABLE*** Clientes;  -- agora o pai passa
+
+-- ou, se preferir não mexer na filha:
+***DELETE FROM*** Clientes;      -- DELETE passa pela verificação normal
+```
+
+---
+
+## TRUNCATE + FOREIGN KEY no PostgreSQL
+
+### O bloqueio: erro 0A000
+
+&emsp;&emsp;&emsp;O PostgreSQL segue a filosofia mais rígida, parecida com o MySQL: o
+`TRUNCATE` de uma tabela pai é **recusado sempre que qualquer FK a referencia**
+— mas, diferente do MySQL, ele **diz o que fazer**:
+
+```sql
+***TRUNCATE TABLE*** clientes;
+```
+
+<details>
+  <summary>Ver o resultado</summary>
+
+```text
+ERROR: cannot truncate a table referenced in a foreign key constraint
+DETAIL: Table "pedidos" references "clientes".
+HINT: Truncate table "pedidos" at the same time, or use TRUNCATE ... CASCADE.
+```
+</details>
+
+&emsp;&emsp;&emsp;Repare nas três partes da mensagem: o **ERRO** (não pode), o **DETAIL**
+(quem bloqueia — `pedidos` referencia `clientes`) e o **HINT** (o que fazer).
+O PostgreSQL é o mais educado dos três: além de bloquear, ensina a saída.
+
+### A saída 1: o multi-truncate
+
+&emsp;&emsp;&emsp;O PostgreSQL tem o **multi-truncate exclusivo** — e é exatamente ele a
+resposta que o HINT sugere: truncar pai e filhos **no mesmo comando**:
+
+```sql
+***TRUNCATE TABLE*** pedidos, clientes;
+```
+
+&emsp;&emsp;&emsp;Num único comando atômico, a prateleira dos pedidos e a dos clientes
+esvaziam juntas — nenhum instante tem etiqueta órfã, então a FK não reclama.
+Basta listar **todas** as tabelas da cadeia: se `pagamentos` referencia
+`pedidos`, o comando vira `TRUNCATE pedidos, clientes, pagamentos`.
+
+### A saída 2: CASCADE — com muita atenção
+
+```sql
+***TRUNCATE TABLE*** clientes ***CASCADE***;
+```
+
+<details>
+  <summary>Ver o resultado</summary>
+
+```text
+NOTICE: truncate cascades to table "pedidos"
+TRUNCATE TABLE
+```
+</details>
+
+&emsp;&emsp;&emsp;O `CASCADE` percorre **toda a cadeia de dependências** e trunca cada
+tabela filha automaticamente — o `NOTICE` mostra o dominó. É prático, mas tem
+o risco do dominó: se `clientes` também for referenciada por uma tabela que
+**você não quis esvaziar**, o `CASCADE` esvazia ela também. Por isso o
+PostgreSQL também oferece o inverso:
+
+```sql
+***TRUNCATE TABLE*** clientes ***RESTRICT***;
+```
+
+&emsp;&emsp;&emsp;`RESTRICT` é o **padrão**: recusa se houver qualquer FK apontando.
+O `CASCADE` é a exceção que você pede explicitamente. A dupla `RESTRICT` /
+`CASCADE` é a mesma que vimos na aula de `DROP` — e o conselho é o mesmo:
+prefira listar as tabelas explicitamente ao invés de confiar no dominó
+automático.
+
+### O bônus: RESTART IDENTITY na cadeia
+
+```sql
+***TRUNCATE TABLE*** pedidos, clientes ***RESTART IDENTITY*** ***CASCADE***;
+```
+
+&emsp;&emsp;&emsp;O `RESTART IDENTITY` reinicia as sequências (`AUTO_INCREMENT`) de
+**todas** as tabelas truncadas no comando — incluindo as que o `CASCADE`
+arrastou. E o PostgreSQL, como o SQL Server, é **transacional**: o `TRUNCATE
+... CASCADE` dentro de uma transação pode ser desfeito com `ROLLBACK`, que
+devolve as linhas **e** o estado das sequências.
+
+---
+
+## Regras e boas práticas (vale para os três)
+
+- **Identifique a cadeia antes de truncar:** descubra quem referencia quem
+  antes de esvaziar a prateleira. No MySQL, consulte
+  `INFORMATION_SCHEMA.KEY_COLUMN_USAGE`; no SQL Server, `sys.foreign_keys`;
+  no PostgreSQL, `\d tabela` mostra as referências (ou consulte
+  `information_schema.table_constraints`).
+- **Filhas antes das pais:** tanto no `DELETE` quanto no truncate manual em
+  várias etapas, esvazie primeiro quem é referenciado por ninguém — quem é
+  "apontado" por outros, por último.
+- **Nunca desligue `FOREIGN_KEY_CHECKS` no MySQL sem entender o que mais
+  passa pela mesma sessão:** o desligamento vale para todas as operações até
+  você religar — e se o script falhar no meio, o desligamento fica ativo.
+- **Prefira o multi-truncate do PostgreSQL ao `CASCADE`:** a lista explícita
+  (`TRUNCATE pedidos, clientes`) mostra exatamente o que será esvaziado; o
+  `CASCADE` deixa o banco decidir o dominó.
+- **Confirme o comportamento transacional do seu SGBD:** no MySQL o truncate
+  commita implicitamente (sem volta); no SQL Server e no PostgreSQL, dentro
+  de uma transação, o `ROLLBACK` desfaz. Projetar a rotina sabendo disso
+  evita a surpresa de "esvaziei e não deu para voltar".
+- **Backup antes de qualquer truncate em produção** — a frase da aula de
+  DROP vale aqui inteira: não existe Ctrl+Z sem backup.
+
+## Comparativo final: a mesma FK, três reações
+
+| Aspecto | MySQL | SQL Server | PostgreSQL |
+|---|---|---|---|
+| Truncate de pai com FK existente | ❌ sempre bloqueia (erro 1701) | ⚠️ bloqueia **só se a filha tem linhas** (erro 4712) | ❌ bloqueia, com HINT (erro 0A000) |
+| Bloqueio mesmo com filha vazia | **Sim** | Não (exceto auto-relação) | **Sim** |
+| Verificação baseada em | Existência da constraint | **Conteúdo da filha** | Existência da constraint |
+| Contorno principal | `SET FOREIGN_KEY_CHECKS = 0` | Truncar/esvaziar a filha primeiro | `TRUNCATE pai, filhos` |
+| Truncar em cadeia | Um por um (com checks off) | Um por um, na ordem | **Multi-truncate atômico** |
+| Opção automática | — (manual) | — (manual) | `CASCADE` (com `NOTICE`) / `RESTRICT` |
+| Transacional? | **Não** (commit implícito) | Sim (`ROLLBACK` desfaz) | Sim (`ROLLBACK` desfaz) |
+| Privilégio exigido | `DROP` (mecânica DROP+CREATE) | `ALTER` | `TRUNCATE` (dono ou superior) |
+
+&emsp;&emsp;&emsp;Repare: a FK é o mesmo conceito nos três — mas cada SGBD reage de um
+jeito diferente ao pedido de esvaziar a prateleira. O MySQL bloqueia pela
+**forma** (a constraint existe), o SQL Server bloqueia pelo **conteúdo**
+(há linhas apontadas), o PostgreSQL bloqueia pela **forma** mas **ensina a
+saída** (HINT, multi-truncate e CASCADE). Saber essas diferenças é o que
+evita o erro clássico de testar em um banco e implantar em outro.
+
+## Exercícios
+
+<details><summary>No **MySQL**, a tabela `Pedidos` tem uma FK apontando para `Clientes`,
+mas `Pedidos` está **completamente vazia**. O que acontece com
+`TRUNCATE TABLE Clientes`?</summary>
+
+A) Executa normalmente — não há linhas referenciando<br>
+B) Falha com erro 1701, mesmo com a filha vazia<br>
+C) Trunca apenas as linhas de Clientes<br>
+D) Reinicia o AUTO_INCREMENT e depois falha<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**B** — erro 1701. No MySQL o bloqueio é pela **existência da constraint** (a mecânica interna é DROP + CREATE), não pelo conteúdo da filha. É a diferença central em relação ao SQL Server.
+</details></details>
+
+<details><summary>No **SQL Server**, quando o `TRUNCATE TABLE` de uma tabela pai é
+recusado com o erro 4712?</summary>
+
+A) Sempre que existe qualquer FK apontando para ela<br>
+B) Somente quando a tabela filha **contém linhas**<br>
+C) Somente quando a tabela pai está vazia<br>
+D) Nunca — o SQL Server permite truncate de pai<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**B** — o SQL Server verifica o **conteúdo**: se a filha está vazia, esvaziar o pai não quebra nada e o truncate passa. A exceção é a auto-relação (tabela que referencia a si mesma), bloqueada sempre.
+</details></details>
+
+<details><summary>No **PostgreSQL**, qual comando esvazia `clientes` e todas as
+tabelas que a referenciam **num único comando atômico**?</summary>
+
+A) TRUNCATE TABLE clientes RESTRICT<br>
+B) TRUNCATE TABLE clientes CASCADE<br>
+C) TRUNCATE TABLE clientes;<br>
+D) DELETE FROM clientes;<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**B** — TRUNCATE TABLE clientes CASCADE percorre a cadeia de FKs e trunca os filhos automaticamente (com NOTICE listando o dominó). A alternativa mais segura é o multi-truncate explícito: TRUNCATE pedidos, clientes — que lista exatamente o que será esvaziado.
+</details></details>
+
+<details><summary>Uma rotina precisa esvaziar `Clientes` (pai) e `Pedidos` (filha) no
+**MySQL**. Qual sequência respeita as FKs **sem desligar
+`FOREIGN_KEY_CHECKS`**?</summary>
+
+A) TRUNCATE Clientes; TRUNCATE Pedidos;<br>
+B) TRUNCATE Pedidos; TRUNCATE Clientes;<br>
+C) Qualquer ordem — o MySQL não verifica FK no truncate<br>
+D) Só é possível com FOREIGN_KEY_CHECKS = 0<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**D** — no MySQL, qualquer TRUNCATE de tabela referenciada por FK é bloqueado (erro 1701), mesmo na ordem certa — por isso o material apresenta o SET FOREIGN_KEY_CHECKS = 0 como contorno (esvaziando filhas antes de pais), ou o caminho honesto: DELETE na ordem filha → pai.
+</details></details>
+
+<details><summary>No **PostgreSQL**, um `TRUNCATE TABLE clientes CASCADE;` foi
+executado dentro de uma transação e o desenvolvedor fez `ROLLBACK`. O que
+acontece?</summary>
+
+A) Nada — truncate é commit implícito<br>
+B) As linhas de clientes voltam, mas as de pedidos ficam vazias<br>
+C) As linhas de todas as tabelas truncadas voltam, incluindo o estado das sequências<br>
+D) O ROLLBACK falha, pois CASCADE não é transacional<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**C** — o PostgreSQL é transacional: o ROLLBACK desfaz o truncate de TODAS as tabelas afetadas pelo CASCADE e restaura o estado das sequências (se RESTART IDENTITY foi usado). O commit implícito é particularidade do MySQL.
+</details></details>
+
+---
+
+> "A FOREIGN KEY é a corda que amarra as etiquetas de uma prateleira às caixas de outra: o MySQL recusa esvaziar por causa da corda, o SQL Server só recusa se houver caixas amarradas de verdade, e o PostgreSQL recusa mas te mostra o caminho — truncate a cadeia inteira de uma vez, ou confie no CASCADE por sua conta e risco."
+

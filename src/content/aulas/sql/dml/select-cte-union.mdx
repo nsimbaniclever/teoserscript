@@ -1,0 +1,813 @@
+---
+title: "SELECT — Aula 7: CTE e UNION"
+subtitle: "A prancheta que empilha cadernos e nomeia rascunhos"
+tags: [MySQL, SQL Server, PostgreSQL, SQL, DQL, SELECT, UNION, CTE, WITH, RECURSIVE]
+refs:
+  - https://dev.mysql.com/doc/refman/8.0/en/with.html
+  - https://learn.microsoft.com/en-us/sql/t-sql/queries/with-common-table-expression-transact-sql
+  - https://www.postgresql.org/docs/current/sql-select.html
+---
+
+# <center>SELECT — CTE E UNION</center>
+
+&emsp;&emsp;&emsp;Duas ferramentas independentes dividem esta aula, unidas por um propósito: **dominar consultas grandes**. O **UNION** empilha resultados — cola a saída de duas consultas numa lista só. O **CTE (WITH)** organiza consultas grandes — dá nome a cada etapa, como seções de um relatório. A aula de subqueries apresentou o WITH de passagem; aqui ele ganha o capítulo completo, com a ferramenta que só ele desbloqueia: a **CTE recursiva**.
+
+&emsp;&emsp;&emsp;A frase que resume a dupla: **"O UNION cola resultados com as MESMAS colunas; o CTE nomeia rascunhos que a consulta usa como tabelas."** O UNION é o empilhamento de resultados prontos; o CTE é o rascunho nomeado que roda antes da consulta principal.
+
+&emsp;&emsp;&emsp;E a portabilidade, como sempre, antes dos exemplos: **UNION e UNION ALL se comportam igual nos três SGBDs** — SQL padrão puro. As diferenças reais desta aula são quatro e serão destacadas no lugar exato: o **INTERSECT e o EXCEPT**, que só chegaram ao MySQL na versão 8.0.31; a palavra **RECURSIVE**, obrigatória no MySQL e no PostgreSQL e inexistente no SQL Server; o **MAXRECURSION** do T-SQL e o limite da sessão do MySQL; e o **MATERIALIZED**, exclusivo do PostgreSQL 12+.
+
+---
+
+## As tabelas do nosso exemplo
+
+&emsp;&emsp;&emsp;A base das aulas anteriores, com uma tabela nova — o organograma da loja, que a CTE recursiva vai escalar:
+
+#### Tabela de Cliente
+
+| IDCLIENTE | NOME | SEXO |
+|---------|---------|---------|
+| 1 | Ana | F |
+| 2 | Bruno | M |
+| 3 | Carina | F |
+
+#### Tabela de Fornecedor
+
+| IDFORN | NOMEFORN |
+|---------|---------|
+| 1 | Frios Bom |
+| 2 | Doce Certo |
+
+#### Tabela de Produto
+
+| IDPROD | NOMEPROD | IDCATEG | IDFORN | PRECO |
+|---------|---------|---------|---------|---------|
+| 1 | Queijo | 1 | 2 | 25.00 |
+| 2 | Pizza | 2 | 1 | 15.00 |
+| 3 | Salsicha | 2 | 1 | 12.00 |
+| 4 | Iogurte | 1 | 2 | 6.00 |
+| 5 | Sabonete | 3 | NULL | 4.00 |
+
+#### Tabela de Item_Venda
+
+| IDITEM | IDVENDA | IDPROD | QTD |
+|---------|---------|---------|---------|
+| 1 | 1 | 1 | 2 |
+| 2 | 1 | 2 | 1 |
+| 3 | 2 | 3 | 3 |
+| 4 | 2 | 4 | 1 |
+
+#### Tabela de Funcionario
+
+| IDFUN | NOMEFUN | ID_CHEFE |
+|---------|---------|---------|
+| 1 | Souza | NULL |
+| 2 | Ana | 1 |
+| 3 | Bruno | 1 |
+| 4 | Carina | 2 |
+| 5 | Diego | 2 |
+| 6 | Elisa | 3 |
+
+&emsp;&emsp;&emsp;O organograma em linhas: o Souza é o chefe raiz (ID_CHEFE NULL); Ana e Bruno respondem a ele; Carina e Diego respondem à Ana; Elisa responde ao Bruno. **Nenhuma consulta de JOIN até aqui sabe contar níveis** — quantos degraus separam o Carina do Souza? A resposta pede a recursão.
+
+---
+
+## UNION ALL — empilhar sem perguntar
+
+&emsp;&emsp;&emsp;O UNION ALL é o empilhamento bruto: **cole o resultado da segunda consulta logo abaixo da primeira** — sem removê-lo, sem ordenar, sem perguntar nada. A pergunta: a lista completa de IDs de clientes nos telefones:
+
+<details>
+<summary>👁 Ver o código no MySQL</summary>
+
+```sql
+SELECT ID_CLIENTE FROM telefone
+UNION ALL
+SELECT ID_CLIENTE FROM telefone;
+```
+
+Saída simulada (mysql CLI):
+
+```text
++------------+
+| ID_CLIENTE |
++------------+
+|          1 |
+|          1 |
+|          2 |
+|          1 |
+|          1 |
+|          2 |
++------------+
+6 rows in set (0.00 sec)
+
+O UNION ALL não olha para cima nem para baixo: empilha a
+segunda consulta inteira — inclusive as duplicatas (o mesmo
+resultado, duas vezes).
+```
+
+</details>
+
+<details>
+<summary>👁 Ver o código no SQL Server</summary>
+
+```sql
+SELECT ID_CLIENTE FROM dbo.telefone
+UNION ALL
+SELECT ID_CLIENTE FROM dbo.telefone;
+```
+
+Saída simulada (SSMS):
+
+```text
+ID_CLIENTE
+----------
+1
+1
+2
+1
+1
+2
+
+(6 rows affected)
+
+Idêntico ao MySQL — o UNION ALL é SQL padrão puro.
+```
+
+</details>
+
+<details>
+<summary>👁 Ver o código no PostgreSQL</summary>
+
+```sql
+SELECT id_cliente FROM telefone
+UNION ALL
+SELECT id_cliente FROM telefone;
+```
+
+Saída simulada (psql):
+
+```text
+ id_cliente
+------------
+          1
+          1
+          2
+          1
+          1
+          2
+(6 rows)
+
+Idêntico. E o UNION ALL é o mais barato dos dois: sem
+deduplicação, o motor não gasta sort nem hash.
+```
+
+</details>
+
+&emsp;&emsp;&emsp;O uso real: empilhar fontes diferentes com o mesmo formato — clientes de uma lista, fornecedores de outra:
+
+```sql
+SELECT NOME AS NOME_PESSOA, 'cliente' AS origem
+FROM cliente
+UNION ALL
+SELECT NOMEFORN, 'fornecedor'
+FROM fornecedor;
+```
+
+&emsp;&emsp;&emsp;A coluna `origem` é o hábito profissional: empilhou, **marque a fonte** — sem ela, quem lê o relatório não sabe de onde veio cada linha.
+
+---
+
+## UNION — empilhar e fundir
+
+&emsp;&emsp;&emsp;O UNION (sem ALL) faz o mesmo empilhamento, mas **elimina duplicatas** do conjunto final. A mesma consulta, agora com UNION:
+
+<details>
+<summary>👁 Ver o código no MySQL</summary>
+
+```sql
+SELECT ID_CLIENTE FROM telefone
+UNION
+SELECT ID_CLIENTE FROM telefone;
+```
+
+Saída simulada (mysql CLI):
+
+```text
++------------+
+| ID_CLIENTE |
++------------+
+|          1 |
+|          2 |
++------------+
+2 rows in set (0.00 sec)
+
+As 6 linhas do UNION ALL viraram 2: o UNION funde os
+duplicados. O resultado é um CONJUNTO (set), não uma lista.
+```
+
+</details>
+
+<details>
+<summary>👁 Ver o código no SQL Server</summary>
+
+```sql
+SELECT ID_CLIENTE FROM dbo.telefone
+UNION
+SELECT ID_CLIENTE FROM dbo.telefone;
+```
+
+Saída simulada (SSMS):
+
+```text
+ID_CLIENTE
+----------
+1
+2
+
+(2 rows affected)
+
+Idêntico — e o plano de execução mostra o custo:
+o UNION adiciona um Distinct Sort ao empilhamento.
+```
+
+</details>
+
+<details>
+<summary>👁 Ver o código no PostgreSQL</summary>
+
+```sql
+SELECT id_cliente FROM telefone
+UNION
+SELECT id_cliente FROM telefone;
+```
+
+Saída simulada (psql):
+
+```text
+ id_cliente
+------------
+          1
+          2
+(2 rows)
+
+Idêntico. O PostgreSQL escolhe entre HashAggregate e
+Sort+Unique para deduplicar — o UNION ALL dispensa esse
+trabalho e costuma ser visivelmente mais rápido em volumes grandes.
+```
+
+</details>
+
+&emsp;&emsp;&emsp;A comparação lado a lado, usando a lista de pessoas (clientes + fornecedores):
+
+| Operação | Resultado | Custo extra |
+|---------|---------|---------|
+| UNION ALL | 3 + 2 = **5 linhas** (Ana, Bruno, Carina, Frios Bom, Doce Certo) | nenhum |
+| UNION | 5 linhas (sem duplicatas entre as listas) | sort/hash para deduplicar |
+
+&emsp;&emsp;&emsp;A regra de escolha: **UNION ALL por padrão; UNION só quando a deduplicação é a pergunta**. Quem digita UNION por hábito paga um sort caro por query — e com volume grande, paga caro mesmo.
+
+---
+
+## As regras do empilhamento — o contrato do UNION
+
+&emsp;&emsp;&emsp;O UNION tem um contrato rígido, e quem o viola recebe erro na hora. As regras:
+
+| Regra | O que exige | O erro se violar |
+|---------|---------|---------|
+| Nº de colunas | igual nas duas consultas | `ERROR 1222` no MySQL: "The used SELECT statements have a different number of columns" |
+| Tipos das colunas | compatíveis posição a posição | erro de conversão (`ERROR 22` do PostgreSQL: tipos incompatíveis) |
+| Nomes das colunas | vêm da PRIMEIRA consulta | o SELECT * desnecessário é o flagra |
+| ORDER BY | **só no fim**, e vale para o conjunto inteiro | ORDER BY na primeira consulta = erro de sintaxe |
+| Duplicatas | UNION elimina (linha INTEIRA igual); UNION ALL mantém | NULL conta como duplicata no UNION |
+
+&emsp;&emsp;&emsp;O detalhe que mais engana: o **ORDER BY do fim ordena a LISTA INTEIRA** — não a última consulta. E se cada consulta precisa da própria ordenação, a saída é embrulhar cada uma:
+
+```sql
+SELECT NOME, 'cliente' AS origem
+FROM cliente
+ORDER BY NOME
+LIMIT 2;
+```
+
+&emsp;&emsp;&emsp;Essa consulta isolada ordena e limita — mas empilhada, o LIMIT e o ORDER BY da primeira consulta são **invisíveis para o conjunto**. O padrão certo para ordenar cada bloco antes de empilhar:
+
+```sql
+SELECT * FROM (
+    SELECT NOME, 'cliente' AS origem FROM cliente ORDER BY NOME LIMIT 2
+) AS bloco1
+UNION ALL
+SELECT * FROM (
+    SELECT NOMEFORN, 'fornecedor' AS origem FROM fornecedor ORDER BY NOMEFORN LIMIT 1
+) AS bloco2;
+```
+
+&emsp;&emsp;&emsp;**O padrão das subqueries na aula anterior volta a valer**: o empilhamento é de RESULTADOS prontos — quem quiser tratar cada bloco individualmente (ordenar, limitar, agregar), embrulha em tabela derivada antes do UNION. E o comportamento é idêntico nos três SGBDs.
+
+---
+
+## INTERSECT e EXCEPT — a interseção e a diferença
+
+&emsp;&emsp;&emsp;Os primos do UNION: o **INTERSECT** devolve as linhas que existem nos DOIS conjuntos; o **EXCEPT** devolve as da primeira que NÃO estão na segunda. A pergunta clássica da base: **quais produtos foram vendidos e quais nunca foram?** O item_venda mostra os vendidos: {1, 2, 3, 4}; o catálogo tem {1, 2, 3, 4, 5}. O Sabonete (5) nunca foi vendido.
+
+&emsp;&emsp;&emsp;E aqui a quebra de portabilidade mais recente da série: **o MySQL só ganhou INTERSECT e EXCEPT na versão 8.0.31** (outubro de 2022) — antes disso, as duas perguntas só tinham resposta via JOIN e anti-join (a Parte 2 do JOIN ensinou o padrão).
+
+<details>
+<summary>👁 Ver o código no MySQL (8.0.31+)</summary>
+
+```sql
+-- Quais produtos foram vendidos? (interseção dos IDs)
+SELECT IDPROD FROM item_venda
+INTERSECT
+SELECT IDPROD FROM produto;
+
+-- Quais produtos NUNCA foram vendidos?
+SELECT IDPROD FROM produto
+EXCEPT
+SELECT IDPROD FROM item_venda;
+```
+
+Saída simulada (mysql CLI):
+
+```text
+INTERSECT:
++-------+
+| IDPROD|
++-------+
+|     1 |
+|     2 |
+|     3 |
+|     4 |
++-------+
+4 rows in set (0.00 sec)
+
+EXCEPT:
++-------+
+| IDPROD|
++-------+
+|     5 |
++-------+
+1 row in set (0.00 sec)
+
+O EXCEPT encontrou o Sabonete — o produto que nunca foi vendido.
+No MySQL < 8.0.31, o mesmo resultado pede o anti-join da aula
+do JOIN: SELECT IDPROD FROM produto WHERE IDPROD NOT IN
+(SELECT IDPROD FROM item_venda) — ou o NOT EXISTS, o juiz à prova de NULL.
+```
+
+</details>
+
+<details>
+<summary>👁 Ver o código no SQL Server</summary>
+
+```sql
+SELECT IDPROD FROM dbo.item_venda
+INTERSECT
+SELECT IDPROD FROM dbo.produto;
+
+SELECT IDPROD FROM dbo.produto
+EXCEPT
+SELECT IDPROD FROM dbo.item_venda;
+```
+
+Saída simulada (SSMS):
+
+```text
+INTERSECT: 1, 2, 3, 4  (4 rows affected)
+EXCEPT:    5           (1 row affected)
+
+O EXCEPT existe no T-SQL desde sempre — a grafia é a mesma
+do PostgreSQL. E atenção à ordem: EXCEPT A B é DIFERENTE de
+EXCEPT B A — o primeiro conjunto é o de quem se pergunta.
+```
+
+</details>
+
+<details>
+<summary>👁 Ver o código no PostgreSQL</summary>
+
+```sql
+SELECT idprod FROM item_venda
+INTERSECT
+SELECT idprod FROM produto;
+
+SELECT idprod FROM produto
+EXCEPT
+SELECT idprod FROM item_venda;
+```
+
+Saída simulada (psql):
+
+```text
+ idprod            |    idprod
+-------------------+---------
+ 1, 2, 3, 4        |    5
+(4 rows)           (1 row)
+
+INTERSECT e EXCEPT nativos desde sempre. E o PostgreSQL
+tem ainda o EXCEPT ALL / INTERSECT ALL — que mantém as
+duplicatas, como o UNION ALL faz.
+```
+
+</details>
+
+&emsp;&emsp;&emsp;O mapa dos operadores de conjunto:
+
+| Operador | Devolve | Duplicatas | Grafia local |
+|---------|---------|---------|---------|
+| UNION | todos os dois, fundidos | elimina | igual nos três |
+| UNION ALL | todos os dois, empilhados | mantém | igual nos três |
+| INTERSECT | só o que existe nos dois | elimina | igual nos três — **MySQL só 8.0.31+** |
+| EXCEPT | o primeiro que não está no segundo | elimina | igual nos três — **MySQL só 8.0.31+**; o MINUS é o Oracle |
+
+---
+
+## CTE — o rascunho com nome
+
+&emsp;&emsp;&emsp;A aula de subqueries apresentou o WITH: a tabela derivada com nome declarada no topo. Aqui, o que faltou: o CTE **reusado** e o **encadeamento em cadência** — cada CTE usa o anterior, como etapas de uma receita:
+
+<details>
+<summary>👁 Ver o código no MySQL (8.0+)</summary>
+
+```sql
+WITH
+vendas_por_produto AS (
+    SELECT IDPROD, SUM(QTD) AS total_qtd
+    FROM item_venda
+    GROUP BY IDPROD
+),
+produtos_premiados AS (
+    SELECT p.NOMEPROD, v.total_qtd
+    FROM produto AS p
+    INNER JOIN vendas_por_produto AS v
+        ON v.IDPROD = p.IDPROD
+    WHERE v.total_qtd >= 2
+)
+SELECT NOMEPROD, total_qtd
+FROM produtos_premiados
+ORDER BY total_qtd DESC;
+```
+
+Saída simulada (mysql CLI):
+
+```text
++----------+-----------+
+| NOMEPROD | total_qtd |
++----------+-----------+
+| Queijo   |         2 |
+| Salsicha |         3 |
++----------+-----------+
+2 rows in set (0.00 sec)
+
+Duas etapas nomeadas: a primeira amassa por produto,
+a segunda casará com o nome e filtra. O CTE 1 foi usado
+pelo CTE 2 — e nada disso existe fora da consulta.
+```
+
+</details>
+
+<details>
+<summary>👁 Ver o código no SQL Server</summary>
+
+```sql
+WITH
+vendas_por_produto AS (
+    SELECT IDPROD, SUM(QTD) AS total_qtd
+    FROM dbo.item_venda
+    GROUP BY IDPROD
+),
+produtos_premiados AS (
+    SELECT p.NOMEPROD, v.total_qtd
+    FROM dbo.produto AS p
+    INNER JOIN vendas_por_produto AS v
+        ON v.IDPROD = p.IDPROD
+    WHERE v.total_qtd >= 2
+)
+SELECT NOMEPROD, total_qtd
+FROM produtos_premiados
+ORDER BY total_qtd DESC;
+```
+
+Saída simulada (SSMS):
+
+```text
+NOMEPROD   total_qtd
+---------- ----------
+Salsicha   3
+Queijo     2
+
+(2 rows affected)
+
+Idêntico. E a restrição do T-SQL que a aula de subqueries
+registrou vale aqui também: o CTE vive SÓ na consulta seguinte.
+```
+
+</details>
+
+<details>
+<summary>👁 Ver o código no PostgreSQL</summary>
+
+```sql
+WITH
+vendas_por_produto AS (
+    SELECT idprod, SUM(qtd) AS total_qtd
+    FROM item_venda
+    GROUP BY idprod
+),
+produtos_premiados AS (
+    SELECT p.nomeprod, v.total_qtd
+    FROM produto AS p
+    INNER JOIN vendas_por_produto AS v
+        ON v.idprod = p.idprod
+    WHERE v.total_qtd >= 2
+)
+SELECT nomeprod, total_qtd
+FROM produtos_premiados
+ORDER BY total_qtd DESC;
+```
+
+Saída simulada (psql):
+
+```text
+  nomeprod  | total_qtd
+------------+-----------
+ Salsicha   |         3
+ Queijo     |         2
+(2 rows)
+
+Idêntico — e o MATERIALIZED entra aqui: WITH x AS MATERIALIZED
+(...) congela o rascunho uma vez; sem a palavra, o PostgreSQL
+pode embutir o CTE na consulta principal.
+```
+
+</details>
+
+&emsp;&emsp;&emsp;O **MATERIALIZED** merece o destaque: no PostgreSQL 12+, por padrão o planejador decide se o CTE vira uma consulta embutida (recalculada por referência) ou um rascunho congelado (calculado uma vez). `WITH x AS MATERIALIZED (...)` força o congelamento — útil quando o CTE é caro e usado mais de uma vez, ou quando a recursão precisa de ponto de parada. **Este tempero é exclusivo do PostgreSQL** — no MySQL e no SQL Server, a grafia não existe.
+
+---
+
+## CTE recursiva — a escada que se desenha sozinha
+
+&emsp;&emsp;&emsp;A joia da aula. A pergunta: **quantos degraus separam cada funcionário do topo do organograma?** Nenhum JOIN fixo responde — o número de níveis é desconhecido. A CTE recursiva resolve em duas partes: o **âncora** (a raiz — o Souza, com nível 1) e o **passo recursivo** (cada rodada junta os filhos do nível anterior):
+
+| Rodada | Quem entra | De onde veio | Nível |
+|---------|---------|---------|---------|
+| âncora | Souza | ID_CHEFE NULL | 1 |
+| rodada 1 | Ana, Bruno | ID_CHEFE = 1 (Souza) | 2 |
+| rodada 2 | Carina, Diego, Elisa | ID_CHEFE = 2, 3 | 3 |
+
+&emsp;&emsp;&emsp;O motor repete o passo até não entrar mais ninguém — e cada linha sai com o nível em que chegou. As grafias divergem na palavra-chave:
+
+<details>
+<summary>👁 Ver o código no MySQL</summary>
+
+```sql
+WITH RECURSIVE hierarquia AS (
+    -- ÂNCORA: a raiz do organograma
+    SELECT IDFUN, NOMEFUN, ID_CHEFE, 1 AS nivel
+    FROM funcionario
+    WHERE ID_CHEFE IS NULL
+
+    UNION ALL
+
+    -- PASSO RECURSIVO: os filhos do nível anterior
+    SELECT f.IDFUN, f.NOMEFUN, f.ID_CHEFE, h.nivel + 1
+    FROM funcionario AS f
+    INNER JOIN hierarquia AS h
+        ON f.ID_CHEFE = h.IDFUN
+)
+SELECT * FROM hierarquia;
+```
+
+Saída simulada (mysql CLI):
+
+```text
++-------+---------+----------+-------+
+| IDFUN | NOMEFUN | ID_CHEFE | nivel |
++-------+---------+----------+-------+
+|     1 | Souza   |     NULL |     1 |
+|     2 | Ana     |        1 |     2 |
+|     3 | Bruno   |        1 |     2 |
+|     4 | Carina  |        2 |     3 |
+|     5 | Diego   |        2 |     3 |
+|     6 | Elisa   |        3 |     3 |
++-------+---------+----------+-------+
+6 rows in set (0.00 sec)
+
+A palavra RECURSIVE é OBRIGATÓRIA no MySQL. O limite da
+sessão é cte_max_recursion_depth = 1000 por padrão —
+hierarquias mais fundas pedem SET SESSION cte_max_recursion_depth = N.
+E cuidado: uma hierarquia com ciclo (alguém chefe do próprio
+chefe) roda até estourar o limite — o SQL recursivo não
+descobre ciclos sozinho.
+```
+
+</details>
+
+<details>
+<summary>👁 Ver o código no SQL Server</summary>
+
+```sql
+WITH hierarquia AS (
+    -- ÂNCORA
+    SELECT IDFUN, NOMEFUN, ID_CHEFE, 1 AS nivel
+    FROM dbo.funcionario
+    WHERE ID_CHEFE IS NULL
+
+    UNION ALL
+
+    -- PASSO RECURSIVO
+    SELECT f.IDFUN, f.NOMEFUN, f.ID_CHEFE, h.nivel + 1
+    FROM dbo.funcionario AS f
+    INNER JOIN hierarquia AS h
+        ON f.ID_CHEFE = h.IDFUN
+)
+SELECT * FROM hierarquia
+OPTION (MAXRECURSION 100);
+```
+
+Saída simulada (SSMS):
+
+```text
+IDFUN  NOMEFUN  ID_CHEFE  nivel
+-----  -------  --------  -----
+1      Souza    NULL      1
+2      Ana      1         2
+3      Bruno    1         2
+4      Carina   2         3
+5      Diego    2         3
+6      Elisa    3         3
+
+(6 rows affected)
+
+DIFERENÇA DE GRAFIA: no T-SQL, a palavra RECURSIVE NÃO EXISTE —
+o motor descobre a recursão pela estrutura (âncora UNION ALL
+passo). O limite vem do MAXRECURSION, padrão 100: a recursão
+na 101ª rodada dá o erro Msg 530. OPTION (MAXRECURSION 0)
+levanta o limite — ou o valor desejado na cláusula.
+```
+
+</details>
+
+<details>
+<summary>👁 Ver o código no PostgreSQL</summary>
+
+```sql
+WITH RECURSIVE hierarquia AS (
+    SELECT idfun, nomefun, id_chefe, 1 AS nivel
+    FROM funcionario
+    WHERE id_chefe IS NULL
+
+    UNION ALL
+
+    SELECT f.idfun, f.nomefun, f.id_chefe, h.nivel + 1
+    FROM funcionario AS f
+    INNER JOIN hierarquia AS h
+        ON f.id_chefe = h.idfun
+)
+SELECT * FROM hierarquia;
+```
+
+Saída simulada (psql):
+
+```text
+ idfun | nomefun | id_chefe | nivel
+-------+---------+----------+-------
+     1 | Souza   |          |     1
+     2 | Ana     |        1 |     2
+     3 | Bruno   |        1 |     2
+     4 | Carina  |        2 |     3
+     5 | Diego   |        2 |     3
+     6 | Elisa   |        3 |     3
+(6 rows)
+
+RECURSIVE obrigatório, como no MySQL — e o PostgreSQL não
+tem limite de profundidade embutido: um ciclo (alguém chefe
+do próprio chefe) roda até a memória acabar. O UNION ALL
+mantém tudo; trocar por UNION corta as linhas repetidas
+em cada rodada — o truque clássico para ciclos.
+```
+
+</details>
+
+&emsp;&emsp;&emsp;O mapa da recursão entre os três:
+
+| Aspecto | MySQL | SQL Server | PostgreSQL |
+|---------|---------|---------|---------|
+| Palavra-chave | **RECURSIVE obrigatória** | **não usa** — estrutura detecta | **RECURSIVE obrigatória** |
+| Limite de profundidade | cte_max_recursion_depth (1000) | MAXRECURSION (100, padrão) | sem limite embutido |
+| Erro ao estourar | erro da sessão | Msg 530 | roda até esgotar |
+| Proteção contra ciclo | UNION no passo | UNION no passo | UNION no passo |
+
+&emsp;&emsp;&emsp;E o uso além do organograma: qualquer pergunta de profundidade desconhecida — árvore de categorias (categoria → subcategoria), nota fiscal e itens derivados, rotas de frete (cidade → cidade vizinha). A receita é sempre a mesma: âncora + UNION ALL + passo que casar com a CTE.
+
+---
+
+## O mapa mental da aula
+
+| Ferramenta | O que faz | Quando usar | O tempero da plataforma |
+|---------|---------|---------|---------|
+| UNION ALL | empilha resultados | fontes com o mesmo formato | idêntico nos três |
+| UNION | empilha e funde | deduplicar o conjunto | custo de sort/hash |
+| INTERSECT | a interseção dos conjuntos | "quem está nos dois" | MySQL só 8.0.31+ |
+| EXCEPT | o primeiro fora do segundo | "quem nunca foi..." | MySQL só 8.0.31+; MINUS é Oracle |
+| CTE | rascunho nomeado | consultas grandes e legíveis | MATERIALIZED só PostgreSQL |
+| CTE recursiva | escada em profundidade desconhecida | hierarquias, árvores | RECURSIVE obrigatória (MySQL/PG) |
+
+---
+
+### Comparativo dos três
+
+| Aspecto | MySQL | SQL Server | PostgreSQL |
+|---------|---------|---------|---------|
+| UNION / UNION ALL | Idêntico | Idêntico | Idêntico |
+| Contrato de colunas | Igual (1222) | Igual (Msg 205) | Igual (erro de tipo) |
+| ORDER BY no conjunto | Só no fim | Só no fim | Só no fim |
+| INTERSECT / EXCEPT | **Só 8.0.31+** | Nativo | Nativo (+ EXCEPT ALL) |
+| CTE simples | 8.0+ | 2005+ | 8.4+ |
+| CTE recursiva | WITH RECURSIVE | WITH (sem RECURSIVE) | WITH RECURSIVE |
+| Limite de profundidade | 1000 (sessão) | 100 (MAXRECURSION) | Sem limite embutido |
+| MATERIALIZED | Não | Não | **Só PostgreSQL 12+** |
+| Perigo nº 1 | Versão antiga sem EXCEPT | Msg 530 do MAXRECURSION | Ciclo infinito na recursão |
+
+## Exercícios
+
+<details><summary>SELECT ID_CLIENTE FROM telefone UNION ALL SELECT ID_CLIENTE FROM telefone; devolve quantas linhas — e com UNION?</summary>
+
+A) 6 e 6 — o UNION ALL duplica e o UNION também<br>
+B) 6 e 2 — o UNION ALL empilha tudo (3 + 3); o UNION funde as duplicatas (os valores únicos são 1 e 2)<br>
+C) 3 e 3 — ambas as formas fundem os duplicados<br>
+D) 3 e 0 — o UNION não aceita a mesma consulta duas vezes<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**B** — a consulta base devolve {1, 1, 2}. O UNION ALL empilha sem olhar: 3 + 3 = 6 linhas. O UNION deduplica o conjunto final: sobram os valores únicos {1, 2} = 2 linhas. A escolha de hábito: UNION ALL quando a pergunta é a lista bruta (e o custo do sort é evitado); UNION só quando a deduplicação é o objetivo. A diferença de custo cresce com o volume — sort/hash não é de graça.
+</details></details>
+
+<details><summary>Uma consulta empilhada com UNION precisa ordenar CADA bloco antes de empilhar. Qual é o padrão correto?</summary>
+
+A) Colocar ORDER BY em cada consulta antes do UNION<br>
+B) Embrulhar cada bloco em tabela derivada com seu ORDER BY/LIMIT, e ordenar o conjunto final por último — o ORDER BY do fim vale para a lista inteira<br>
+C) Usar GROUP BY em vez de ORDER BY<br>
+D) Adicionar TOP em cada bloco — sintaxe universal<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**B** — o contrato do UNION é rígido: ORDER BY só no fim, e ele ordena o CONJUNTO inteiro, não a última consulta. Para tratar cada bloco individualmente, embrulha em tabela derivada (com apelido, como a aula de subqueries ensinou). A opção A dá erro de sintaxe em qualquer um dos três. A opção D é a grafia do SQL Server — TOP não existe no MySQL nem no PostgreSQL, que usam LIMIT.
+</details></details>
+
+<details><summary>Num MySQL 8.0.30 (antes do EXCEPT), como responder "quais produtos nunca foram vendidos"?</summary>
+
+A) Não dá — o MySQL só tem EXCEPT desde 8.0.31<br>
+B) Com o anti-join: NOT IN com IS NOT NULL na subquery, ou o NOT EXISTS — o padrão da aula do JOIN<br>
+C) Com UNION ALL e filtrar na aplicação<br>
+D) Com GROUPING SETS<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**B** — a resposta anti-join é universal e anterior ao EXCEPT: `WHERE NOT EXISTS (SELECT 1 FROM item_venda i WHERE i.IDPROD = p.IDPROD)` — o juiz à prova de NULL da aula de subqueries. O EXCEPT chegou ao MySQL na 8.0.31 (2022), mas o anti-join funciona em QUALQUER versão e em QUALQUER plataforma — é o hábito mais portável da família. E a opção D é outra aula: GROUPING SETS é subtotal, não diferença de conjuntos.
+</details></details>
+
+<details><summary>SELECT NOME, SEXO FROM cliente UNION SELECT NOMEFORN FROM fornecedor; não compila. Qual é a causa?</summary>
+
+A) O UNION não aceita colunas de texto<br>
+B) O contrato de colunas: as duas consultas devem ter o MESMO número de colunas — 2 contra 1 (ERROR 1222)<br>
+C) Faltou o AS no NOME<br>
+D) O UNION exige JOIN antes<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**B** — o empilhamento é posição a posição: 2 colunas contra 1 quebra o contrato, com o ERROR 1222 no MySQL ("The used SELECT statements have a different number of columns"), o Msg 205 no SQL Server e o erro de tipo/estrutura no PostgreSQL. A correção: alinhar as colunas — e o hábito profissional é adicionar a coluna marcadora ('cliente' / 'fornecedor') para o leitor do relatório saber a fonte.
+</details></details>
+
+<details><summary>Em qual SGBD a CTE recursiva NÃO usa a palavra RECURSIVE?</summary>
+
+A) MySQL<br>
+B) SQL Server — o motor detecta a recursão pela estrutura (âncora UNION ALL passo)<br>
+C) PostgreSQL<br>
+D) Em nenhum — RECURSIVE é SQL padrão obrigatório<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**B** — o T-SQL não tem a palavra RECURSIVE: basta WITH + âncora UNION ALL passo, e o motor reconhece o padrão. MySQL e PostgreSQL exigem a palavra (e o PostgreSQL aceita até WITH RECURSIVE em CTE não-recursiva). A consequência prática: código que migra entre plataformas precisa ajustar a palavra-chave — e o limite também: MAXRECURSION 100 no SQL Server (Msg 530 ao estourar), cte_max_recursion_depth 1000 no MySQL, sem limite embutido no PostgreSQL.
+</details></details>
+
+<details><summary>Na CTE recursiva do organograma, o Carina (chefe Ana) apareceu com nivel = 3. Como o motor chegou a esse número?</summary>
+
+A) O COUNT de linhas anteriores<br>
+B) O passo recursivo soma 1 ao nivel da CTE: h.nivel + 1 — a Ana entrou com 2 (rodada 1), o Carina entra com 2 + 1 = 3 (rodada 2)<br>
+C) O MAX(nivel) da tabela funcionario<br>
+D) O ORDER BY da consulta principal<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**B** — a CTE recursiva mantém estado entre as rodadas: a âncora insere o Souza com nivel = 1; a rodada 1 casa os filhos do Souza (Ana, Bruno) com nivel = 1 + 1 = 2; a rodada 2 casa os filhos da Ana e do Bruno (Carina, Diego, Elisa) com nivel = 2 + 1 = 3. A expressão h.nivel + 1 é o contador de degraus — e o ciclo termina quando o passo não insere mais nenhuma linha.
+</details></details>
+
+---
+
+&emsp;&emsp;&emsp;Nesta aula a prancheta aprendeu a empilhar e a nomear: o **UNION ALL** cola resultados prontos — mesmo número de colunas, tipos compatíveis, ORDER BY só no fim e vale para o conjunto inteiro — e é o mais barato por não deduplicar; o **UNION** faz o mesmo empilhamento, mas funde as duplicatas num conjunto, pagando o sort/hash do DISTINCT; o **INTERSECT** devolve a interseção dos conjuntos e o **EXCEPT** a diferença — com a quebra de portabilidade mais recente da série, já que ambos só chegaram ao MySQL na 8.0.31 (e o MINUS é o nome do Oracle), tendo o anti-join da aula do JOIN como caminho universal. O **CTE** completou o que a aula de subqueries ensaiou: rascunhos nomeados, encadeados em cadência (cada etapa usa a anterior) — com o MATERIALIZED exclusivo do PostgreSQL 12+ congelando o cálculo caro. E a joia da aula, a **CTE recursiva**: âncora (a raiz do organograma) + UNION ALL + passo que casa com a própria CTE, repetindo rodadas até não entrar mais ninguém — o Carina chegou ao nivel 3 porque o passo somou 1 ao nível da Ana. As grafias divergem na palavra-chave: RECURSIVE obrigatória no MySQL e no PostgreSQL, inexistente no SQL Server — onde o MAXRECURSION (padrão 100, Msg 530 ao estourar) faz o papel do cte_max_recursion_depth (1000) do MySQL e do limite ausente do PostgreSQL. Quem domina as diferenças domina os três.

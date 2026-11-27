@@ -1,0 +1,795 @@
+---
+title: "SELECT — Aula 3: JOIN (Parte 1)"
+subtitle: "A prancheta que consulta o caderno do armazém vizinho"
+tags: [MySQL, SQL Server, PostgreSQL, SQL, DQL, SELECT, JOIN]
+refs:
+  - https://dev.mysql.com/doc/refman/8.0/en/join.html
+  - https://learn.microsoft.com/en-us/sql/t-sql/queries/select-transact-sql
+  - https://www.postgresql.org/docs/current/sql-select.html
+---
+
+# <center>SELECT — JOIN `parte 1`</center>
+
+&emsp;&emsp;&emsp;Até agora, a **prancheta** leu um armazém por vez. Mas nenhuma pergunta de verdade vive numa tabela só: o nome do cliente está num armazém, a cidade dele está no vizinho, o telefone no terceiro. O **JOIN** é o passo que ensina a prancheta a cruzar os cadernos — casar as linhas de duas ou mais tabelas por uma coluna que liga uma à outra.
+
+&emsp;&emsp;&emsp;A regra de ouro do cruzamento é estrutural, não de escrita: **quem guarda o ID de alguém lá fora é FILHO; quem é o alvo do ID é PAI**. Pergunta mágica: "esta coluna guarda o ID de alguém fora da tabela?" Se sim, a tabela aponta para fora — é filho. A convenção no ON escreve `ON filho.chave_estrangeira = pai.chave_primaria`, mas a ordem invertida também funciona: para o motor, `A = B` é igual a `B = A`.
+
+&emsp;&emsp;&emsp;E aqui a informação mais importante da aula, antes de qualquer exemplo: **os JOINs são iguais nos três SGBDs**. O INNER, o LEFT, o RIGHT, o CROSS e o SELF têm a mesma sintaxe e o mesmo comportamento no MySQL, no SQL Server e no PostgreSQL — são SQL padrão, e o que você aprender aqui viaja sem tradução. A única exceção é o **FULL JOIN**: nativo no SQL Server e no PostgreSQL, ele não existe no MySQL — que exige uma simulação com UNION. Por isso, em cada JOIN desta aula você verá o mesmo código nos três dialetos, e no FULL a estrutura muda de propósito.
+
+---
+
+## As tabelas do nosso exemplo
+
+&emsp;&emsp;&emsp;Três tabelas da base `comercio` acompanham toda a aula. Memorize-as: **a Carina (ID 3) não tem telefone**, e é ela quem vai revelar a diferença entre os JOINs.
+
+#### Tabela Cliente (Pai)
+
+| IDCLIENTE | NOME | SEXO |
+|---------|---------|---------|
+| 1 | Ana | F |
+| 2 | Bruno | M |
+| 3 | Carina | F |
+
+#### Tabela Endereço (Filho: 1x1)
+
+| IDENDERECO  | CIDADE | ID_CLIENTE |
+|---------|---------|---------|
+| 1 | São Paulo | 1 |
+| 2 | Santos | 2 |
+| 3 | São Paulo | 3 |
+
+#### telefone (FILHO 1:N)
+| IDTELEFONE | TIPO | NUMERO | ID_CLIENTE |
+|---------|---------|---------|---------|
+| 1 | RES | 22223333 | 1 |
+| 2 | CEL | 98888777 | 1 |
+| 3 | COM | 33334444 | 2 |
+
+&emsp;&emsp;&emsp;O cruzamento mental é simples: o telefone 1 e o telefone 2 apontam para a Ana (ID 1); o telefone 3 aponta para o Bruno (ID 2); e **nada aponta para a Carina** — ela é a órfã da tabela telefone, e quem decide se ela entra no resultado é o tipo do JOIN. Repare nos detalhes estruturais: `endereco.ID_CLIENTE` é UNIQUE (1 para 1 — cada cliente tem no máximo um endereço), enquanto `telefone.ID_CLIENTE` é MUL (1 para N — um cliente pode ter vários telefones). Hábito profissional: qualifique TODAS as colunas com apelido (`c.NOME`, `t.NUMERO`) — o AS é opcional, mas colunas de mesmo nome nas duas tabelas exigem o apelido, sob pena do erro `ERROR 1052: Column 'X' in on clause is ambiguous`.
+
+---
+
+## INNER JOIN — só entra quem casa dos dois lados
+
+&emsp;&emsp;&emsp;A definição: **combine as linhas das duas tabelas SOMENTE onde existe par dos dois lados**. Quem não tem par SOME do resultado. Regra mental: "interseção — só entra quem casa dos dois lados".
+
+&emsp;&emsp;&emsp;Quando usar: quando a pergunta só faz sentido com os DOIS lados preenchidos — "quais clientes têm telefone?", "quais vendas têm produto?". Se a ausência do par importa (cliente sem telefone, produto nunca vendido), o INNER não é a ferramenta — é o LEFT que a Parte 2 vai formalizar no padrão anti-join.
+
+<details>
+<summary>👁 Ver o código no MySQL</summary>
+
+```sql
+SELECT c.NOME, t.TIPO, t.NUMERO
+FROM cliente AS c
+INNER JOIN telefone AS t
+    ON t.ID_CLIENTE = c.IDCLIENTE;
+```
+
+Saída simulada (mysql CLI):
+
+```text
++-------+------+----------+
+| NOME  | TIPO | NUMERO   |
++-------+------+----------+
+| Ana   | RES  | 22223333 |
+| Ana   | CEL  | 98888777 |
+| Bruno | COM  | 33334444 |
++-------+------+----------+
+3 rows in set (0.00 sec)
+
+DUAS OBSERVAÇÕES DE OURO:
+1. Ana apareceu 2x — NORMAL: na relação 1 para N, cada filho
+   gera uma linha, e a linha do pai se repete para cada filho.
+2. Carina SUMIU — não tem telefone, e o INNER exige par dos dois lados.
+```
+
+</details>
+
+<details>
+<summary>👁 Ver o código no SQL Server</summary>
+
+```sql
+SELECT c.NOME, t.TIPO, t.NUMERO
+FROM dbo.cliente AS c
+INNER JOIN dbo.telefone AS t
+    ON t.ID_CLIENTE = c.IDCLIENTE;
+```
+
+Saída simulada (SSMS):
+
+```text
+NOME        TIPO   NUMERO
+----------- ------ ----------
+Ana         RES    22223333
+Ana         CEL    98888777
+Bruno       COM    33334444
+
+(3 rows affected)
+
+Resultado idêntico ao MySQL. A única diferença visual é a
+convenção do T-SQL: schema dbo. prefixando as tabelas.
+```
+
+</details>
+
+<details>
+<summary>👁 Ver o código no PostgreSQL</summary>
+
+```sql
+SELECT c.nome, t.tipo, t.numero
+FROM cliente AS c
+INNER JOIN telefone AS t
+    ON t.id_cliente = c.idcliente;
+```
+
+Saída simulada (psql):
+
+```text
+  nome  | tipo |  numero
+--------+------+----------
+ Ana    | RES  | 22223333
+ Ana    | CEL  | 98888777
+ Bruno  | COM  | 33334444
+(3 rows)
+
+Mesmo casamento, mesmo resultado. No PostgreSQL, identificadores
+sem aspas são convertidos para minúsculas — por isso nome, tipo e
+numero saem em caixa baixa. O conteúdo é o mesmo.
+```
+
+</details>
+
+&emsp;&emsp;&emsp;O casamento visual, linha por linha — o motor tenta casar CADA cliente com CADA telefone e pergunta ao ON: "casam?" São 3 x 3 = 9 combinações brutas, e o ON mantém só as 3 que casam:
+
+| Tentativa | cliente | telefone | O ON decide | Sobrevive? |
+|---------|---------|---------|---------|---------|
+| 1 | Ana (1) | RES 22223333 (→1) | 1 = 1 | **SIM** |
+| 2 | Ana (1) | CEL 98888777 (→1) | 1 = 1 | **SIM** |
+| 3 | Ana (1) | COM 33334444 (→2) | 1 = 2 | não |
+| 4 | Bruno (2) | RES 22223333 (→1) | 2 = 1 | não |
+| 5 | Bruno (2) | CEL 98888777 (→1) | 2 = 1 | não |
+| 6 | Bruno (2) | COM 33334444 (→2) | 2 = 2 | **SIM** |
+| 7 | Carina (3) | RES 22223333 (→1) | 3 = 1 | não |
+| 8 | Carina (3) | CEL 98888777 (→1) | 3 = 1 | não |
+| 9 | Carina (3) | COM 33334444 (→2) | 3 = 2 | não |
+
+&emsp;&emsp;&emsp;Essa tabela revela o mecanismo interno dos três SGBDs: conceitualmente, o motor monta o produto cartesiano (todas as combinações) e o ON mantém só as que casam. Por isso o JOIN é casamento de **valores**, nunca de posições — e por que NULL nunca casa com nada (a tentativa "NULL = 1" é UNKNOWN, não verdadeira). Em produção, tabelas grandes geram milhões de combinações brutas: por isso o motor otimiza e a coluna de ligação deve ter índice.
+
+---
+
+## LEFT JOIN — a esquerda manda
+
+&emsp;&emsp;&emsp;A definição: **traz TODAS as linhas da tabela da ESQUERDA (a do FROM) + os pares da direita**. Quem não tem par na direita entra com NULL. Regra mental: "a esquerda manda; a direita completa quem puder".
+
+&emsp;&emsp;&emsp;Quando usar: quando o lado esquerdo é o personagem da pergunta e a ausência de par é informação — "todos os clientes, com telefone ou sem", "todos os produtos, vendidos ou não". O órfão da esquerda nunca é mandado embora: a direita só preenche o lugar vazio com NULL.
+
+&emsp;&emsp;&emsp;O casamento visual — a esquerda manda, **todos** entram:
+
+| Cliente (esquerda) | Par encontrado | Entra no resultado? | Com o quê? |
+|---------|---------|---------|---------|
+| Ana (1) | RES 22223333 + CEL 98888777 | **SIM, 2 linhas** | casada (1 linha por filho) |
+| Bruno (2) | COM 33334444 | **SIM, 1 linha** | casada |
+| Carina (3) | NENHUM | **SIM, 1 linha** | NULL na direita |
+
+<details>
+<summary>👁 Ver o código no MySQL</summary>
+
+```sql
+SELECT c.NOME, t.TIPO, t.NUMERO
+FROM cliente AS c
+LEFT JOIN telefone AS t
+    ON t.ID_CLIENTE = c.IDCLIENTE;
+```
+
+Saída simulada (mysql CLI):
+
+```text
++--------+------+----------+
+| NOME   | TIPO | NUMERO   |
++--------+------+----------+
+| Ana    | RES  | 22223333 |
+| Ana    | CEL  | 98888777 |
+| Bruno  | COM  | 33334444 |
+| Carina | NULL | NULL     |   <- Carina entrou! Sem telefone.
++--------+------+----------+
+4 rows in set (0.00 sec)
+
+Carina existe na ESQUERDA (cliente), então o LEFT JOIN a mantém.
+A direita (telefone) não tinha par — e veio NULL para preencher
+o lugar vazio.
+```
+
+</details>
+
+<details>
+<summary>👁 Ver o código no SQL Server</summary>
+
+```sql
+SELECT c.NOME, t.TIPO, t.NUMERO
+FROM dbo.cliente AS c
+LEFT JOIN dbo.telefone AS t
+    ON t.ID_CLIENTE = c.IDCLIENTE;
+```
+
+Saída simulada (SSMS):
+
+```text
+NOME        TIPO   NUMERO
+----------- ------ ----------
+Ana         RES    22223333
+Ana         CEL    98888777
+Bruno       COM    33334444
+Carina      NULL   NULL
+
+(4 rows affected)
+
+Mesmo comportamento: 4 linhas, Carina preservada com NULL.
+LEFT JOIN e LEFT OUTER JOIN são sinônimos no T-SQL —
+o OUTER é a grafia formal, o resultado é o mesmo.
+```
+
+</details>
+
+<details>
+<summary>👁 Ver o código no PostgreSQL</summary>
+
+```sql
+SELECT c.nome, t.tipo, t.numero
+FROM cliente AS c
+LEFT JOIN telefone AS t
+    ON t.id_cliente = c.idcliente;
+```
+
+Saída simulada (psql):
+
+```text
+  nome  | tipo |  numero
+--------+------+----------
+ Ana    | RES  | 22223333
+ Ana    | CEL  | 98888777
+ Bruno  | COM  | 33334444
+ Carina |      |
+(4 rows)
+
+Mesmo comportamento. No psql, o NULL aparece como espaço em
+branco na coluna — é só a apresentação do terminal: o valor é
+NULL, e o comportamento do JOIN é idêntico ao dos outros dois.
+```
+
+</details>
+
+---
+
+## RIGHT JOIN — a direita manda
+
+&emsp;&emsp;&emsp;A definição: **traz TODAS as linhas da tabela da DIREITA (a do JOIN) + os pares da esquerda**. Quem não tem par na esquerda entra com NULL. Regra mental: "a direita manda; a esquerda completa quem puder".
+
+&emsp;&emsp;&emsp;Quando usar: quando o lado direito é o personagem — "todos os telefones, com dono ou sem". Na prática, o RIGHT JOIN é o **espelho do LEFT**: `A RIGHT JOIN B` é matematicamente igual a `B LEFT JOIN A`. Por isso muitos profissionais escrevem só LEFT JOIN e invertem a ordem das tabelas — a escolha é de leitura, não de correção.
+
+&emsp;&emsp;&emsp;O casamento visual — o olhar inverte: quem manda agora é a tabela telefone:
+
+| Telefone (direita) | Par encontrado | Entra? | Com o quê? |
+|---------|---------|---------|---------|
+| RES 22223333 (→1) | Ana | **SIM, casado** | casado |
+| CEL 98888777 (→1) | Ana | **SIM, casado** | casado |
+| COM 33334444 (→2) | Bruno | **SIM, casado** | casado |
+
+&emsp;&emsp;&emsp;Com os dados atuais, todos os telefones têm dono — RIGHT e INNER dão o mesmo resultado aqui. A diferença só aparece com um **telefone órfão** (ID_CLIENTE que não existe em cliente): ele entraria com NOME = NULL.
+
+<details>
+<summary>👁 Ver o código no MySQL</summary>
+
+```sql
+SELECT c.NOME, t.NUMERO
+FROM cliente AS c
+RIGHT JOIN telefone AS t
+    ON t.ID_CLIENTE = c.IDCLIENTE;
+```
+
+Saída simulada (mysql CLI):
+
+```text
++-------+----------+
+| NOME  | NUMERO   |
++-------+----------+
+| Ana   | 22223333 |
+| Ana   | 98888777 |
+| Bruno | 33334444 |
++-------+----------+
+3 rows in set (0.00 sec)
+
+Ninguém ficou NULL: todos os telefones têm dono.
+Se houvesse telefone órfão, ele apareceria com NOME = NULL —
+e a Carina continuaria fora (quem manda é a direita).
+```
+
+</details>
+
+<details>
+<summary>👁 Ver o código no SQL Server</summary>
+
+```sql
+SELECT c.NOME, t.NUMERO
+FROM dbo.cliente AS c
+RIGHT JOIN dbo.telefone AS t
+    ON t.ID_CLIENTE = c.IDCLIENTE;
+```
+
+Saída simulada (SSMS):
+
+```text
+NOME        NUMERO
+----------- ----------
+Ana         22223333
+Ana         98888777
+Bruno       33334444
+
+(3 rows affected)
+
+Idêntico ao MySQL. E a equivalência vale aqui também:
+A RIGHT JOIN B == B LEFT JOIN A — o espelho é universal.
+```
+
+</details>
+
+<details>
+<summary>👁 Ver o código no PostgreSQL</summary>
+
+```sql
+SELECT c.nome, t.numero
+FROM cliente AS c
+RIGHT JOIN telefone AS t
+    ON t.id_cliente = c.idcliente;
+```
+
+Saída simulada (psql):
+
+```text
+  nome  |  numero
+--------+----------
+ Ana    | 22223333
+ Ana    | 98888777
+ Bruno  | 33334444
+(3 rows)
+
+Mesmo comportamento dos dois anteriores — o RIGHT JOIN é
+SQL padrão e não varia entre plataformas.
+```
+
+</details>
+
+---
+
+## CROSS JOIN — todas as combinações
+
+&emsp;&emsp;&emsp;A definição: **produto cartesiano** — cada linha de um lado com cada linha do outro, SEM condição de casamento. Não tem ON, não filtra nada. Regra mental: "tudo com tudo".
+
+&emsp;&emsp;&emsp;Quando usar: raramente — calendários (todas as datas x todos os vendedores), geração de combinações para testes, tabelas de referência cruzada. O perigo é a explosão: 3 x 3 = 9 linhas aqui, mas 1 milhão x 1 milhão = 1 trilhão. E o detalhe que arma a armadilha da Parte 2: um INNER JOIN **sem ON** vira um CROSS JOIN disfarçado.
+
+&emsp;&emsp;&emsp;O casamento visual — ninguém casa, tudo se combina: 3 clientes x 3 telefones = 9 linhas, incluindo absurdos como "Carina no telefone do Bruno".
+
+<details>
+<summary>👁 Ver o código no MySQL</summary>
+
+```sql
+SELECT c.NOME, t.NUMERO
+FROM cliente AS c
+CROSS JOIN telefone AS t;
+```
+
+Saída simulada (mysql CLI):
+
+```text
++--------+----------+
+| NOME   | NUMERO   |
++--------+----------+
+| Ana    | 22223333 |
+| Ana    | 98888777 |
+| Ana    | 33334444 |
+| Bruno  | 22223333 |
+| Bruno  | 98888777 |
+| Bruno  | 33334444 |
+| Carina | 22223333 |
+| Carina | 98888777 |
+| Carina | 33334444 |
++--------+----------+
+9 rows in set (0.00 sec)
+
+3 x 3 = 9. Todas as combinações, sem pergunta.
+```
+
+</details>
+
+<details>
+<summary>👁 Ver o código no SQL Server</summary>
+
+```sql
+SELECT c.NOME, t.NUMERO
+FROM dbo.cliente AS c
+CROSS JOIN dbo.telefone AS t;
+```
+
+Saída simulada (SSMS):
+
+```text
+NOME        NUMERO
+----------- ----------
+Ana         22223333
+Ana         98888777
+Ana         33334444
+Bruno       22223333
+Bruno       98888777
+Bruno       33334444
+Carina      22223333
+Carina      98888777
+Carina      33334444
+
+(9 rows affected)
+
+Mesmo produto cartesiano. No T-SQL, CROSS JOIN sem WHERE
+é a grafia explícita; FROM A, B (vírgula antiga) dá o mesmo.
+```
+
+</details>
+
+<details>
+<summary>👁 Ver o código no PostgreSQL</summary>
+
+```sql
+SELECT c.nome, t.numero
+FROM cliente AS c
+CROSS JOIN telefone AS t;
+```
+
+Saída simulada (psql):
+
+```text
+  nome  |  numero
+--------+----------
+ Ana    | 22223333
+ Ana    | 98888777
+ Ana    | 33334444
+ Bruno  | 22223333
+ Bruno  | 98888777
+ Bruno  | 33334444
+ Carina | 22223333
+ Carina | 98888777
+ Carina | 33334444
+(9 rows)
+
+Mesmo comportamento — 9 linhas, todas as combinações.
+```
+
+</details>
+
+---
+
+## SELF JOIN — a tabela com ela mesma
+
+&emsp;&emsp;&emsp;A definição: **a tabela junta com ela mesma**, exigindo DOIS apelidos diferentes para a MESMA tabela. Sem os dois apelidos, o motor não distingue "a linha de um lado" de "a linha do outro".
+
+&emsp;&emsp;&emsp;Quando usar: hierarquias (funcionário → gerente, categoria → subcategoria), comparar linhas da mesma tabela (produtos do mesmo fornecedor), encontrar duplicatas. O truque do `a.ID < b.ID` evita comparar a linha consigo mesma e duplicar o par (A,B)/(B,A).
+
+<details>
+<summary>👁 Ver o código no MySQL</summary>
+
+```sql
+SELECT
+    a.NOMEPROD AS produto_a,
+    b.NOMEPROD AS produto_b,
+    a.PRECO    AS preco_a,
+    b.PRECO    AS preco_b
+FROM produto AS a
+INNER JOIN produto AS b
+    ON a.IDFORN = b.IDFORN
+   AND a.IDPROD < b.IDPROD;
+```
+
+Saída simulada (mysql CLI):
+
+```text
++-----------+-----------+---------+---------+
+| produto_a | produto_b | preco_a | preco_b |
++-----------+-----------+---------+---------+
+| Queijo    | Iogurte   | 25.00   |  6.00   |
+| Pizza     | Salsicha  | 15.00   | 12.00   |
++-----------+-----------+---------+---------+
+2 rows in set (0.00 sec)
+
+Mesma tabela, dois apelidos: a e b são a MESMA produto,
+lida de dois pontos de vista diferentes.
+```
+
+</details>
+
+<details>
+<summary>👁 Ver o código no SQL Server</summary>
+
+```sql
+SELECT
+    a.NOMEPROD AS produto_a,
+    b.NOMEPROD AS produto_b,
+    a.PRECO    AS preco_a,
+    b.PRECO    AS preco_b
+FROM dbo.produto AS a
+INNER JOIN dbo.produto AS b
+    ON a.IDFORN = b.IDFORN
+   AND a.IDPROD < b.IDPROD;
+```
+
+Saída simulada (SSMS):
+
+```text
+produto_a   produto_b  preco_a  preco_b
+----------- ---------- -------- --------
+Queijo      Iogurte    25.00    6.00
+Pizza       Salsicha   15.00    12.00
+
+(2 rows affected)
+
+Idêntico ao MySQL — SELF JOIN é técnica, não sintaxe de
+plataforma: dois apelidos e a condição anti-duplicata.
+```
+
+</details>
+
+<details>
+<summary>👁 Ver o código no PostgreSQL</summary>
+
+```sql
+SELECT
+    a.nomeprod AS produto_a,
+    b.nomeprod AS produto_b,
+    a.preco    AS preco_a,
+    b.preco    AS preco_b
+FROM produto AS a
+INNER JOIN produto AS b
+    ON a.idforn = b.idforn
+   AND a.idprod < b.idprod;
+```
+
+Saída simulada (psql):
+
+```text
+ produto_a | produto_b | preco_a | preco_b
+-----------+-----------+---------+---------
+ Queijo    | Iogurte   |   25.00 |    6.00
+ Pizza     | Salsicha  |   15.00 |   12.00
+(2 rows)
+
+Mesmo resultado. O SELF JOIN funciona igual nos três:
+a única exigência são os dois apelidos.
+```
+
+</details>
+
+---
+
+## FULL JOIN — os dois lados mandam
+
+&emsp;&emsp;&emsp;A definição: **traz TODAS as linhas dos DOIS lados, casadas quando possível**. Quem não tem par de nenhum lado aparece com NULL no lado que falta. Regra mental: "ninguém é mandado embora".
+
+&emsp;&emsp;&emsp;Quando usar: auditorias e reconciliações — "o que existe num lado que não está no outro, nos dois sentidos ao mesmo tempo". É o JOIN mais raro na prática, e o único que não descarta ninguém.
+
+&emsp;&emsp;&emsp;O casamento visual — ninguém sai:
+
+| Lado | Linha | Casamento | Entra? |
+|---------|---------|---------|---------|
+| cliente | Ana (1) | casou 2x (2 telefones) | **SIM, 2 linhas** |
+| cliente | Bruno (2) | casou 1x | **SIM, 1 linha** |
+| cliente | Carina (3) | NÃO casou | **SIM, com NULL na direita** |
+| telefone | (todos) | todos casaram | (nada sobra órfão) |
+
+&emsp;&emsp;&emsp;E aqui a única quebra de portabilidade da aula: o **FULL OUTER JOIN é nativo no SQL Server e no PostgreSQL** — os exemplos abaixo mostram os dois. O **MySQL NÃO o tem**: a seção seguinte explica a simulação com UNION que produz o mesmo resultado.
+
+<details>
+<summary>👁 Ver o código no SQL Server</summary>
+
+```sql
+SELECT c.NOME, t.NUMERO
+FROM dbo.cliente AS c
+FULL OUTER JOIN dbo.telefone AS t
+    ON t.ID_CLIENTE = c.IDCLIENTE;
+```
+
+Saída simulada (SSMS) — com um telefone órfão:
+
+```text
+Imagine que alguém inseriu o telefone 55556666 com ID_CLIENTE = 99
+(um cliente que não existe mais na tabela cliente):
+
+NOME        NUMERO
+----------- ----------
+Ana         22223333
+Ana         98888777
+Bruno       33334444
+Carina      NULL       <- cliente sem telefone (lado esquerdo)
+NULL        55556666   <- telefone órfão (lado direito)
+
+(5 rows affected)
+
+O FULL OUTER JOIN é o único JOIN que não manda ninguém embora:
+quem não casa de QUALQUER lado entra com NULL no lado vazio.
+```
+
+</details>
+
+<details>
+<summary>👁 Ver o código no PostgreSQL</summary>
+
+```sql
+SELECT c.nome, t.numero
+FROM cliente AS c
+FULL OUTER JOIN telefone AS t
+    ON t.id_cliente = c.idcliente;
+```
+
+Saída simulada (psql):
+
+```text
+  nome  |  numero
+--------+----------
+ Ana    | 22223333
+ Ana    | 98888777
+ Bruno  | 33334444
+ Carina |          <- cliente sem telefone
+(4 rows)
+
+Mesma grafia e mesmo comportamento do SQL Server:
+FULL OUTER JOIN nativo, uma cláusula só.
+```
+
+</details>
+
+&emsp;&emsp;&emsp;**No MySQL: a simulação com UNION.** O MySQL recusa a palavra FULL OUTER JOIN — o erro é direto: `ERROR 1064: You have an error in your SQL syntax... near 'FULL OUTER JOIN'`. A saída é combinar os dois meios-join: o LEFT JOIN traz todos os clientes (incluindo a Carina órfã da direita), o RIGHT JOIN traz todos os telefones (incluindo um eventual órfão da esquerda) — e o **UNION** funde os dois resultados, eliminando as duplicatas das linhas que casaram dos dois jeitos. A fórmula que fica: `FULL JOIN = (A LEFT JOIN B) UNION (A RIGHT JOIN B)`. Atenção ao detalhe: o UNION (sem ALL) é obrigatório — o UNION ALL duplicaria toda linha casada.
+
+```sql
+-- A simulação no MySQL: LEFT UNION RIGHT
+SELECT c.NOME, t.NUMERO
+FROM cliente AS c
+LEFT JOIN telefone AS t
+    ON t.ID_CLIENTE = c.IDCLIENTE
+
+UNION
+
+SELECT c.NOME, t.NUMERO
+FROM cliente AS c
+RIGHT JOIN telefone AS t
+    ON t.ID_CLIENTE = c.IDCLIENTE;
+```
+
+<details>
+<summary>📋 Saída simulada (mysql CLI)</summary>
+
+```text
++--------+----------+
+| NOME   | NUMERO   |
++--------+----------+
+| Ana    | 22223333 |
+| Ana    | 98888777 |
+| Bruno  | 33334444 |
+| Carina | NULL     |   <- veio do LEFT JOIN
++--------+----------+
+4 rows in set (0.00 sec)
+
+O UNION elimina duplicatas: as linhas casadas aparecem no
+LEFT e no RIGHT — o UNION as funde em uma. Se houvesse
+telefone órfão, ele entraria com NOME = NULL (vindo do RIGHT).
+```
+
+</details>
+
+---
+
+## O mapa mental dos cinco JOINs
+
+| Tipo | Quem manda | Carina entra? | Órfão entra? | A pergunta que responde |
+|---------|---------|---------|---------|---------|
+| INNER JOIN | os dois | não | não | "Quem tem os dois?" |
+| LEFT JOIN | esquerda (cliente) | **sim, com NULL** | não | "Todos os clientes — com telefone ou sem?" |
+| RIGHT JOIN | direita (telefone) | não | **sim, com NULL** | "Todos os telefones — dono ou não?" |
+| FULL JOIN | os dois | **sim** | **sim** | "Todo mundo — casado ou não?" |
+| CROSS JOIN | ninguém | **sim** (x3) | **sim** (x3) | "Tudo com tudo — sem pergunta" |
+
+&emsp;&emsp;&emsp;Note a escada: do INNER ao FULL, cada degrau devolve ao resultado alguém que o degrau anterior descartava — primeiro os órfãos da esquerda, depois os da direita, até não sobrar ninguém fora. E o CROSS fica fora da escada: ele não pergunta nada.
+
+---
+
+### Comparativo dos três
+
+| Aspecto | MySQL | SQL Server | PostgreSQL |
+|---------|---------|---------|---------|
+| INNER JOIN | Idêntico | Idêntico | Idêntico |
+| LEFT JOIN | Idêntico | Idêntico | Idêntico |
+| RIGHT JOIN | Idêntico | Idêntico | Idêntico |
+| CROSS JOIN | Idêntico | Idêntico | Idêntico |
+| SELF JOIN | Idêntico | Idêntico | Idêntico |
+| FULL JOIN | Não tem — simula com UNION | Nativo | Nativo |
+| LEFT OUTER = LEFT | Sim (sinônimo) | Sim (sinônimo) | Sim (sinônimo) |
+| Repetição do pai em 1:N | Sim | Sim | Sim |
+| NULL casa com NULL | Nunca | Nunca | Nunca |
+| Perigo nº 1 | Escrever FULL direto | CROSS sem querer | CROSS sem querer |
+
+## Exercícios (Parte 1)
+
+<details><summary>No INNER JOIN cliente + telefone, a Carina (que não tem telefone) sumiu do resultado. Qual JOIN a traz de volta?</summary>
+
+A) RIGHT JOIN a partir de cliente<br>
+B) CROSS JOIN<br>
+C) LEFT JOIN a partir de cliente<br>
+D) INNER JOIN com o ON invertido<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**C** — o LEFT JOIN a partir de cliente mantém TODAS as linhas da esquerda e completa a direita com NULL quando não há par. A opção A derruba a Carina de novo: no RIGHT JOIN a partir de cliente, quem manda é a direita (telefone) — e a Carina é órfã da direita. A opção B traz a Carina, mas misturada a telefones alheios (produto cartesiano). E a opção D não muda nada: a ordem no ON é estilo, não correção.
+</details></details>
+
+<details><summary>Na relação 1 para N (cliente 1:N telefone), o INNER JOIN fez a Ana aparecer 2 vezes no resultado. O que isso significa?</summary>
+
+A) Um bug do MySQL — use DISTINCT obrigatoriamente<br>
+B) Comportamento normal: em 1:N, a linha do pai se repete para cada filho — 1 linha por telefone<br>
+C) O ON está errado — deveria ser ON c.IDCLIENTE = t.NUMERO<br>
+D) A tabela telefone está duplicada<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**B** — a Ana tem 2 telefones, então o casamento gera 2 linhas: uma por filho. Repetir o pai é o comportamento CORRETO do JOIN 1:N — é como o resultado representa "Ana tem dois telefones". O DISTINCT existe quando o relatório precisa de nomes únicos; quem quiser "um cliente por linha" precisa de agregação (GROUP BY), não de DISTINCT por hábito.
+</details></details>
+
+<details><summary>Um produto tem IDFORN = NULL (fornecedor desconhecido). Qual JOIN o mantém na consulta produto + fornecedor?</summary>
+
+A) INNER JOIN — com o NULL tratado no ON<br>
+B) LEFT JOIN a partir de produto — o NULL nunca casa, mas o LEFT mantém a linha com NULL na direita<br>
+C) RIGHT JOIN a partir de produto<br>
+D) Nenhum — linhas com NULL não podem entrar em JOIN<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**B** — NULL nunca casa com nada (nem com NULL), então o INNER o descartaria: a tentativa "NULL = 1" é UNKNOWN, não verdadeira. O LEFT JOIN a partir de produto manda a esquerda — e o produto entra com NOMEFORN NULL. A opção C derruba o produto: quem manda seria o fornecedor. E a opção D é falsa: linhas com NULL participam do JOIN — só não casam.
+</details></details>
+
+<details><summary>A RIGHT JOIN B é equivalente a qual comando?</summary>
+
+A) A LEFT JOIN B<br>
+B) B LEFT JOIN A — o espelho<br>
+C) A INNER JOIN B com o ON invertido<br>
+D) A CROSS JOIN B<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**B** — RIGHT e LEFT são espelhos: trocar o tipo e inverter a ordem das tabelas dá o mesmo resultado. A opção A é o mesmo casamento (a esquerda continua mandando) — mantém os órfãos de A, não os de B. A opção C não muda nada: o ON invertido é só estilo. E a opção D gera o produto cartesiano inteiro.
+</details></details>
+
+<details><summary>Em quais plataformas o FULL OUTER JOIN é NATIVO?</summary>
+
+A) Apenas no MySQL<br>
+B) Apenas no SQL Server<br>
+C) No SQL Server e no PostgreSQL — o MySQL precisa simular com UNION<br>
+D) Nos três — o MySQL tem FULL JOIN nativo desde a versão 8.0<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**C** — o FULL OUTER JOIN (todos os dois lados, NULL no que falta) é nativo no T-SQL e no PostgreSQL. O MySQL não o tem: a simulação é LEFT JOIN UNION RIGHT JOIN — e o UNION deduplica as linhas casadas, por isso não pode ser UNION ALL, que as duplicaria.
+</details></details>
+
+<details><summary>Com a base atual (3 clientes, 3 telefones), CROSS JOIN entre cliente e telefone devolve quantas linhas — e por quê?</summary>
+
+A) 3 — só os casamentos válidos<br>
+B) 6 — as combinações sem repetição<br>
+C) 9 — o produto cartesiano: cada linha de um lado com cada linha do outro, sem ON<br>
+D) 0 — CROSS JOIN não funciona sem ON<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**C** — o CROSS JOIN não tem ON e não filtra nada: 3 x 3 = 9 linhas, todas as combinações. É a tabela que revela o mecanismo interno do JOIN (o produto cartesiano que o ON depois filtra). Em produção é o pesadelo de performance — duas tabelas de 1 milhão geram 1 trilhão de linhas — mas tem uso legítimo: calendários e combinações de teste.
+</details></details>
+
+---
+
+&emsp;&emsp;&emsp;Nesta primeira parte da aula vimos o **JOIN**, o passo em que a prancheta aprende a cruzar cadernos. O **INNER JOIN** casa as duas tabelas e manda embora quem não tem par dos dois lados — a Carina, sem telefone, sumiu; o **LEFT JOIN** manda a esquerda e completa a direita com NULL; o **RIGHT JOIN** é o espelho, matematicamente igual a um LEFT com as tabelas trocadas; o **CROSS JOIN** combina tudo com tudo, sem pergunta; e o **SELF JOIN** compara a tabela com ela mesma usando dois apelidos. Cada JOIN foi escrito nos três dialetos — MySQL, SQL Server e PostgreSQL — e o código se mostrou o mesmo em todos, reforçando que os joins são portáveis; a única exceção estrutural foi o **FULL JOIN**, nativo no SQL Server e no PostgreSQL e simulado no MySQL com UNION de LEFT e RIGHT, cuidando para que o UNION deduplique as linhas casadas. Vimos também o mecanismo que explica tudo: o motor monta o produto cartesiano e o ON decide quem casa — casamento de valores, nunca de posições, com NULL nunca casando com coisa alguma. Na Parte 2, o refinamento: ON vs WHERE, o anti-join, USING e NATURAL, as cadeias de tabelas e a produção de verdade. Quem domina as diferenças domina os três.

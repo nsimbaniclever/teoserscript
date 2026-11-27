@@ -1,0 +1,699 @@
+---
+title: "Entregas Inteligentes: INSERT Complexo no MySQL, SQL Server e PostgreSQL"
+description: "Continuação da aula de INSERT: INSERT ... SELECT, agregação, INSERT IGNORE, ON DUPLICATE KEY UPDATE, REPLACE INTO, MERGE, ON CONFLICT, LAST_INSERT_ID/OUTPUT/RETURNING e chaves estrangeiras — porque agora o caminhão também decide o que fazer quando a caixa já está na prateleira."
+
+references:
+  - author: "Oracle / MySQL Documentation"
+    title: "INSERT Statement — MySQL 8.0 Reference Manual"
+    url: "https://dev.mysql.com/doc/refman/8.0/en/insert.html"
+  - author: "Microsoft Documentation"
+    title: "MERGE (Transact-SQL) — SQL Server"
+    url: "https://learn.microsoft.com/en-us/sql/t-sql/statements/merge-transact-sql"
+  - author: "PostgreSQL Documentation"
+    title: "INSERT — PostgreSQL 17 Documentation"
+    url: "https://www.postgresql.org/docs/current/sql-insert.html"
+---
+
+# <center>INSERT COMPLEXO</center>
+
+## O Que É o INSERT SELECT?
+
+&emsp;&emsp;&emsp;Esta aula é a **continuação direta** da aula de INSERT Simples: mesmo
+cenário (`livraria`), mesmas tabelas (`Livros`, `Clientes`), mesma metáfora.
+Nada do que vimos lá se repete aqui — aqui começa onde aquela terminou.
+
+- **A rota da transferência** — `INSERT ... SELECT`: em vez de carregar caixas
+  de fora, o caminhão **move caixas entre prateleiras do próprio armazém** (ou
+  entre armazéns). É o coração de backups, migrações e relatórios.
+- **A rota da duplicata** — o que fazer quando a caixa **já está na
+  prateleira**? Errar com mensagem, ignorar, atualizar a etiqueta ou
+  trocar a caixa inteira? Cada SGBD tem sua própria gramática de decisão.
+
+
+
+## O mapa da aula
+
+| Recurso | MySQL | SQL Server | PostgreSQL |
+|---|---|---|---|
+| Copiar de outra tabela | `INSERT ... SELECT` | `INSERT ... SELECT` / `SELECT ... INTO` | `INSERT ... SELECT` |
+| Clonar estrutura da tabela | `CREATE TABLE LIKE` | `SELECT ... INTO` (ou script) | `CREATE TABLE (LIKE ... INCLUDING ALL)` |
+| Ignorar duplicata | `INSERT IGNORE` | `MERGE` / `NOT EXISTS` | `ON CONFLICT DO NOTHING` |
+| Upsert (inserir ou atualizar) | `ON DUPLICATE KEY UPDATE` | `MERGE` | `ON CONFLICT DO UPDATE` |
+| Apagar e reinsere | `REPLACE INTO` | — (não existe) | — (não existe) |
+| Recuperar o id gerado | `LAST_INSERT_ID()` | `OUTPUT inserted.id` | `RETURNING id` |
+| FK no INSERT | `ERROR 1452` | `Msg 547` | `ERROR 23503` |
+
+---
+
+## INSERT COMPLEXO no MySQL
+
+### INSERT ... SELECT: a transferência entre prateleiras
+src/content/aulas/sql/dml/insert-select.mdx
+&emsp;&emsp;&emsp;O `INSERT ... SELECT` insere dados de **outra tabela** (ou da mesma).
+Em vez de `VALUES`, a fonte é um `SELECT`:
+
+```sql
+***INSERT INTO*** tabela_destino (colunas)
+***SELECT*** colunas ***FROM*** tabela_origem ***WHERE*** condicao;
+```
+
+&emsp;&emsp;&emsp;As regras do material: as colunas do `SELECT` devem casar em número
+e tipo com as do `INSERT`; o `SELECT` interno pode usar `WHERE`, `JOIN`,
+`GROUP BY` — tudo que um SELECT comum aceita. E o alerta do material vale
+aqui dobrado: **se a origem for a mesma tabela, você pode duplicar dados**.
+
+### Exemplo 1: copiar com CREATE TABLE LIKE
+
+&emsp;&emsp;&emsp;Primeiro, o truque do material para criar uma tabela de backup com a
+mesma estrutura — o `CREATE TABLE ... LIKE`:
+
+```sql
+-- Cria a cópia com a mesma estrutura (colunas, tipos, índices)
+***CREATE TABLE*** Livros_Atlas ***LIKE*** Livros;
+
+-- Copia os livros da editora Atlas
+***INSERT INTO*** Livros_Atlas (Livro, Autor, Sexo, Paginas, Editora, Valor, Estado, Ano)
+***SELECT*** Livro, Autor, Sexo, Paginas, Editora, Valor, Estado, Ano
+***FROM*** Livros
+***WHERE*** Editora = 'Atlas';
+
+***SELECT*** * ***FROM*** Livros_Atlas;
+```
+
+<details>
+  <summary>Ver o resultado</summary>
+
+```text
++-------------------+---------------+------+---------+---------+-------+--------+------+
+| Livro             | Autor         | Sexo | Paginas | Editora | Valor | Estado | Ano  |
++-------------------+---------------+------+---------+---------+-------+--------+------+
+| Cavaleiro         | Ana Claudia   | F    | 456     | Atlas   | 49.90 | RJ     | 2009 |
+| Receitas Caseiras | Celia Tavares | F    | 210     | Atlas   | 45.00 | SP     | 2008 |
++-------------------+---------------+------+---------+---------+-------+--------+------+
+2 rows in set (0.00 sec)
+```
+</details>
+
+### Exemplo 2: INSERT ... SELECT com agregação
+
+&emsp;&emsp;&emsp;O padrão profissional de ETL: o SELECT interno **agrega** e o INSERT
+grava o resumo — aqui, a tabela de resumo por editora:
+
+```sql
+***CREATE TABLE*** Resumo_Editoras (
+    Editora     ***VARCHAR***(30),
+    Qtd_Livros  ***INT***,
+    Total_Valor ***DECIMAL***(10,2)
+);
+
+***INSERT INTO*** Resumo_Editoras (Editora, Qtd_Livros, Total_Valor)
+***SELECT*** Editora, ***COUNT***(*) ***AS*** qtd, ***SUM***(Valor) ***AS*** total
+***FROM*** Livros
+***WHERE*** Editora ***IS NOT NULL***
+***GROUP BY*** Editora;
+
+***SELECT*** * ***FROM*** Resumo_Editoras;
+```
+
+<details>
+  <summary>Ver o resultado</summary>
+
+```text
++-------------+------------+-------------+
+| Editora     | Qtd_Livros | Total_Valor |
++-------------+------------+-------------+
+| Atlas       | 2          | 94.90       |
+| Adilson     | 1          | 98.00       |
+| Beta        | 2          | 228.00      |
+| Bubba       | 1          | 60.00       |
+| Insignia    | 1          | 78.00       |
+| Larson      | 1          | 130.00      |
+| Continental | 1          | 56.00       |
++-------------+------------+-------------+
+7 rows in set (0.00 sec)
+```
+</details>
+
+### INSERT IGNORE: a entrega ignorada
+
+&emsp;&emsp;&emsp;O `INSERT IGNORE` insere, mas **ignora erros de constraint**
+(duplicata e afins): se a linha já existir em `PRIMARY KEY` ou `UNIQUE`,
+não dá erro — só um aviso:
+
+```sql
+-- INSERT normal com email duplicado: dá erro
+-- ***INSERT INTO*** Clientes (nome, email, sexo) ***VALUES*** ('Bruno', 'ana@email.com', 'M');
+-- ERROR 1062: Duplicate entry 'ana@email.com' for key 'email'
+
+-- INSERT IGNORE: não falha, só avisa
+***INSERT IGNORE INTO*** Clientes (nome, email, sexo)
+***VALUES*** ('Bruno', 'ana@email.com', 'M');
+
+***SHOW WARNINGS;***
+```
+
+<details>
+  <summary>Ver o resultado</summary>
+
+```text
+Query OK, 0 rows affected, 1 warning (0.01 sec)
+
+mysql> SHOW WARNINGS;
++---------+------+---------------------------------------------------+
+| Level   | Code | Message                                           |
++---------+------+---------------------------------------------------+
+| Warning | 1062 | Duplicate entry 'ana@email.com' for key 'email'   |
++---------+------+---------------------------------------------------+
+1 row in set (0.00 sec)
+```
+</details>
+
+### ON DUPLICATE KEY UPDATE: o upsert do MySQL
+
+&emsp;&emsp;&emsp;Se a linha já existir (PK ou `UNIQUE`), o MySQL **atualiza** em vez de
+dar erro — o "insert or update" (upsert):
+
+```sql
+***INSERT INTO*** Clientes (nome, email, sexo, saldo)
+***VALUES*** ('Ana', 'ana@email.com', 'F', 1000.00)
+***ON DUPLICATE KEY UPDATE***
+    nome  = ***VALUES***(nome),
+    saldo = saldo + ***VALUES***(saldo);
+```
+
+<details>
+  <summary>Ver o resultado</summary>
+
+```text
+Query OK, 2 rows affected (0.01 sec)
+-- 1 se inseriu; 2 se atualizou a linha existente
+
+mysql> SELECT id, nome, email, saldo FROM Clientes WHERE email = 'ana@email.com';
++----+------+---------------+---------+
+| id | nome | email         | saldo   |
++----+------+---------------+---------+
+|  1 | Ana  | ana@email.com | 1000.00 |
++----+------+---------------+---------+
+1 row in set (0.00 sec)
+```
+</details>
+
+&emsp;&emsp;&emsp;O email já existia: em vez de erro, o MySQL **atualizou** — o saldo
+0.00 virou 1000.00 (soma do saldo antigo com o novo). A função
+`VALUES(coluna)` recupera o valor que viria do INSERT — é o que permite
+expressões como `saldo = saldo + VALUES(saldo)`, impossíveis de escrever
+sem ela.
+
+### REPLACE INTO: a troca completa da caixa
+
+&emsp;&emsp;&emsp;O `REPLACE INTO` faz o mais drástico da família: se a linha já
+existir, **apaga a antiga e insere a nova** — um `DELETE` + `INSERT`
+disfarçado de INSERT:
+
+```sql
+***REPLACE INTO*** Clientes (id, nome, email, sexo, saldo)
+***VALUES*** (1, 'Ana Souza', 'ana@email.com', 'F', 2000.00);
+
+***SELECT*** * ***FROM*** Clientes ***WHERE*** id = 1;
+```
+
+<details>
+  <summary>Ver o resultado</summary>
+
+```text
+Query OK, 2 rows affected (0.01 sec)
+-- 1 apagada + 1 inserida
+
+mysql> SELECT * FROM Clientes WHERE id = 1;
++----+-----------+---------------+------+-----------+---------+-------+
+| id | nome      | email         | sexo | data_nasc | saldo   | ativo |
++----+-----------+---------------+------+-----------+---------+-------+
+|  1 | Ana Souza | ana@email.com | F    | NULL      | 2000.00 | 1     |
++----+-----------+---------------+------+-----------+---------+-------+
+1 row in set (0.00 sec)
+```
+</details>
+
+> **Atenção:** o `REPLACE INTO` **perde os campos que você não especificou**
+> — `data_nasc` virou `NULL`, e o `ativo` voltou ao DEFAULT. E se houver FK
+> com `ON DELETE CASCADE`, o REPLACE pode **apagar linhas filhas** junto com
+> a antiga. Nas aulas de DDL vimos que o `TRUNCATE` era irreversível; o
+> REPLACE é o primo perigoso dele dentro do DML.
+
+### LAST_INSERT_ID(): o recibo da entrega
+
+&emsp;&emsp;&emsp;O `LAST_INSERT_ID()` devolve o último id gerado por `AUTO_INCREMENT`
+**na sua sessão** — cada conexão tem o seu:
+
+```sql
+***INSERT INTO*** Clientes (nome, email, sexo)
+***VALUES*** ('Novo Cliente', 'novo@email.com', 'M');
+
+***SELECT LAST_INSERT_ID***(*) ***AS*** id_gerado;
+```
+
+<details>
+  <summary>Ver o resultado</summary>
+
+```text
+Query OK, 1 row affected (0.01 sec)
+
++-----------+
+| id_gerado |
++-----------+
+|         2 |
++-----------+
+1 row in set (0.00 sec)
+```
+</details>
+
+### INSERT com FOREIGN KEY: o endereço que precisa existir
+
+&emsp;&emsp;&emsp;O valor da coluna filha **precisa existir** na coluna pai — o material
+mostra o ciclo completo:
+
+```sql
+-- FK válida: id_cliente = 1 existe em Clientes
+***INSERT INTO*** Pedidos (id_cliente, valor, data_pedido)
+***VALUES*** (1, 500.00, '2025-01-15');
+
+-- FK inválida: id_cliente = 999 não existe — o MySQL bloqueia
+-- ***INSERT INTO*** Pedidos (id_cliente, valor) ***VALUES*** (999, 100.00);
+-- ERROR 1452: Cannot add or update a child row:
+-- a foreign key constraint fails (`livraria`.`Pedidos`, CONSTRAINT `fk_pedido_cliente`)
+```
+
+&emsp;&emsp;&emsp;O bloqueio é uma feature, não um bug: **integridade referencial
+funcionando**. A solução é sempre a mesma — inserir o pai primeiro,
+depois o filho.
+
+---
+
+## INSERT COMPLEXO no SQL Server
+
+### INSERT ... SELECT e o SELECT ... INTO
+
+&emsp;&emsp;&emsp;O T-SQL tem as duas variantes: o `INSERT ... SELECT` para copiar
+para uma tabela **existente** e o `SELECT ... INTO` que **cria a tabela de
+destino na hora** (o equivalente prático do `CREATE TABLE LIKE` do MySQL):
+
+```sql
+-- Copiar para uma tabela existente
+***INSERT INTO*** dbo.Livros_Atlas (Livro, Autor, Editora, Valor)
+***SELECT*** Livro, Autor, Editora, Valor
+***FROM*** dbo.Livros
+***WHERE*** Editora = 'Atlas';
+
+-- SELECT ... INTO: cria a tabela de destino e copia num comando só
+***SELECT*** Livro, Autor, Editora, Valor
+***INTO*** dbo.Livros_Atlas
+***FROM*** dbo.Livros
+***WHERE*** Editora = 'Atlas';
+```
+
+### Exemplo com agregação
+
+```sql
+***CREATE TABLE*** dbo.Resumo_Editoras (
+    Editora     ***VARCHAR***(30),
+    Qtd_Livros  ***INT***,
+    Total_Valor ***DECIMAL***(10,2)
+);
+
+***INSERT INTO*** dbo.Resumo_Editoras (Editora, Qtd_Livros, Total_Valor)
+***SELECT*** Editora, ***COUNT***(*) ***AS*** qtd, ***SUM***(Valor) ***AS*** total
+***FROM*** dbo.Livros
+***WHERE*** Editora ***IS NOT NULL***
+***GROUP BY*** Editora;
+
+***SELECT*** * ***FROM*** dbo.Resumo_Editoras;
+***GO***
+```
+
+<details>
+  <summary>Ver o resultado</summary>
+
+```text
+Editora      Qtd_Livros  Total_Valor
+------------ ----------- -----------
+Atlas        2           94.90
+Adilson      1           98.00
+Beta         2           228.00
+Bubba        1           60.00
+Insignia     1           78.00
+Larson       1           130.00
+Continental  1           56.00
+
+(7 rows affected)
+```
+</details>
+
+### MERGE: o upsert do T-SQL
+
+&emsp;&emsp;&emsp;O SQL Server **não tem** `INSERT IGNORE` nem `ON DUPLICATE KEY UPDATE`.
+O mecanismo nativo é o **`MERGE`**, que decide o destino da linha em três
+blocos: existe → `UPDATE`; não existe → `INSERT`:
+
+```sql
+***MERGE INTO*** dbo.Clientes ***AS*** destino
+***USING*** (***VALUES*** ('Ana', 'ana@email.com', 'F', 1000.00))
+    ***AS*** origem (nome, email, sexo, saldo)
+***ON*** destino.email = origem.email
+***WHEN MATCHED THEN***
+    ***UPDATE SET*** destino.nome = origem.nome,
+                 destino.saldo = destino.saldo + origem.saldo
+***WHEN NOT MATCHED THEN***
+    ***INSERT*** (nome, email, sexo, saldo)
+    ***VALUES*** (origem.nome, origem.email, origem.sexo, origem.saldo);
+```
+
+<details>
+  <summary>Ver o resultado</summary>
+
+```text
+(1 row affected)
+
+Commands completed successfully.
+```
+</details>
+
+&emsp;&emsp;&emsp;Repare na gramática: o `MERGE` compara a origem com o destino
+(`ON destino.email = origem.email`) e o mesmo comando resolve os dois
+casos — o MySQL precisou de dois recursos (`INSERT IGNORE` e
+`ON DUPLICATE KEY UPDATE`) para o que o `MERGE` faz em um.
+
+### OUTPUT: o recibo do T-SQL
+
+&emsp;&emsp;&emsp;O equivalente do `LAST_INSERT_ID()` do MySQL é a cláusula **`OUTPUT`**,
+que devolve as linhas afetadas pelo próprio comando:
+
+```sql
+***INSERT INTO*** dbo.Clientes (nome, email, sexo)
+***OUTPUT*** inserted.id, inserted.nome
+***VALUES*** ('Novo Cliente', 'novo@email.com', 'M');
+```
+
+<details>
+  <summary>Ver o resultado</summary>
+
+```text
+id          nome
+----------- ---------------
+2           Novo Cliente
+
+(1 row affected)
+```
+</details>
+
+### INSERT com FOREIGN KEY: Msg 547
+
+```sql
+-- FK válida
+***INSERT INTO*** dbo.Pedidos (id_cliente, valor, data_pedido)
+***VALUES*** (1, 500.00, '2025-01-15');
+***GO***
+
+-- FK inválida: o id 999 não existe em dbo.Clientes
+-- ***INSERT INTO*** dbo.Pedidos (id_cliente, valor) ***VALUES*** (999, 100.00);
+-- Msg 547: The INSERT statement conflicted with the FOREIGN KEY
+-- constraint "fk_pedido_cliente". The conflict occurred in
+-- database "livraria", table "dbo.Clientes".
+```
+
+---
+
+## INSERT COMPLEXO no PostgreSQL
+
+### INSERT ... SELECT com LIKE INCLUDING ALL
+
+&emsp;&emsp;&emsp;A mesma rotina, na gramática do PostgreSQL — o `CREATE TABLE (LIKE ...)`
+com a opção `INCLUDING ALL` (que copia defaults, constraints e índices):
+
+```sql
+***CREATE TABLE*** livros_atlas (***LIKE*** livros ***INCLUDING ALL***);
+
+***INSERT INTO*** livros_atlas (titulo, autor, editora, valor)
+***SELECT*** titulo, autor, editora, valor
+***FROM*** livros
+***WHERE*** editora = 'Atlas';
+
+***SELECT*** * ***FROM*** livros_atlas;
+```
+
+<details>
+  <summary>Ver o resultado</summary>
+
+```text
+   titulo    |     autor     | editora | valor
+-------------+---------------+---------+-------
+ Cavaleiro   | Ana Claudia   | Atlas   | 49.90
+ Receitas    | Celia Tavares | Atlas   | 45.00
+(2 rows)
+```
+</details>
+
+### Agregação em snake_case
+
+```sql
+***CREATE TABLE*** resumo_editoras (
+    editora     ***VARCHAR***(30),
+    qtd_livros  ***INT***,
+    total_valor ***NUMERIC***(10,2)
+);
+
+***INSERT INTO*** resumo_editoras (editora, qtd_livros, total_valor)
+***SELECT*** editora, ***COUNT***(*) ***AS*** qtd, ***SUM***(valor) ***AS*** total
+***FROM*** livros
+***WHERE*** editora ***IS NOT NULL***
+***GROUP BY*** editora;
+
+***SELECT*** * ***FROM*** resumo_editoras ***ORDER BY*** editora;
+```
+
+<details>
+  <summary>Ver o resultado</summary>
+
+```text
+  editora    | qtd_livros | total_valor
+-------------+------------+-------------
+ Adilson     |          1 |       98.00
+ Atlas       |          2 |       94.90
+ Beta        |          2 |      228.00
+ Bubba       |          1 |       60.00
+ Continental |          1 |       56.00
+ Insignia    |          1 |       78.00
+ Larson      |          1 |      130.00
+(7 rows)
+```
+</details>
+
+### ON CONFLICT: o upsert mais elegante dos três
+
+&emsp;&emsp;&emsp;O PostgreSQL concentra **os dois comportamentos** (ignorar e atualizar)
+numa única cláusula, `ON CONFLICT`, apoiada em uma constraint declarada:
+
+```sql
+-- Ignorar a duplicata (o INSERT IGNORE do MySQL)
+***INSERT INTO*** clientes (nome, email, sexo)
+***VALUES*** ('Bruno', 'ana@email.com', 'M')
+***ON CONFLICT*** (email) ***DO NOTHING***;
+
+-- Inserir ou atualizar (o ON DUPLICATE KEY UPDATE do MySQL)
+***INSERT INTO*** clientes (nome, email, sexo, saldo)
+***VALUES*** ('Ana', 'ana@email.com', 'F', 1000.00)
+***ON CONFLICT*** (email) ***DO UPDATE SET***
+    nome  = ***EXCLUDED***.nome,
+    saldo = clientes.saldo + ***EXCLUDED***.saldo;
+```
+
+<details>
+  <summary>Ver o resultado</summary>
+
+```text
+INSERT 0 0
+Time: 2.104 ms
+-- (DO NOTHING: nada inserido, nenhum erro)
+
+INSERT 0 1
+Time: 3.512 ms
+-- (DO UPDATE: 1 linha atualizada)
+```
+</details>
+
+&emsp;&emsp;&emsp;O destaque da sintaxe é o pseudotabela **`EXCLUDED`**: ela contém a
+linha que o INSERT tentou inserir — o equivalente do `VALUES(coluna)` do
+MySQL, mas com nome próprio e sem parênteses. É a gramática mais limpa
+dos três SGBDs para upsert.
+
+### Sem REPLACE — e por quê
+
+&emsp;&emsp;&emsp;O PostgreSQL **não tem** `REPLACE INTO` — e o motivo é filosófico: apagar
+e reinserir uma linha (perdendo campos e disparando CASCADE) é o tipo de
+operação que merece ser explícita, um `DELETE` + `INSERT` claros. O
+`ON CONFLICT DO UPDATE` cobre o caso legítimo do upsert sem os efeitos
+colaterais do REPLACE.
+
+### RETURNING + transação: o recibo nativo
+
+```sql
+***INSERT INTO*** clientes (nome, email, sexo)
+***VALUES*** ('Novo Cliente', 'novo@email.com', 'M')
+***RETURNING*** id, nome;
+```
+
+<details>
+  <summary>Ver o resultado</summary>
+
+```text
+ id |     nome
+----+---------------
+  2 | Novo Cliente
+(1 row)
+
+INSERT 0 1
+Time: 2.890 ms
+```
+</details>
+
+### INSERT com FOREIGN KEY: erro 23503
+
+```sql
+-- FK válida
+***INSERT INTO*** pedidos (id_cliente, valor, data_pedido)
+***VALUES*** (1, 500.00, '2025-01-15');
+
+-- FK inválida: o id 999 não existe em clientes
+-- ***INSERT INTO*** pedidos (id_cliente, valor) ***VALUES*** (999, 100.00);
+-- ERROR:  insert or update on table "pedidos" violates foreign key
+-- constraint "fk_pedido_cliente"
+-- DETAIL:  Key (id_cliente)=(999) is not present in table "clientes".
+```
+
+---
+
+## Regras e boas práticas (vale para os três)
+
+- **INSERT ... SELECT casa número e tipo de colunas** — o SELECT interno
+  precisa entregar exatamente o que o INSERT pede; colunas a mais ou
+  erradas quebram o comando.
+- **Cuidado com a mesma tabela como origem e destino** — sem filtro, você
+  duplica tudo. Sempre leve um `WHERE` ou um `JOIN` de proteção.
+- **CREATE TABLE LIKE (ou INTO / LIKE INCLUDING ALL) antes da cópia** — a
+  tabela de backup com a mesma estrutura evita surpresas de tipo e nulidade.
+- **Escolha consciente na família da duplicata:** ignorar (`IGNORE` /
+  `DO NOTHING`), atualizar (`ON DUPLICATE KEY UPDATE` / `MERGE` /
+  `DO UPDATE`) ou trocar tudo (`REPLACE`) — cada escolha tem consequência
+  diferente nos dados existentes.
+- **Evite REPLACE INTO em produção** — ele apaga antes de inserir: campos
+  não especificados somem e FKs com CASCADE podem levar linhas filhas junto.
+- **Conheça o recibo do seu SGBD** — `LAST_INSERT_ID()` (por sessão),
+  `OUTPUT` (T-SQL) e `RETURNING` (no próprio INSERT): pegar o id gerado é
+  rotina em todo sistema.
+- **FK é a porta de entrada da integridade** — o erro de FK (1452 / 547 /
+  23503) é o banco protegendo você: insira o pai antes do filho.
+
+## Comparativo final: o mesmo problema, três gramáticas
+
+| Aspecto | MySQL | SQL Server | PostgreSQL |
+|---|---|---|---|
+| Copiar de outra tabela | `INSERT ... SELECT` | `INSERT ... SELECT` | `INSERT ... SELECT` |
+| Criar tabela já copiando | `CREATE TABLE LIKE` + INSERT | `SELECT ... INTO` | `CREATE TABLE (LIKE ... INCLUDING ALL)` |
+| Agregação no INSERT | ✅ `COUNT`/`SUM`/`GROUP BY` | ✅ idem | ✅ idem |
+| Ignorar duplicata | `INSERT IGNORE` | `MERGE` / `NOT EXISTS` | `ON CONFLICT DO NOTHING` |
+| Upsert | `ON DUPLICATE KEY UPDATE` + `VALUES()` | `MERGE` (`WHEN MATCHED`/`NOT MATCHED`) | `ON CONFLICT DO UPDATE` + `EXCLUDED` |
+| Apagar e reinsere | `REPLACE INTO` (risco de CASCADE) | — não existe | — não existe |
+| Recibo do id gerado | `LAST_INSERT_ID()` (por sessão) | `OUTPUT inserted.id` | `RETURNING id` |
+| Erro de duplicata | `ERROR 1062` | `Msg 2627` | `ERROR 23505` |
+| Erro de FK | `ERROR 1452` | `Msg 547` | `ERROR 23503` |
+| Transacional? | ✅ (DML) | ✅ (DML) | ✅ (DML) |
+
+Repare: o **problema é o mesmo nos três** — transferir caixas e decidir o
+que fazer quando a caixa já existe — mas cada SGBD escolheu uma gramática
+diferente: o MySQL fragmenta a decisão em três comandos (`IGNORE`, `ON
+DUPLICATE KEY UPDATE`, `REPLACE`); o SQL Server centraliza tudo no `MERGE`
+com seus dois blocos; o PostgreSQL unifica os dois primeiros casos numa
+única cláusula `ON CONFLICT` — com o `EXCLUDED` como elegância final. Saber
+mapear um conceito entre os três é o que distingue quem decora comandos de
+quem opera o armazém de verdade.
+
+## Exercícios
+
+<details><summary>No MySQL, qual comando cria uma tabela de backup **com a mesma
+estrutura** de `Livros` e depois copia os livros da editora `Beta`?</summary>
+
+A) CREATE TABLE Livros_Beta AS COPY FROM Livros;<br>
+B) CREATE TABLE Livros_Beta LIKE Livros; INSERT INTO Livros_Beta SELECT * FROM Livros WHERE Editora = 'Beta';<br>
+C) INSERT INTO Livros_Beta SELECT * FROM Livros;<br>
+D) COPY Livros TO Livros_Beta WHERE Editora = 'Beta';<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**B** — CREATE TABLE Livros_Beta LIKE Livros; cria a cópia com a mesma estrutura, e o INSERT INTO ... SELECT ... WHERE Editora = 'Beta'; transfere só as linhas da editora. A opção C copiaria para uma tabela que ainda não existe (e copiaria tudo, sem filtro).
+</details></details>
+
+<details><summary>No MySQL, um INSERT comum falha com ERROR 1062 (duplicata), mas você
+quer que o comando **apenas avise e siga em frente**. Qual recurso faz isso?</summary>
+
+A) ON DUPLICATE KEY UPDATE<br>
+B) REPLACE INTO<br>
+C) INSERT IGNORE<br>
+D) SHOW WARNINGS<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**C** — INSERT IGNORE transforma o erro de duplicata em warning: a linha é ignorada e o comando não falha. O ON DUPLICATE KEY UPDATE atualizaria a linha, o REPLACE INTO apagaria e reinseriria — comportamentos diferentes do "ignorar e seguir".
+</details></details>
+
+<details><summary>No SQL Server, qual comando implementa o upsert (inserir se não
+existir, atualizar se existir) em **um único comando**?</summary>
+
+A) INSERT OR UPDATE<br>
+B) MERGE ... WHEN MATCHED / WHEN NOT MATCHED<br>
+C) REPLACE INTO<br>
+D) UPSERT INTO<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**B** — o MERGE compara origem e destino na cláusula ON e decide em dois blocos: WHEN MATCHED THEN UPDATE e WHEN NOT MATCHED THEN INSERT. O SQL Server não tem INSERT OR UPDATE nem REPLACE INTO — o MERGE é o mecanismo nativo.
+</details></details>
+
+<details><summary>No PostgreSQL, dentro do ON CONFLICT DO UPDATE, o pseudotabela
+**`EXCLUDED`** contém:</summary>
+
+A) A linha antiga antes da atualização<br>
+B) A linha que o INSERT tentou inserir<br>
+C) Todas as linhas duplicadas da tabela<br>
+D) Os valores DEFAULT da tabela<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**B** — o EXCLUDED contém a linha proposta pelo INSERT — o equivalente do VALUES(coluna) do MySQL. Por isso escrevemos saldo = clientes.saldo + EXCLUDED.saldo: soma do saldo atual com o que veio na tentativa de inserção.
+</details></details>
+
+<details><summary>Você insere um pedido com `id_cliente = 999`, que não existe na tabela
+pai. Quais são os códigos de erro nos três SGBDs?</summary>
+
+A) 1452 (MySQL), 547 (SQL Server), 23503 (PostgreSQL)<br>
+B) 1062 (MySQL), 2627 (SQL Server), 23505 (PostgreSQL)<br>
+C) 1452 nos três<br>
+D) 547 (MySQL), 1452 (SQL Server), 23505 (PostgreSQL)<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**A** — 1452 no MySQL ("Cannot add or update a child row"), Msg 547 no SQL Server ("conflicted with the FOREIGN KEY constraint") e 23503 no PostgreSQL ("violates foreign key constraint"). Os códigos da opção B são de duplicata (1062 / 2627 / 23505) — erro da aula anterior.
+</details></details>
+
+---
+
+> "O INSERT complexo é o caminhão que aprendeu a decidir: com o
+> `INSERT ... SELECT` ele transfere caixas entre armazéns; diante da caixa
+> duplicada, o MySQL tem três respostas para escolher, o SQL Server julga
+> tudo no seu `MERGE`, e o PostgreSQL dá uma única cláusula — `ON CONFLICT` —
+> com o `EXCLUDED` de nota fiscal junto. Um armazém profissional não é o que
+> nunca erra a entrega: é o que sabe exatamente o que fazer quando a caixa
+> já está lá."

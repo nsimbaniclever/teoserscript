@@ -1,0 +1,226 @@
+---
+title: "Bancos de Dados e Sistemas"
+description: "Introdução a bancos de dados, SGBDs, modelo relacional e tabela"
+references:
+  - author: "MICROSOFT"
+    title: "SQL Server documentation"
+    year: 2026
+    url: "https://learn.microsoft.com/en-us/sql/sql-server/"
+  - author: "ORACLE"
+    title: "MySQL 8.0 Reference Manual"
+    year: 2026
+    url: "https://dev.mysql.com/doc/refman/8.0/en/"
+  - author: "POSTGRESQL GLOBAL DEVELOPMENT GROUP"
+    title: "PostgreSQL Documentation"
+    year: 2026
+    url: "https://www.postgresql.org/docs/current/"
+---
+
+
+# Bancos de Dados e Sistemas
+
+## Introdução
+
+&emsp;&emsp;&emsp;Todo sistema que você usa — banco, e-commerce, app de delivery, rede social — é, no fundo, uma máquina de lidar com **dados**: cadastros, pedidos, saldos, mensagens. Antes de escrever a primeira linha de SQL, você precisa entender onde esses dados vivem, quem cuida deles e como você chega até eles. É exatamente isso que esta aula constrói — a base conceitual sobre a qual o curso inteiro vai se apoiar. <br><br>
+
+&emsp;&emsp;&emsp;A regra das figuras é a mesma da aula anterior: o elemento que está sendo explicado aparece destacado com um **retângulo vermelho**. Cada figura mora dentro de um bloco expansível — clique no resumo para ver, localize o destaque e siga a leitura. E um alívio para começar: esta aula **não exige nada instalado**. É conceito puro, no papel do professor explicando antes de levar o aluno à prática. <br><br>
+
+&emsp;&emsp;&emsp;**Analogia central da aula:** pense em um **armazém**. O banco de dados é o **armazém completo** — a construção, as prateleiras, as caixas etiquetadas. O SGBD é o **gerente do armazém** — quem decide quem entra, onde cada caixa fica e como encontrar qualquer mercadoria em segundos. Guarde essa dupla: tudo o que vem a seguir só aprofunda ela.
+
+## Onde os Dados Vivem: Do Papel ao Banco
+
+&emsp;&emsp;&emsp;Guardar informação não nasceu ontem. A humanidade passou por três eras de armazenamento — e entender por que cada uma foi substituída pela seguinte revela **por que o banco de dados existe**.
+
+<details>
+  <summary>Ver a Evolução do Armazenamento</summary>
+<img src="/imagens/bd-01-evolucao.png" alt="Evolução do armazenamento: papel, planilha e banco de dados" style="max-width: 100%; height: auto; border-radius: 8px; margin: 1.5rem auto; display: block; box-shadow: 0 4px 12px rgba(0,0,0,0.15);" />
+</details>
+
+
+&emsp;&emsp;&emsp;Na figura acima, o retângulo vermelho marca o estágio final da evolução — o banco de dados. Compare as três colunas:
+
+- **Papel e caderno:** funciona para pouco volume, mas a busca é lenta (folhear página por página), duas pessoas escrevendo ao mesmo tempo viram bagunça e não existe cópia de segurança.
+- **Planilha (Excel):** mais organizada e mais rápida de buscar, mas ainda falha no que interessa: não impede dados repetidos ou inconsistentes, trava com vários usuários ao mesmo tempo, não entende se "18/03" é dia ou mês — e, se o computador quebra, tudo se vai.
+- **Banco de dados:** soma todas as soluções — regras garantidas, milhares de usuários simultâneos, recuperação após falhas e busca em milhões de linhas em milésimos de segundo.
+
+&emsp;&emsp;&emsp;Daí a definição que vale para o resto do curso: **banco de dados é uma coleção organizada de dados, com regras** — não é apenas um "arquivo grande". A organização e as regras são exatamente o que separa um banco de qualquer pasta cheia de planilhas.
+
+## O Que É um SGBD: O Gerente do Armazém
+
+&emsp;&emsp;&emsp;Um banco de dados sozinho é só informação guardada. Quem o faz **funcionar** é o **SGBD (Sistema Gerenciador de Banco de Dados)**: o software que guarda, organiza, protege e entrega os dados. É ele quem garante as três promessas que nenhuma planilha faria:
+
+- **Integridade:** os dados seguem as regras (não existe pedido sem cliente, não existe CPF repetido).
+- **Concorrência:** milhares de pessoas lendo e escrevendo ao mesmo tempo, sem que um pise no dado do outro.
+- **Recuperação:** se a luz acabar no meio de uma operação, o sistema sabe se recuperar sem corromper nada.
+
+&emsp;&emsp;&emsp;**Atenção à pegadinha clássica de iniciante:** banco de dados e SGBD **não são a mesma coisa**. O banco é a coleção de dados; o SGBD é o programa que a gerencia. No dia a dia, todo mundo diz "o banco" para os dois — mas na hora de instalar, configurar ou diagnosticar, a diferença muda tudo: o que você instala no computador é o **SGBD** (SQL Server, MySQL), e os bancos de dados são criados **dentro** dele.
+
+## Cliente e Servidor: Quem Fala com Quem
+
+&emsp;&emsp;&emsp;O SGBD não trabalha sozinho — ele responde a pedidos. De onde vêm os pedidos? De **clientes**. E é aqui que entra a arquitetura que rege todos os sistemas com banco de dados.
+
+<details>
+  <summary>Ver a Arquitetura Cliente-Servidor</summary>
+<img src="/imagens/bd-02-cliente-servidor.png" alt="Arquitetura cliente-servidor com o SGBD destacado no centro" style="max-width: 100%; height: auto; border-radius: 8px; margin: 1.5rem auto; display: block; box-shadow: 0 4px 12px rgba(0,0,0,0.15);" />
+</details>
+
+
+&emsp;&emsp;&emsp;Na figura acima, o retângulo vermelho destaca o **SGBD**, o intermediário de tudo. De um lado, o **cliente**: quem pede — o SSMS que você abrirá na próxima aula, o app do celular, o site do e-commerce. Do outro, os **dados**: o armazém em si. No meio, o SGBD, traduzindo cada pedido em ação — ler, gravar, atualizar, apagar. <br><br>
+
+&emsp;&emsp;&emsp;**Analogia:** o cliente é o **controle remoto**, o SGBD é a **TV**. O controle manda o sinal; a TV faz o trabalho pesado. Se a TV está desligada (o serviço do servidor está parado), o controle funciona perfeitamente — e não adianta nada. Guarde essa distinção: ela volta na aula seguinte, quando o SSMS abrir pedindo um servidor para conectar.
+
+&emsp;&emsp;&emsp;E como o cliente fala com o SGBD? Por meio da linguagem **SQL** — o idioma universal dos bancos de dados. Um gostinho do que vem pela frente:
+
+<details>
+  <summary>Exemplo de SQL</summary>
+
+```sql
+-- Este comando pede ao SGBD a data e a hora atuais do servidor.
+-- Quem interpreta e responde é o SGBD — não o cliente.
+SELECT GETDATE() AS Agora;
+```
+
+</details>
+
+&emsp;&emsp;&emsp;Repare no detalhe: quem **executa** é o SGBD, no servidor. O cliente só envia o pedido e recebe a resposta. Você nunca vai "rodar SQL no seu computador" — você vai pedir ao servidor.
+
+## O Formato Mais Comum: Tabelas
+
+&emsp;&emsp;&emsp;Dentro de um banco relacional, os dados moram em **tabelas**. A figura abaixo mostra a anatomia básica — e é o formato que você vai encontrar em 90% do seu trabalho com SQL.
+
+<details>
+  <summary>Ver a Anatomia de uma Tabela</summary>
+<img src="/imagens/bd-03-tabela.png" alt="Tabela relacional com um registro destacado em vermelho" style="max-width: 100%; height: auto; border-radius: 8px; margin: 1.5rem auto; display: block; box-shadow: 0 4px 12px rgba(0,0,0,0.15);" />
+</details>
+
+
+&emsp;&emsp;&emsp;Na figura, o retângulo vermelho isola uma linha: o cliente Bruno, 34 anos, de Curitiba — **um registro completo, indivisível**. Cada **coluna** é um campo, um tipo de informação (nome, idade, cidade). É por isso que o curso chama o SQL Server de **SGBDR** — o "R" final é de **relacional**: dados organizados em tabelas que se relacionam entre si (o pedido aponta para o cliente que o fez, a nota aponta para o produto vendido). As relações entre tabelas ganharão aula própria adiante — por agora, basta enxergar linha e coluna sem hesitar.
+
+## Os SGBDs do Mercado: Um SQL, Vários Sotaques
+
+&emsp;&emsp;&emsp;O SQL é a linguagem — mas cada SGBD fala com seu **sotaque**. Na figura, o retângulo vermelho marca o protagonista do curso:
+
+<details>
+  <summary>Ver os Principais SGBDs</summary>
+<img src="/imagens/bd-04-sgbds.png" alt="Cards dos SGBDs do mercado com o SQL Server destacado em vermelho" style="max-width: 100%; height: auto; border-radius: 8px; margin: 1.5rem auto; display: block; box-shadow: 0 4px 12px rgba(0,0,0,0.15);" />
+</details>
+
+
+|SGBD|Dialeto|Onde você encontra|
+|---|---|---|
+|**SQL Server**|T-SQL|Empresas Microsoft, sistemas .NET — o foco deste curso|
+|**MySQL**|MySQL SQL|Sites e aplicações web, o grande rival amigável|
+|**PostgreSQL**|PL/pgSQL|Open source robusto, startups e dados complexos|
+|**Oracle**|PL/SQL|Grandes corporações e sistemas legados|
+|**SQLite**|SQL padrão|Dentro do seu celular — apps guardam dados locais com ele|
+
+&emsp;&emsp;&emsp;**Conceito fundamental para não errar nunca:** o `SELECT`, o `INSERT`, o `JOIN` funcionam em **todos** — os fundamentos são portáveis. O que muda entre os dialetos são os detalhes: funções de data, limitação de linhas (`TOP` versus `LIMIT`), tipos de dados. Sempre que um comando se comportar de forma diferente entre SQL Server e MySQL, o curso mostra a tabela de tradução — você já viu isso funcionando na aula sobre o SQL Server.
+
+## Um Sistema Real: Muitos Usuários, Um Só Guardião
+
+&emsp;&emsp;&emsp;A última imagem da aula amarra tudo. Um app de delivery de verdade não tem um usuário — tem **milhares ao mesmo tempo**: pedindo, pagando, avaliando. E todos os pedidos batem no mesmo lugar.
+
+<details>
+  <summary>Ver o Sistema Real em Ação</summary>
+<img src="/imagens/bd-05-sistema.png" alt="Vários usuários conectados ao servidor com o banco de dados destacado" style="max-width: 100%; height: auto; border-radius: 8px; margin: 1.5rem auto; display: block; box-shadow: 0 4px 12px rgba(0,0,0,0.15);" />
+</details>
+
+
+&emsp;&emsp;&emsp;Na figura, o retângulo vermelho está no **banco de dados dentro do servidor** — o único ponto de contato de todos os usuários. O SGBD organiza a fila: decide quem escreve primeiro, garante que dois clientes nunca comprem o mesmo item sem que alguém perceba, e devolve a resposta de cada pedido. É essa concentração em um só guardião que faz o sistema funcionar — e é por isso que as três promessas (integridade, concorrência, recuperação) não são detalhe: são o produto.
+
+## O Caminho de Uma Consulta
+
+&emsp;&emsp;&emsp;Feche a aula gravando o mapa que **todo** comando percorre — do seu teclado até os dados e de volta:
+
+<details>
+<summary>Fluxo de Uma Consulta</summary>
+
+```mermaid
+graph LR
+    A[Você escreve SQL] --> B[Cliente SSMS]
+    B -->|envia o comando| C[SGBD SQL Server]
+    C -->|valida e executa| D[Dados no armazém]
+    D -->|resultado| E[Grade de resultados]
+    C -->|recibo e erros| E
+```
+</details>
+
+&emsp;&emsp;&emsp;A ordem é sempre a mesma: **cliente → SGBD → dados → resultado**. Quando algo der errado lá na frente — query lenta, resultado estranho, erro de permissão — é esse mapa que diz onde procurar o problema: no comando que você escreveu, no transporte, no SGBD ou nos dados.
+
+## Erros Clássicos de Conceito
+
+- **Achar que banco de dados é Excel turbinado** — a planilha guarda dados, mas não garante integridade, concorrência nem recuperação. As regras são o que muda tudo.
+- **Trocar banco de dados por SGBD** — o banco é a coleção de dados; o SGBD é o programa que a gerencia. Você instala o SGBD; os bancos nascem dentro dele.
+- **Confundir o cliente com o servidor** — o SSMS não é o SQL Server: é o controle remoto. Serviço parado, controle intacto, nada funcionando.
+- **Achar que cada SGBD exige recomeçar do zero** — o SQL é portável; o que muda é o sotaque. Fundamentos dominados, você transita entre bancos.
+- **Pensar que linguagem e produto são a mesma coisa** — SQL é a linguagem; SQL Server é um produto que a fala, com o sotaque T-SQL. O nome parecido engana.
+
+## Exercicios
+
+<details>
+  <summary>1. Qual é a diferença entre banco de dados e SGBD?</summary>
+  A) São nomes diferentes para a mesma coisa.  <br>
+  B) O banco de dados é a coleção organizada de dados; o SGBD é o programa que gerencia esses dados.  <br>
+  C) O SGBD guarda os dados; o banco de dados é quem os exibe na tela.  <br>
+  D) Banco de dados é hardware; SGBD é software.  <br>
+  <details><summary>Resposta Correcta</summary>
+  ***resultado certo: B***
+   </details>
+</details>
+
+<details>
+  <summary>2. Por que uma planilha do Excel não serve para um sistema com milhares de usuários?</summary>
+  A) Porque o Excel não abre arquivos grandes.  <br>
+  B) Porque o Excel não exige senha de acesso.  <br>
+  C) Porque a planilha não garante integridade, concorrência nem recuperação após falhas.  <br>
+  D) Porque o Excel só funciona com internet ligada.  <br>
+  <details><summary>Resposta Correcta</summary>
+  ***resultado certo: C***
+   </details>
+</details>
+
+<details>
+  <summary>3. Na arquitetura cliente-servidor, o que é o SSMS?</summary>
+  A) O servidor que armazena os dados.  <br>
+  B) O cliente: o programa que envia comandos ao servidor.  <br>
+  C) A linguagem SQL em versão gráfica.  <br>
+  D) O arquivo físico onde os dados ficam guardados.  <br>
+  <details><summary>Resposta Correcta</summary>
+  ***resultado certo: B***
+   </details>
+</details>
+
+<details>
+  <summary>4. Em uma tabela relacional, o que é uma linha?</summary>
+  A) Um registro: uma ocorrência completa (ex.: um cliente).  <br>
+  B) Um tipo de dado da coluna.  <br>
+  C) Uma consulta salva.  <br>
+  D) Um índice de busca.  <br>
+  <details><summary>Resposta Correcta</summary>
+  ***resultado certo: A***
+   </details>
+</details>
+
+<details>
+  <summary>5. Qual SGBD usa o dialeto T-SQL?</summary>
+  A) MySQL  <br>
+  B) PostgreSQL  <br>
+  C) Oracle  <br>
+  D) SQL Server  <br>
+  <details><summary>Resposta Correcta</summary>
+  ***resultado certo: D***
+   </details>
+</details>
+
+<details>
+  <summary>6. O que torna o SQL especial entre os SGBDs?</summary>
+  A) Só funciona no SQL Server.  <br>
+  B) É uma linguagem visual, sem digitar texto.  <br>
+  C) É a linguagem padrão que todos os SGBDs relacionais entendem, com pequenas variações de dialeto.  <br>
+  D) Ele substitui o SGBD na gestão dos dados.  <br>
+  <details><summary>Resposta Correcta</summary>
+  ***resultado certo: C***
+  </details>
+</details>
+
+> Agora você sabe onde os dados vivem: o **banco de dados** é a coleção organizada de dados com regras, e o **SGBD** é o gerente que a protege e entrega — no formato de **tabelas**, com linhas (registros) e colunas (campos). O **cliente** pede, o SGBD executa, os dados respondem — e o SQL é a língua que todos falam, cada SGBD com seu sotaque. Com a base construída, a próxima aula apresenta o protagonista deste curso: o **SQL Server**, o SGBD da Microsoft que você vai instalar e pilotar.

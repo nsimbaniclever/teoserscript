@@ -1,0 +1,514 @@
+---
+title: "DELETE — Operadores do WHERE"
+subtitle: "A rede fina da coleta"
+references:
+  - https://dev.mysql.com/doc/refman/8.0/en/delete.html
+  - https://learn.microsoft.com/pt-br/sql/t-sql/statements/delete-transact-sql
+  - https://www.postgresql.org/docs/current/sql-delete.html
+---
+
+# <center>DELETE — Operadores do WHERE</center>
+
+&emsp;Na aula anterior o caminhão de coleta aprendeu o básico: o WHERE é o endereço da coleta. Agora o endereço fica mais refinado. Com **IN**, **BETWEEN**, **LIKE** e **IS NULL** o operário não apaga "onde o número for X" — apaga "das ruas 5, 8 e 12", "do bairro 40 até o 60", "das ruas que começam com R" e "do lote sem etiqueta".
+
+&emsp;E a rede fina tem um detalhe que derruba veteranos: quanto mais preciso o filtro, mais silencioso é o erro quando ele está errado.
+
+| Operador | Metáfora | O que seleciona |
+|---|---|---|
+| `IN` | ruas específicas | valor dentro de uma lista |
+| `BETWEEN` | faixa do bairro | intervalo, **inclusivo nas duas pontas** |
+| `LIKE` | padrão do nome da rua | casamento com curingas |
+| `IS NULL` | lote sem etiqueta | valor desconhecido |
+
+***
+
+## MySQL — a rede fina completa
+
+### DELETE com IN
+
+&emsp;`***IN***` testa o valor contra uma lista. Elimina o `OR` repetido e deixa a leitura limpa.
+
+```sql
+***USE*** livraria;
+
+-- Coletar os livros das editoras Bubba, Larson e Insignia
+***DELETE*** ***FROM*** Livros
+***WHERE*** Editora ***IN*** ('Bubba', 'Larson', 'Insignia');
+```
+
+<details>
+<summary>Saída simulada (mysql CLI)</summary>
+
+```
+mysql> DELETE FROM Livros WHERE Editora IN ('Bubba','Larson','Insignia');
+Query OK, 3 rows affected (0.01 sec)
+
+-- saíram: A Casa Marrom (Bubba), Copas Inesquecíveis (Larson),
+--         Estácio Querido (Insignia)
+```
+
+</details>
+
+&emsp;O contrário também existe: `***NOT*** ***IN***` coleta tudo **fora** da lista — mas guarda essa arma, ela tem uma pegadinha fatal que vem adiante.
+
+### DELETE com BETWEEN
+
+&emsp;`***BETWEEN***` pega o intervalo **fechado**: inclui a primeira e a última data. Ano, data, preço, tudo vale.
+
+```sql
+-- Coletar os livros publicados de 2016 a 2018 (inclusive)
+***DELETE*** ***FROM*** Livros
+***WHERE*** Ano ***BETWEEN*** 2016 ***AND*** 2018;
+```
+
+<details>
+<summary>Saída simulada (mysql CLI)</summary>
+
+```
+mysql> DELETE FROM Livros WHERE Ano BETWEEN 2016 AND 2018;
+Query OK, 6 rows affected (0.01 sec)
+```
+
+</details>
+
+&emsp;**A pegadinha das datas:** em colunas DATETIME, `BETWEEN '2024-01-01' AND '2024-01-31'` inclui o dia 31 inteiro — inclusive `23:59:59`. Quem vem de outras linguagens estranha; aqui, as duas pontas entram. Se quiser pegar até o dia 31, o BETWEEN já cobre. Se quiser excluir o dia 31, use `< '2024-01-31'`.
+
+### DELETE com LIKE
+
+&emsp;`***LIKE***` casa padrões de texto. Dois curingas:
+
+| Curinga | Significado | Exemplo |
+|---|---|---|
+| `%` | qualquer sequência (0, 1 ou mais caracteres) | `'C%'` → Cavaleiro, Copas... |
+| `_` | exatamente um caractere | `'C_val'` → Cavaleiro |
+
+```sql
+-- Coletar livros cujo nome começa com 'C'
+***DELETE*** ***FROM*** Livros
+***WHERE*** Livro ***LIKE*** 'C%';
+```
+
+<details>
+<summary>Saída simulada (mysql CLI)</summary>
+
+```
+mysql> DELETE FROM Livros WHERE Livro LIKE 'C%';
+Query OK, 2 rows affected (0.00 sec)
+
+-- saíram: Cavaleiro, Copas Inesquecíveis
+```
+
+</details>
+
+&emsp;Detalhes finos que valem nota:
+
+- **Sem `%` o LIKE vira igualdade**: `LIKE 'Cavaleiro'` casa só com a string exata (equivalente a `=`).
+- **`%` no começo mata o índice**: `LIKE '%mente'` força varredura completa. Coleta lenta em tabela grande.
+- **`\` escapa o curinga**: para apagar um livro literalmente chamado `100% Manual`, use `LIKE '100\%%'`.
+- **Collation decide maiúsculas**: no collation padrão (ci, case insensitive), `LIKE 'cavaleiro%'` casa com `Cavaleiro`. Se o collation da coluna for cs (case sensitive), não casa. Antes de coletar por padrão, confira o collation da coluna.
+
+### DELETE com IS NULL
+
+&emsp;Aqui mora o erro mais silencioso da aula. `***NULL***` não é valor — é a **ausência** de valor. E comparação com ausência é sempre falso.
+
+```sql
+-- ERRADO: não apaga NADA, não dá erro, não avisa
+-- ***DELETE*** ***FROM*** Livros ***WHERE*** Editora = ***NULL***;
+
+-- CERTO
+***DELETE*** ***FROM*** Livros
+***WHERE*** Editora ***IS*** ***NULL***;
+```
+
+<details>
+<summary>Saída simulada (mysql CLI)</summary>
+
+```
+mysql> SELECT COUNT(*) FROM Livros WHERE Editora = NULL;
++----------+
+| COUNT(*) |
++----------+
+|        0 |
++----------+
+1 row in set (0.00 sec)
+-- COUNT = 0: a comparação = NULL nunca é verdadeira
+
+mysql> SELECT COUNT(*) FROM Livros WHERE Editora IS NULL;
++----------+
+| COUNT(*) |
++----------+
+|        2 |
++----------+
+1 row in set (0.00 sec)
+-- IS NULL encontra as 2 linhas sem editora
+
+mysql> DELETE FROM Livros WHERE Editora IS NULL;
+Query OK, 2 rows affected (0.01 sec)
+```
+
+</details>
+
+&emsp;O `= NULL` não falha com erro — falha com **zero linhas**. Numa coleta, zero linhas é quase sempre o melhor cenário possível; num UPDATE ou DELETE "sucesso com 0 rows affected" é o caminhão que voltou vazio e você nem percebeu que o endereço estava errado.
+
+### Combinando operadores: AND, OR e o contrato dos parênteses
+
+&emsp;A rede fica fina de verdade quando os operadores se combinam. Mas `AND` tem precedência sobre `OR` — sem parênteses, a lógica muda sem aviso.
+
+```sql
+-- INTENÇÃO: coletar Atlas com valor > 100  OU  Beta inteira
+
+-- ERRADO (AND vence OR): coleta Atlas inteira + Beta com valor > 100
+-- ***DELETE*** ***FROM*** Livros
+-- ***WHERE*** Editora = 'Atlas' ***OR*** Editora = 'Beta' ***AND*** Valor > 100;
+
+-- CERTO: os parênteses são o contrato
+***DELETE*** ***FROM*** Livros
+***WHERE*** (Editora = 'Atlas' ***AND*** Valor > 100)
+   ***OR*** (Editora = 'Beta');
+```
+
+&emsp;Regra prática: **parênteses em toda mistura de AND com OR**, mesmo quando "parece óbvio". O próximo leitor (incluindo você, daqui a seis meses) agradece.
+
+### A pegadinha-mor: NOT IN com NULL
+
+&emsp;O erro lógico mais traiçoeiro do DELETE. Basta **um único NULL na lista** do `NOT IN` para que ele não apague **linha nenhuma** — silenciosamente.
+
+```sql
+-- INTENÇÃO: coletar tudo que NÃO é das editoras da lista
+
+-- ERRADO: apaga ZERO linhas
+***DELETE*** ***FROM*** Livros
+***WHERE*** Editora ***NOT*** ***IN*** ('Atlas', 'Beta', ***NULL***);
+
+-- CERTO: elimine o NULL da lista
+***DELETE*** ***FROM*** Livros
+***WHERE*** Editora ***NOT*** ***IN*** ('Atlas', 'Beta')
+  ***AND*** Editora ***IS*** ***NOT*** ***NULL***;
+```
+
+&emsp;Por quê? `Editora NOT IN ('Atlas', 'Beta', NULL)` equivale a `Editora <> 'Atlas' AND Editora <> 'Beta' AND Editora <> NULL`. E `algo <> NULL` é sempre desconhecido — o filtro inteiro vira desconhecido, e desconhecido não apaga. O caminhão volta vazio e você acha que "não tinha nada para coletar".
+
+***
+
+## SQL Server — a rede fina com colchetes e recibo
+
+&emsp;Os quatro operadores funcionam igual, com dois acrescentos típicos do T-SQL: os colchetes de padrão e o recibo de OUTPUT.
+
+### Os quatro operadores
+
+```sql
+***USE*** Livraria;
+***GO***
+
+-- IN: coletar editoras específicas
+***DELETE*** ***FROM*** dbo.Livros
+***WHERE*** Editora ***IN*** (N'Bubba', N'Larson', N'Insignia');
+***GO***
+
+-- BETWEEN: intervalo de anos, inclusivo nas duas pontas
+***DELETE*** ***FROM*** dbo.Livros
+***WHERE*** Ano ***BETWEEN*** 2016 ***AND*** 2018;
+***GO***
+
+-- LIKE: nomes que começam com C
+***DELETE*** ***FROM*** dbo.Livros
+***WHERE*** Livro ***LIKE*** N'C%';
+***GO***
+
+-- IS NULL: linhas sem editora
+***DELETE*** ***FROM*** dbo.Livros
+***WHERE*** Editora ***IS*** ***NULL***;
+***GO***
+```
+
+### Colchetes: o exclusivo do T-SQL
+
+&emsp;O SQL Server tem curingas extras que o MySQL e o PostgreSQL não têm:
+
+| Padrão | Significado | Casas |
+|---|---|---|
+| `[ABC]` | um caractere da lista | `'C[au]v'` → Cav... |
+| `[A-C]` | um caractere na faixa | `'C[a-u]v'` → Cav... |
+| `[^A-C]` | um caractere **fora** da faixa | `'C[^a-u]v'` |
+
+```sql
+-- Coletar livros cujo nome começa com C, A ou H
+***DELETE*** ***FROM*** dbo.Livros
+***WHERE*** Livro ***LIKE*** N'[CAH]%';
+***GO***
+
+-- Coletar nomes que começam com letra FORA da faixa A-M
+***DELETE*** ***FROM*** dbo.Livros
+***WHERE*** Livro ***LIKE*** N'[^A-M]%';
+***GO***
+```
+
+&emsp;E a pegadinha do `= NULL` vale igual aqui: `WHERE coluna = NULL` é sempre falso. `IS NULL` é a única forma de endereçar o lote sem etiqueta. A pegadinha do `NOT IN` com NULL na lista? Idêntica — zero linhas apagadas, silenciosamente.
+
+### OUTPUT: o recibo da coleta
+
+&emsp;Antes de apagar, veja o que sai do caminhão — sem SELECT antes, sem foto separada:
+
+```sql
+***DELETE*** ***FROM*** dbo.Livros
+***OUTPUT*** deleted.Livro, deleted.Editora, deleted.Valor
+***WHERE*** Editora ***IS*** ***NULL***;
+***GO***
+```
+
+<details>
+<summary>Saída simulada (SSMS)</summary>
+
+```
+Livro                Editora   Valor
+-------------------- --------- -----
+O Poder da Mente     NULL      56.00
+
+(1 row affected)
+```
+
+</details>
+
+&emsp;O recibo lista exatamente o que foi coletado — a diferença entre "apaguei o que eu achava" e "apaguei isto aqui, comprovado". Para auditoria, o `OUTPUT ... INTO` grava o recibo em tabela de log, mesmo padrão da aula de UPDATE.
+
+***
+
+## PostgreSQL — a rede fina com regex e ILIKE
+
+### Os quatro operadores
+
+```sql
+-- IN
+***DELETE*** ***FROM*** livros
+***WHERE*** editora ***IN*** ('Bubba', 'Larson', 'Insignia');
+
+-- BETWEEN
+***DELETE*** ***FROM*** livros
+***WHERE*** ano ***BETWEEN*** 2016 ***AND*** 2018;
+
+-- LIKE
+***DELETE*** ***FROM*** livros
+***WHERE*** livro ***LIKE*** 'C%';
+
+-- IS NULL
+***DELETE*** ***FROM*** livros
+***WHERE*** editora ***IS*** ***NULL***;
+```
+
+### ILIKE: o LIKE que ignora caixa
+
+&emsp;Aqui está um destaque exclusivo do PostgreSQL: `***ILIKE***` casa padrão **ignorando maiúsculas e minúsculas**, sem depender de collation.
+
+```sql
+-- Não casa (C maiúsculo ≠ c minúsculo em collation C)
+***DELETE*** ***FROM*** livros ***WHERE*** livro ***LIKE*** 'cavaleiro%';
+
+-- Casa sempre: C, c, dá no mesmo
+***DELETE*** ***FROM*** livros ***WHERE*** livro ***ILIKE*** 'cavaleiro%';
+```
+
+<details>
+<summary>Saída simulada (psql)</summary>
+
+```
+DELETE 0
+-- LIKE 'cavaleiro%': 0 linhas (caixa não casa)
+
+DELETE 1
+-- ILIKE 'cavaleiro%': 1 linha (Cavaleiro saiu)
+```
+
+</details>
+
+### Regex: os quatro operadores
+
+&emsp;O PostgreSQL aceita expressões regulares de verdade, com quatro operadores:
+
+| Operador | Significado |
+|---|---|
+| `~` | casa a regex (sensível a caixa) |
+| `~*` | casa a regex (ignora caixa) |
+| `!~` | NÃO casa (sensível a caixa) |
+| `!~*` | NÃO casa (ignora caixa) |
+
+```sql
+-- Coletar livros cujo nome começa com C ou P (qualquer caixa)
+***DELETE*** ***FROM*** livros
+***WHERE*** livro ~* '^(C|P)';
+
+-- Coletar os que NÃO contêm dígitos
+***DELETE*** ***FROM*** livros
+***WHERE*** livro !~ '[0-9]';
+```
+
+&emsp;O `LIKE` é mais rápido quando o padrão é simples (`%` no fim usa índice). Regex vale quando o padrão é estrutural — "começa com letra e termina com número" — e o volume não justifica índice de trigram.
+
+### NULL e NOT EXISTS
+
+&emsp;Mesmas regras, mesmo perigo: `= NULL` é falso, `NOT IN` com NULL na lista apaga zero linhas. A forma NULL-safe de coletar "tudo que não tem par" é `NOT EXISTS`:
+
+```sql
+-- Coletar produtos sem nenhuma venda (NULL-safe)
+***DELETE*** ***FROM*** produtos p
+***WHERE*** ***NOT*** ***EXISTS*** (
+    ***SELECT*** 1 ***FROM*** vendas v ***WHERE*** v.id_produto = p.id_produto
+);
+
+-- E o recibo nativo
+***DELETE*** ***FROM*** livros
+***WHERE*** editora ***IS*** ***NULL***
+***RETURNING*** livro, editora;
+```
+
+<details>
+<summary>Saída simulada (psql)</summary>
+
+```
+      livro      | editora
+-----------------+---------
+ O Poder da Mente | (null)
+(1 row)
+
+DELETE 1
+```
+
+</details>
+
+***
+
+## Comparativo de bolso
+
+| Aspecto | MySQL | SQL Server | PostgreSQL |
+|---|---|---|---|
+| `IN` / `NOT IN` | igual | igual | igual |
+| `BETWEEN` | inclusivo nas 2 pontas | inclusivo nas 2 pontas | inclusivo nas 2 pontas |
+| `%` e `_` | sim | sim | sim |
+| Colchetes `[ABC]` | não | **sim (exclusivo)** | não |
+| Ignora caixa no LIKE | depende do collation | depende do collation | depende — mas **ILIKE** garante |
+| Regex | não | não | **sim (~, ~*, !~, !~*)** |
+| `= NULL` | sempre falso | sempre falso | sempre falso |
+| Recibo da coleta | sem (foto antes/depois) | `OUTPUT deleted.*` | `RETURNING` |
+| NOT IN com NULL | apaga 0 linhas | apaga 0 linhas | apaga 0 linhas |
+| Escapar curinga | `\%` | `[%]` ou ESCAPE | `\%` ou ESCAPE |
+
+***
+
+## Boas práticas
+
+1. **COUNT(\*) antes, SEMPRE**: mesmo filtro do DELETE, mesma conexão. É o número que o caminhão vai coletar.
+2. **Parênteses em toda mistura de AND com OR** — a precedência não perdoa.
+3. **`IS NULL` / `IS NOT NULL`** — `= NULL` e `<> NULL` nunca funcionam.
+4. **Reveja toda lista de `NOT IN`** — um NULL nela zera a coleta. Se houver risco, troque por `NOT EXISTS`.
+5. **`%` no começo do LIKE** só com volume conhecido — mata o índice.
+6. **Transação antes de qualquer coleta fina**: START TRANSACTION → DELETE → conferir → COMMIT/ROLLBACK.
+7. **ILIKE no PostgreSQL** quando a caixa não importa; regex quando o padrão é estrutural.
+8. **Colchetes `[ABC]`** são porta de saída: quem escreve só no SQL Server esquece que eles não existem nos outros dois.
+
+## Exercícios
+
+<details><summary>Qual comando apaga os livros das editoras Bubba, Larson e Insignia de uma vez, da forma mais elegante?</summary>
+
+A) DELETE FROM Livros WHERE Editora = 'Bubba' OR Editora = 'Larson' OR Editora = 'Insignia';<br>
+B) DELETE FROM Livros WHERE Editora IN ('Bubba', 'Larson', 'Insignia');<br>
+C) DELETE FROM Livros WHERE Editora BETWEEN 'Bubba' AND 'Insignia';<br>
+D) DELETE FROM Livros WHERE Editora LIKE 'Bubba' AND LIKE 'Larson';<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**B** — o IN é o atalho elegante para a cadeia de ORs (a opção A funciona, mas é verbosa). A opção C é uma armadilha: BETWEEN entre strings compara alfabeticamente e pega QUALQUER editora nesse intervalo — pegaria 'Continental' também. E a opção D é sintaxe inválida: não existe LIKE ... AND LIKE.
+</details></details>
+
+<details><summary>No MySQL, o comando DELETE FROM Vendas WHERE DataRegistro BETWEEN '2025-01-15' AND '2025-01-15' apagou menos linhas do que o esperado. As vendas do dia 15 tem horários de 08:00 até 23:59:59. O que aconteceu?</summary>
+
+A) O BETWEEN não funciona com DATETIME — só com números<br>
+B) '2025-01-15' vira '2025-01-15 00:00:00', então a venda das 23:59:59 fica FORA da faixa<br>
+C) O MySQL arredonda a data para o dia seguinte<br>
+D) Faltou o COMMIT — o DELETE não foi confirmado<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**B** — a string '2025-01-15' é convertida para '2025-01-15 00:00:00' (meia-noite). O BETWEEN inclui as duas pontas, mas a ponta alta é a meia-noite do próprio dia 15 — só vendas de EXATAMENTE 00:00:00 entram. A venda das 23:59:59 escapa. A forma segura é a ponta alta exclusiva no dia seguinte: WHERE DataRegistro >= '2025-01-15' AND DataRegistro < '2025-01-16'.
+</details></details>
+
+<details><summary>Você precisa apagar somente os códigos da tabela Codigos que começam com "LX_" (underline literal). Qual comando está correto?</summary>
+
+A) DELETE FROM Codigos WHERE Codigo LIKE 'LX_%';<br>
+B) DELETE FROM Codigos WHERE Codigo LIKE 'LX\_%' ESCAPE '\';<br>
+C) DELETE FROM Codigos WHERE Codigo = 'LX_%';<br>
+D) DELETE FROM Codigos WHERE Codigo LIKE '%LX_%';<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**B** — o underline é coringa de UM caractere, então a opção A casa com "LXA01" e "LXB02" também — apaga de mais. A opção C não casa com nada: o = não interpreta curingas, procura literalmente "LX_%". E a opção D inverte o problema: procura LX_ em QUALQUER posição. Com o ESCAPE, o \ declara que o underline seguinte é literal — só os códigos com underline de verdade saem.
+</details></details>
+
+<details><summary>Um colega rodou DELETE FROM Livros WHERE Ano = NULL; para apagar os livros sem ano. O comando rodou sem erro e apagou 0 linhas. Qual é a explicação e a correção?</summary>
+
+A) O MySQL tem um bug com NULL — reinicie o servidor<br>
+B) Ano = NULL é sempre UNKNOWN (nunca verdadeiro); o correto é WHERE Ano IS NULL<br>
+C) Falta o COMMIT — as linhas foram apagadas, mas não confirmadas<br>
+D) NULL não pode estar no WHERE — use WHERE NOT Ano<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**B** — NULL não é valor, é ausência: qualquer comparação com ele (= ou <>) resulta em UNKNOWN, e UNKNOWN não passa no WHERE. O DELETE executa com sucesso apagando ZERO linhas — a falha silenciosa mais perigosa do SQL. O mapa certo é IS NULL: WHERE Ano IS NULL. E a regra vale para o DELETE igual valia para o SELECT.
+</details></details>
+
+<details><summary>A intenção é apagar os livros caros (Valor &gt; 80) que sejam de RJ ou SP. O comando DELETE FROM Livros WHERE Estado = 'RJ' OR Estado = 'SP' AND Valor &gt; 80; tem um problema. Qual?</summary>
+
+A) Não há problema — o comando faz exatamente o esperado<br>
+B) O AND tem precedência sobre o OR: livros baratos de RJ escorram pela rede<br>
+C) O OR não pode ser usado com colunas de texto<br>
+D) O Valor &gt; 80 precisa estar entre aspas<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**B** — o AND ganha do OR, então a condição vira (Estado = 'RJ') OR (Estado = 'SP' AND Valor > 80): TODOS os livros de RJ, incluindo os de 12.00, são apagados por engano. O correto é o contrato dos parênteses: WHERE (Estado = 'RJ' OR Estado = 'SP') AND Valor > 80. Regra da aula: toda mistura de AND e OR leva parênteses.
+</details></details>
+
+<details><summary>Editoras_Suspensas tem as editoras 'Atlas' e 'Beta' — e uma linha com Editora NULL. O comando DELETE FROM Livros WHERE Editora NOT IN (SELECT Editora FROM Editoras_Suspensas); apagou 0 linhas. Por quê?</summary>
+
+A) A subquery retornou vazio<br>
+B) O NOT IN não funciona com subquery — só com lista literal<br>
+C) Um único NULL na lista torna toda comparação UNKNOWN — nenhuma linha é apagada<br>
+D) O Livros não tem a coluna Editora<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**C** — para o NOT IN responder "não está na lista", ele precisa afirmar que a coluna é diferente de TODOS os itens. Contra o NULL, a resposta é "não sei" (UNKNOWN) — e com uma incerteza na lista, TODAS as linhas viram incerteza. Resultado: 0 linhas apagadas, sem erro. As correções: filtrar o NULL fora da subquery (SELECT Editora FROM Editoras_Suspensas WHERE Editora IS NOT NULL) ou usar NOT EXISTS, que é NULL-safe por natureza — a preferida de mercado.
+</details></details>
+
+<details><summary>No PostgreSQL, um DELETE com WHERE Livro LIKE 'cavaleiro%' apagou 0 linhas, mas o livro "Cavaleiro" existe. O que explica o comportamento — e qual recurso resolve?</summary>
+
+A) O LIKE está quebrado nessa versão do PostgreSQL<br>
+B) O LIKE é case-sensitive no PostgreSQL; o ILIKE (ou o regex ~*) ignora a caixa<br>
+C) É preciso colocar o padrão entre aspas duplas<br>
+D) O PostgreSQL só aceita LIKE em colunas VARCHAR<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**B** — no PostgreSQL, o LIKE é sensível à caixa por padrão (diferente do MySQL com collation ci). O padrão pede "c" minúsculo e o livro começa com "C" maiúsculo — 0 linhas, sem erro. As correções: DELETE FROM livros WHERE livro ILIKE 'cavaleiro%'; ou o operador regex case-insensitive: WHERE livro ~* '^cavaleiro'. A propósito, o ~* é a recomendação da comunidade: o ILIKE pode mudar de comportamento no futuro.
+</details></details>
+
+<details><summary>Você apagou vendas com faixa de valor no SQL Server e quer que a própria execução mostre EXATAMENTE o que saiu. Qual recurso faz isso?</summary>
+
+A) OUTPUT deleted.IdVenda, deleted.Produto, deleted.Valor;<br>
+B) RETURNING IdVenda, Produto, Valor;<br>
+C) SHOW WARNINGS; após o DELETE<br>
+D) O feedback padrão já mostra os valores apagados<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**A** — o OUTPUT deleted.* é o recibo da coleta no SQL Server: devolve as linhas removidas na própria execução, no estilo SSMS. A opção B é sintaxe do PostgreSQL (RETURNING), não do T-SQL. A opção C é do MySQL e mostra warnings, não as linhas. E a opção D é falsa: o feedback padrão só mostra o número de linhas — "(2 rows affected)" — nunca o conteúdo.
+</details></details>
+
+
+> Rede fina pega mais caixa do que parece — o COUNT(\*) antes e o recibo depois separam a coleta da tragédia.

@@ -1,0 +1,549 @@
+# <center>🎯 Interseção de Eventos (∩)</center>
+
+## Introdução
+
+&emsp;&emsp;&emsp;O **calcular probabilidades** utilizando a definição clássica: $P(A) = \frac{n(A)}{n(\Omega)}$. Vimos como calcular a probabilidade de eventos elementares, compostos, complementares, impossíveis e certos. Também vimos que os **casos favoráveis** são a contagem dos elementos dentro do evento.<br><br>
+
+&emsp;&emsp;&emsp;Agora vamos dar um passo adiante: aprender a calcular a probabilidade de **dois eventos acontecerem ao mesmo tempo**. Essa é a ideia de **interseção** — a palavra-chave é **"E"**. Quando dizemos "sair par **e** maior que 4", estamos a pedir os resultados que satisfazem **ambas** as condições simultaneamente. Nesta aula, vamos aprender a calcular essa probabilidade de três formas: por **contagem direta**, por **multiplicação** (quando os eventos são independentes) e por **multiplicação condicional** (quando os eventos são dependentes).
+
+> **💡 Objetivo da aula:** Ao final, você será capaz de calcular a probabilidade da interseção de dois ou mais eventos, identificando se são independentes, dependentes ou mutuamente exclusivos.
+
+
+### 1. 🎯 O que é Interseção?
+
+> **Interseção (A ∩ B)** é o evento que ocorre quando **A E B acontecem simultaneamente** **Palavra-chave:** **E** (ambos).
+
+Imagine que você tem dois eventos:
+
+- **A** = "hoje é domingo"
+- **B** = "está chovendo"
+
+&emsp;&emsp;&emsp;A interseção **A ∩ B** = "hoje é domingo **E** está chovendo" — as duas coisas precisam ser verdade **ao mesmo tempo**.
+
+### Notação
+
+- **A ∩ B** (lê-se "A interseção B")
+- **P(A ∩ B)** = probabilidade de A e B acontecerem juntos
+
+### Representação Visual
+
+<center>
+<div style="position:relative;width:340px;height:220px;margin:20px auto;font-family:system-ui,sans-serif;">
+  <!-- Círculo A -->
+  <div style="position:absolute;width:180px;height:180px;border:3px solid #2980b9;border-radius:50%;background:rgba(41,128,185,0.15);left:0;top:20px;"></div>
+  <!-- Círculo B -->
+  <div style="position:absolute;width:180px;height:180px;border:3px solid #e74c3c;border-radius:50%;background:rgba(231,76,60,0.15);left:120px;top:20px;"></div>
+  <!-- Região de interseção -->
+  <div style="position:absolute;width:60px;height:180px;left:120px;top:30px;background:rgba(99, 250, 120, 0.59);clip-path:ellipse(30px 80px at 30px 80px);"></div>
+  <!-- Rótulos -->
+  <div style="position:absolute;left:40px;top:100px;font-weight:bold;color:#2980b9;font-size:18px;">A</div>
+  <div style="position:absolute;left:260px;top:100px;font-weight:bold;color:#e74c3c;font-size:18px;">B</div>
+  <div style="position:absolute;left:135px;top:100px;font-weight:bold;color:#8e44ad;font-size:14px;">A ∩ B</div>
+</div>
+</center>
+
+&emsp;&emsp;&emsp;**A ∩ B** é a região onde os dois círculos se sobrepõem.
+
+## 2. 📋 Cálculo por Contagem Direta
+
+&emsp;&emsp;&emsp;A forma mais simples de calcular a probabilidade da interseção é por **contagem direta**. Basta identificar os elementos que pertencem a **ambos os eventos** e aplicar a definição clássica:
+
+$$P(A \cap B) = \frac{n(A \cap B)}{n(\Omega)}$$
+
+onde:
+
+- $n(A \cap B)$ = número de elementos comuns aos dois eventos
+- $n(\Omega)$ = número de elementos do espaço amostral
+
+> **📌 Vantagem:** Este método **funciona sempre**, independentemente de os eventos serem independentes ou dependentes. É o ponto de partida.
+
+**Exemplo Unificador:** Considere uma urna com **4 bolas vermelhas** (V₁, V₂, V₃, V₄) e **5 bolas azuis** (A₁, A₂, A₃, A₄, A₅). Tira-se uma bola vermelha e par ao acaso.
+
+$$\Omega = \{V_1, V_2, V_3, V_4, A_1, A_2, A_3, A_4, A_5\}, \quad n(\Omega) = 9$$
+
+**Eventos:**
+
+- $A$ = "sair bola vermelha" = $\{V_1, V_2, V_3, V_4\}$
+- $B$ = "sair bola com número par" = $\{V_2, V_4,\}$
+
+**Interseção:**
+
+$$A \cap B = \{V_2, V_4\}, \quad n(A \cap B) = 2$$
+
+$$P(A \cap B) = \frac{2}{9} \approx 22,22\%$$
+
+> **🔍 Interpretação:** Há **2 chances em 9** de sair uma bola vermelha **e** com número par. Apenas as bolas V₂ e V₄ satisfazem ambas as condições.
+
+## 3. 📊 Os Casos Fundamentais
+
+&emsp;&emsp;&emsp;A contagem direta funciona sempre, mas nem sempre é prática — especialmente quando o espaço amostral é muito grande. Nesses casos, usamos **fórmulas de multiplicação**, que dependem da **relação entre os eventos**. Existem **3 casos fundamentais**:
+
+| Caso | Relação entre os eventos | Fórmula |
+|---|---|---|
+| **1** | Independentes | $P(A \cap B) = P(A) \times P(B)$ |
+| **2** | Dependentes | $P(A \cap B) = P(A) \times P(B \mid A)$ |
+| **3** | Mutuamente Exclusivos | $P(A \cap B) = 0$ |
+
+### 3.1 Eventos Independentes
+
+**Definição:**
+
+> Dois eventos são **independentes** quando a ocorrência de um **NÃO altera** a probabilidade do outro.
+
+**Explicação:**
+
+&emsp;&emsp;&emsp;Se você joga uma moeda e um dado, o resultado do dado **não muda** porque a moeda deu cara. Eles são independentes — mundos separados.
+
+**Fórmula:**
+
+$$P(A \cap B) = P(A) \times P(B)$$
+
+> **📌 Regra de Ouro:** Só use esta fórmula se tiver **certeza** de que os eventos são independentes!
+
+**Exemplo 1.1 — Dois dados:**
+
+**Enunciado:** Lançam-se um dado vermelho e um dado azul. Qual a probabilidade de sair **número par no vermelho E número 5 no azul**?
+
+**Passo 1 — Identificar os eventos:**
+
+- A = dado vermelho dá **número par** = {2, 4, 6} --> n(A) = 3
+- B = dado azul dá **número 5** = 5 --> n(B) = 1
+
+**Passo 2 — Calcular as probabilidades individuais:**
+
+- $P(A) = 3/6 = 1/2$ (os pares são {2, 4, 6})
+- $P(B) = 1/6$ (o número 5 é uma face em 6)
+
+**Passo 3 — Verificar se são independentes:**
+
+- O resultado do dado vermelho **não afeta** o resultado do dado azul.
+- **São independentes!** ✅
+
+**Passo 4 — Aplicar a fórmula:**
+
+$$P(A \cap B) = \frac{1}{2} \times \frac{1}{6} = \frac{1}{12} \approx 8,33\%$$
+
+_**Resposta:** A probabilidade é de **1/12** (cerca de 8,33%)._ <br><br>
+
+**Exemplo 1.2 — Moeda e dado:**
+
+**Enunciado:** Lança-se uma moeda e um dado. Qual a probabilidade de sair **coroa E número maior que 4**?
+
+**Passo 1 — Identificar os eventos:**
+
+- A = moeda dá **coroa** = {CC} --> n(A) = 1
+- B = dado dá **número maior que 4** = {5, 6} --> n(B) = 2
+
+**Passo 2 — Calcular as probabilidades individuais:**
+
+- $P(A) = 1/2$
+- $P(B) = 2/6 = 1/3$
+
+**Passo 3 — Verificar se são independentes:**
+
+- A moeda **não afeta** o dado.
+- **São independentes!** ✅
+
+**Passo 4 — Aplicar a fórmula:**
+
+$$P(A \cap B) = \frac{1}{2} \times \frac{1}{3} = \frac{1}{6} \approx 16,67\%$$
+
+_**Resposta:** A probabilidade é de **1/6** (cerca de 16,67%)._<br><br>
+
+### 3.2 Eventos Dependentes
+
+> Dois eventos são **dependentes** quando a ocorrência de um **altera** a probabilidade do outro.
+
+**Explicação:**
+
+&emsp;&emsp;&emsp;Se você tira uma carta de um baralho e **não a devolve**, a probabilidade da segunda carta ser um rei **muda** dependendo do que saiu na primeira. O primeiro evento afeta o segundo.
+
+**Fórmula:**
+
+$$P(A \cap B) = P(A) \times P(B \mid A)$$
+
+Onde $P(B \mid A)$ = probabilidade de B acontecer **depois que** A já aconteceu (lê-se "probabilidade de B dado A").
+
+> **📌 Regra de Ouro:** Use esta fórmula sempre que os eventos forem dependentes (ex: sem reposição).
+
+#### Subcaso 2.1 — Dependentes com ORDEM IMPORTA
+
+> A ordem em que os eventos ocorrem **faz diferença** no cálculo.
+
+**Exemplo 2.1.1 — Cargos distintos (presidente e vice):**
+
+**Enunciado:** Em uma eleição com 10 candidatos, sorteiam-se 2 pessoas para os cargos de **presidente** e **vice** (cargos distintos). Qual a probabilidade de **João ser presidente E Maria ser vice**?
+
+**Passo 1 — Identificar os eventos:**
+
+- A = João é **presidente** (1º sorteado)
+- B = Maria é **vice** (2ª sorteada)
+
+**Passo 2 — Calcular as probabilidades:**
+
+- $P(A) = 1/10$ (João é 1 entre 10)
+- $P(B \mid A) = 1/9$ (dado que João já foi sorteado, sobraram 9 pessoas; Maria é 1 delas)
+
+**Passo 3 — Verificar se são dependentes:**
+
+- O sorteio do presidente **afeta** quem pode ser vice (João não pode ser os dois).
+- **São dependentes!** ✅
+
+**Passo 4 — Aplicar a fórmula:**
+
+$$P(A \cap B) = \frac{1}{10} \times \frac{1}{9} = \frac{1}{90} \approx 1,11\%$$
+
+_**Resposta:** A probabilidade é de **1/90** (cerca de 1,11%)._<br><br>
+
+**Exemplo 2.1.2 — Cartas sem reposição (ordem específica):**
+
+**Enunciado:** Retiram-se 2 cartas **sem reposição** de um baralho de 52. Qual a probabilidade de sair **Ás na 1ª E Rei na 2ª** (nesta ordem exata)?
+
+**Passo 1 — Identificar os eventos:**
+
+- A = 1ª carta é **Ás**
+- B = 2ª carta é **Rei**
+
+**Passo 2 — Calcular as probabilidades:**
+
+- $P(A) = 4/52 = 1/13$ (4 ases em 52 cartas)
+- $P(B \mid A) = 4/51$ (após tirar o ás, sobraram 51 cartas; ainda há 4 reis)
+
+**Passo 3 — Verificar se são dependentes:**
+
+- A 1ª carta **afeta** a 2ª (não há reposição).
+- **São dependentes!** ✅
+
+**Passo 4 — Aplicar a fórmula:**
+
+$$P(A \cap B) = \frac{4}{52} \times \frac{4}{51} = \frac{16}{2652} = \frac{4}{663} \approx 0,60\%$$
+
+_**Resposta:** A probabilidade é de **4/663** (cerca de 0,60%)._
+
+#### Subcaso 2.2 — Dependentes com ORDEM NÃO IMPORTA
+
+> A ordem **não importa** — o que interessa é o conjunto final.
+
+**Exemplo 2.2.1 — Comitê (sem cargos):**
+
+**Enunciado:** Em uma sala com 10 pessoas, sorteiam-se 2 para formar um **comitê** (sem cargos). Qual a probabilidade de **João E Maria** estarem no comitê?
+
+**Passo 1 — Identificar os eventos:**
+
+- A = João está no comitê
+- B = Maria está no comitê
+
+**Passo 2 — Calcular (por combinação):**
+
+- Total de comitês possíveis = $\binom{10}{2} = 45$
+- Comitês com João e Maria = 1 (só eles dois)
+
+**Passo 3 — Calcular a probabilidade:**
+
+$$P(A \cap B) = \frac{1}{45} \approx 2,22\%$$
+
+**Resolução alternativa (por multiplicação):**
+
+- $P(\text{João ser sorteado}) = 2/10$ (ele pode ser o 1º ou o 2º)
+- $P(\text{Maria ser sorteada} \mid \text{João já foi}) = 1/9$
+- $P = \frac{2}{10} \times \frac{1}{9} = \frac{2}{90} = \frac{1}{45}$ ✅
+
+**Resposta:** A probabilidade é de **1/45** (cerca de 2,22%).
+
+**Exemplo 2.2.2 — Mão de cartas (pôquer):**
+
+**Enunciado:** Retiram-se 2 cartas de um baralho de 52, **sem reposição**, e a ordem **NÃO** importa. Qual a probabilidade de ter **um Ás E um Rei** na mão?
+
+**Passo 1 — Identificar os eventos:**
+
+- A = ter um **Ás** na mão
+- B = ter um **Rei** na mão
+
+**Passo 2 — Calcular (por combinação):**
+
+- Total de mãos possíveis = $\binom{52}{2} = 1326$
+- Mãos com 1 Ás e 1 Rei = $4 \times 4 = 16$
+
+**Passo 3 — Calcular a probabilidade:**
+
+$$P(A \cap B) = \frac{16}{1326} = \frac{8}{663} \approx 1,21\%$$
+
+**Resolução alternativa (por multiplicação):**
+
+- Caso 1: 1º Ás e 2º Rei → $\frac{4}{52} \times \frac{4}{51} = \frac{16}{2652}$
+- Caso 2: 1º Rei e 2º Ás → $\frac{4}{52} \times \frac{4}{51} = \frac{16}{2652}$
+- Somar os dois casos: $\frac{16}{2652} + \frac{16}{2652} = \frac{32}{2652} = \frac{8}{663}$ ✅
+
+_**Resposta:** A probabilidade é de **8/663** (cerca de 1,21%)._<br><br>
+
+### 3.3 Eventos Mutuamente Exclusivos
+
+**Definição:**
+
+> Dois eventos são **mutuamente exclusivos** quando **NÃO podem ocorrer juntos**.
+
+**Explicação:**
+
+&emsp;&emsp;&emsp;Se você joga uma moeda, ela não pode dar **cara e coroa** ao mesmo tempo. São mutuamente exclusivos — a interseção é vazia.
+
+**Fórmula:**
+
+$$P(A \cap B) = 0$$
+
+> **📌 Regra de Ouro:** Sempre que $A \cap B = \emptyset$, a probabilidade da interseção é ZERO.
+
+**Exemplo 3.1 — Moeda:**
+
+**Enunciado:** Lança-se uma moeda. Qual a probabilidade de sair **cara E coroa**?
+
+**Passo 1 — Identificar os eventos:**
+
+- A = sair **cara**
+- B = sair **coroa**
+
+**Passo 2 — Verificar se são mutuamente exclusivos:**
+
+- Uma moeda não pode dar cara e coroa ao mesmo tempo.
+- $A \cap B = \emptyset$ → **Mutuamente Exclusivos!** ✅
+
+**Passo 3 — Aplicar a fórmula:**
+
+$$P(A \cap B) = 0$$
+
+_**Resposta:** A probabilidade é **0%** (impossível)._<br><br>
+
+**Exemplo 3.2 — Dado (par e ímpar):**
+
+**Enunciado:** Lança-se um dado. Qual a probabilidade de sair **número par E número ímpar**?
+
+**Passo 1 — Identificar os eventos:**
+
+- A = sair **par** = {2, 4, 6}
+- B = sair **ímpar** = {1, 3, 5}
+
+**Passo 2 — Verificar se são mutuamente exclusivos:**
+
+- Não há número que seja par e ímpar ao mesmo tempo.
+- $A \cap B = \emptyset$ → **Mutuamente Exclusivos!** ✅
+
+**Passo 3 — Aplicar a fórmula:**
+
+$$P(A \cap B) = 0$$
+
+_**Resposta:** A probabilidade é **0%** (impossível)._<br><br>
+
+## 4. 📊 Generalização para Múltiplos Eventos ($n$ eventos)
+
+&emsp;&emsp;&emsp;As fórmulas podem ser generalizadas para **mais de dois eventos**:
+
+| Situação | Fórmula para $n$ eventos |
+|---|---|
+| **Independentes** | $P(E_1 \cap \cdots \cap E_n) = P(E_1) \times \cdots \times P(E_n)$ |
+| **Dependentes** | $P(E_1 \cap \cdots \cap E_n) = P(E_1) \times P(E_2 \mid E_1) \times \cdots \times P(E_n \mid E_1 \cap \cdots \cap E_{n-1})$ |
+| **Mutuamente Exclusivos** | $P(E_1 \cap \cdots \cap E_n) = 0$ (se $n \geq 2$) |
+
+**Exemplo — Três moedas (independentes):**
+
+**Enunciado:** Lançam-se 3 moedas. Qual a probabilidade de sair **cara nas 3**?
+
+$$P = \frac{1}{2} \times \frac{1}{2} \times \frac{1}{2} = \frac{1}{8} = 12,5\%$$
+
+**Exemplo — Três bolas sem reposição (dependentes):**
+
+**Enunciado:** Uma urna tem 5 bolas vermelhas e 3 azuis (total 8). Retiram-se **3 bolas sem reposição**. Qual a probabilidade de sair **3 vermelhas**?
+
+$$P = \frac{5}{8} \times \frac{4}{7} \times \frac{3}{6} = \frac{60}{336} = \frac{5}{28} \approx 17,86\%$$
+
+## 📝 Exercícios
+
+<details>
+<summary>📗 Exercício 1 — Classifique a relação</summary>
+
+**Enunciado:** Classifique a relação entre os eventos como Independente, Dependente ou Mutuamente Exclusivo:
+
+| Experimento | A | B | Relação |
+|---|---|---|---|
+| Lançar 2 dados | Dado1 dá par | Dado2 dá 5 | |
+| Tirar 2 cartas sem reposição | 1ª é rei | 2ª é rei | |
+| Lançar uma moeda | Sai cara | Sai coroa | |
+| Sortear 2 pessoas para comitê | João está no comitê | Maria está no comitê | |
+| Sortear 2 pessoas para cargos | João é presidente | Maria é vice | |
+
+<details>
+<summary>💡 Ver resposta</summary>
+
+| Experimento | Relação |
+|---|---|
+| Lançar 2 dados | **Independente** |
+| Tirar 2 cartas sem reposição | **Dependente** |
+| Lançar uma moeda | **Mutuamente Exclusivo** |
+| Sortear 2 pessoas para comitê | **Dependente** |
+| Sortear 2 pessoas para cargos | **Dependente** |
+
+</details>
+</details>
+
+<details>
+<summary>📗 Exercício 2 — Contagem direta</summary>
+
+**Enunciado:** No lançamento de um dado, considera os eventos:
+
+- A = "sair número par" = {2, 4, 6}
+- B = "sair número maior que 3" = {4, 5, 6}
+
+Calcula $P(A \cap B)$ por contagem direta.
+
+<details>
+<summary>💡 Ver resposta</summary>
+
+- $A \cap B = \{4, 6\}$, logo $n(A \cap B) = 2$
+- $n(\Omega) = 6$
+
+$$P(A \cap B) = \frac{2}{6} = \frac{1}{3} \approx 33,33\%$$
+
+</details>
+</details>
+
+<details>
+<summary>📗 Exercício 3 — Eventos independentes</summary>
+
+**Enunciado:** Lança-se uma moeda e um dado. Qual a probabilidade de sair **cara E número par**?
+
+<details>
+<summary>💡 Ver resposta</summary>
+
+- A = "sair cara" → $P(A) = 1/2$
+- B = "sair par" → $P(B) = 3/6 = 1/2$
+- São **independentes** (a moeda não afeta o dado).
+
+$$P(A \cap B) = \frac{1}{2} \times \frac{1}{2} = \frac{1}{4} = 25\%$$
+
+</details>
+</details>
+
+<details>
+<summary>📗 Exercício 4 — Eventos dependentes (ordem importa)</summary>
+
+**Enunciado:** Numa corrida com 8 atletas, qual a probabilidade de **Ana chegar em 1º E Bia em 2º**?
+
+<details>
+<summary>💡 Ver resposta</summary>
+
+- A = "Ana em 1º" → $P(A) = 1/8$
+- B = "Bia em 2º" → $P(B \mid A) = 1/7$
+- São **dependentes** (sem reposição, ordem importa).
+
+$$P(A \cap B) = \frac{1}{8} \times \frac{1}{7} = \frac{1}{56} \approx 1,79\%$$
+
+</details>
+</details>
+
+<details>
+<summary>📗 Exercício 5 — Eventos dependentes (ordem não importa)</summary>
+
+**Enunciado:** Numa urna há 4 bolas vermelhas e 6 azuis. Retiram-se **2 bolas sem reposição**. Qual a probabilidade de sair **duas vermelhas**?
+
+<details>
+<summary>💡 Ver resposta</summary>
+
+- A = "1ª vermelha" → $P(A) = 4/10$
+- B = "2ª vermelha" → $P(B \mid A) = 3/9$
+- São **dependentes**.
+
+$$P(A \cap B) = \frac{4}{10} \times \frac{3}{9} = \frac{12}{90} = \frac{2}{15} \approx 13,33\%$$
+
+</details>
+</details>
+
+<details>
+<summary>📗 Exercício 6 — Mutuamente exclusivos</summary>
+
+**Enunciado:** Lança-se um dado. Qual a probabilidade de sair **número 2 E número 5**?
+
+<details>
+<summary>💡 Ver resposta</summary>
+
+- A = {2}, B = {5}
+- $A \cap B = \emptyset$ → **Mutuamente Exclusivos!**
+
+$$P(A \cap B) = 0 = 0\%$$
+
+</details>
+</details>
+
+<details>
+<summary>📗 Exercício 7 — Múltiplos eventos dependentes</summary>
+
+**Enunciado:** Uma urna tem 3 bolas vermelhas, 4 azuis e 3 verdes (total 10). Retiram-se **3 bolas sem reposição**. Qual a probabilidade de sair **vermelha, azul e verde** — **nesta ordem exata**?
+
+<details>
+<summary>💡 Ver resposta</summary>
+
+- $P(V) = 3/10$
+- $P(A \mid V) = 4/9$
+- $P(G \mid V \cap A) = 3/8$
+
+$$P = \frac{3}{10} \times \frac{4}{9} \times \frac{3}{8} = \frac{36}{720} = \frac{1}{20} = 5\%$$
+
+</details>
+</details>
+
+<details>
+<summary>📗 Exercício 8 — Aplicação real</summary>
+
+**Enunciado:** Numa turma de 40 alunos, 25 gostam de Matemática, 20 gostam de Física e 10 gostam de ambas. Escolhe-se um aluno ao acaso. Qual a probabilidade de ele gostar de **Matemática E Física**?
+
+<details>
+<summary>💡 Ver resposta</summary>
+
+- $A$ = "gosta de Matemática"
+- $B$ = "gosta de Física"
+- $A \cap B$ = "gosta de ambas" → $n(A \cap B) = 10$
+
+$$P(A \cap B) = \frac{10}{40} = \frac{1}{4} = 25\%$$
+
+</details>
+</details>
+
+<details>
+<summary>📗 Exercício 9 — Desafio</summary>
+
+**Enunciado:** Uma urna tem 5 bolas brancas e 5 pretas. Retiram-se **4 bolas sem reposição**. Qual a probabilidade de sair **4 brancas**?
+
+<details>
+<summary>💡 Ver resposta</summary>
+
+- $P(1ª B) = 5/10$
+- $P(2ª B \mid 1ª B) = 4/9$
+- $P(3ª B \mid 1ª \cap 2ª B) = 3/8$
+- $P(4ª B \mid 1ª \cap 2ª \cap 3ª B) = 2/7$
+
+$$P = \frac{5}{10} \times \frac{4}{9} \times \frac{3}{8} \times \frac{2}{7} = \frac{120}{5040} = \frac{1}{42} \approx 2,38\%$$
+
+</details>
+</details>
+
+<details>
+<summary>📗 Exercício 10 — Comparação de métodos</summary>
+
+**Enunciado:** Numa urna há 4 bolas vermelhas e 5 azuis (total 9). Tira-se uma bola ao acaso. Considera:
+
+- A = "sair vermelha"
+- B = "sair número par"
+
+Sabendo que as bolas estão numeradas de 1 a 9 (V₁, V₂, V₃, V₄, A₁, A₂, A₃, A₄, A₅), calcula $P(A \cap B)$ por **contagem direta**.
+
+<details>
+<summary>💡 Ver resposta</summary>
+
+- $A = \{V_1, V_2, V_3, V_4\}$
+- $B = \{V_2, V_4, A_2, A_4\}$
+- $A \cap B = \{V_2, V_4\}$, logo $n(A \cap B) = 2$
+- $n(\Omega) = 9$
+
+$$P(A \cap B) = \frac{2}{9} \approx 22,22\%$$
+
+</details>
+</details>
+
+> **Em resumo:** nesta aula, aprendeste a calcular a probabilidade da **interseção** de eventos — a probabilidade de **A e B** acontecerem simultaneamente. Vimos que o cálculo pode ser feito por **contagem direta** ($P(A \cap B) = \frac{n(A \cap B)}{n(\Omega)}$) ou por **fórmulas de multiplicação**, dependendo da relação entre os eventos: **independentes** ($P(A) \times P(B)$), **dependentes** ($P(A) \times P(B \mid A)$) ou **mutuamente exclusivos** ($P = 0$). Na próxima aula, vamos aprender a **União de Eventos (A ∪ B)** — a probabilidade de ocorrer **pelo menos um** dos dois eventos — e a fórmula $P(A \cup B) = P(A) + P(B) - P(A \cap B)$.

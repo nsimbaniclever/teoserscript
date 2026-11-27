@@ -1,0 +1,455 @@
+---
+title: "UPDATE com OUTPUT e OPTION: O Recibo e o Plano de Voo"
+description: "Aula sobre OUTPUT (recibo da alteração) e OPTION (controle do plano e dos locks) no SQL Server, com os equivalentes reais no MySQL e o RETURNING nativo do PostgreSQL."
+
+references:
+  - author: "Microsoft Documentation"
+    title: "OUTPUT Clause (Transact-SQL) — SQL Server"
+    url: "https://learn.microsoft.com/en-us/sql/t-sql/queries/output-clause-transact-sql"
+  - author: "Microsoft Documentation"
+    title: "Query Hints (Transact-SQL) — SQL Server"
+    url: "https://learn.microsoft.com/en-us/sql/t-sql/queries/hints-transact-sql-query"
+  - author: "PostgreSQL Documentation"
+    title: "UPDATE — RETURNING Clause — PostgreSQL 17 Documentation"
+    url: "https://www.postgresql.org/docs/current/sql-update.html"
+---
+
+# <center>UPDATE: OUTPUT e OPTION</center>
+
+## Duas cláusulas, um mantra
+
+&emsp;&emsp;&emsp;Nas aulas anteriores, o `UPDATE` foi o operário que reabre as caixas: o
+caminhão do `INSERT` entregou, e agora alguém precisa corrigir a etiqueta,
+o peso ou o destino de cada caixa já armazenada. Esta aula adiciona dois
+acessórios ao uniforme do operário — e os dois são, na prática,
+**exclusivos do SQL Server**:
+
+- **`OUTPUT`** é o **recibo da alteração**. Depois de mexer nas caixas, o
+  comando devolve uma lista do que mudou: como estava antes
+  (**DELETED**), como ficou depois (**INSERTED**).
+- **`OPTION`** é o **plano de voo**. Você, operário sênior, aponta o
+  dedinho para o motor do banco: "use este índice, trave só esta linha,
+  junte as tabelas nessa ordem".
+
+&emsp;&emsp;&emsp;A regra de batismo da série continua valendo: o **conceito é o mesmo,
+a gramática muda**. O MySQL não tem `OUTPUT` nem `OPTION` — mas tem
+feedback do cliente e locks do InnoDB que resolvem os mesmos problemas.
+O PostgreSQL tem o `RETURNING` (o recibo mais elegante dos três) e um
+planejador que deliberadamente **não aceita hints**. Saber mapear um
+conceito entre os três é o que distingue quem decora comandos de quem
+opera o armazém de verdade.
+
+&emsp;&emsp;&emsp;E uma linha de honestidade técnica antes de começar: **locks e hints são
+ferramentas de DBA, não de dia comum**. Esta aula te ensina a ler o que
+existe — e a ter cautela antes de escrever qualquer dica em produção.
+
+## O RECIBO: OUTPUT no SQL Server
+
+### As duas tabelas virtuais
+
+&emsp;&emsp;&emsp;Quando você usa `OUTPUT` no `UPDATE`, o SQL Server monta duas tabelas
+virtuais temporárias:
+
+| Tabela virtual | O que contém |
+|---|---|
+| **DELETED** | Os valores **ANTES** da alteração |
+| **INSERTED** | Os valores **DEPOIS** da alteração |
+
+&emsp;&emsp;&emsp;No `UPDATE`, as duas existem ao mesmo tempo: a linha sai da versão antiga
+e entra na nova. Isso é exatamente o que um recibo precisa mostrar: "o
+produto X custava R$ 100,00, agora custa R$ 110,00".
+
+### OUTPUT simples: o recibo na tela
+
+```sql
+***UPDATE*** Produto
+***SET*** Preco = Preco * 1.10
+***OUTPUT***
+    ***DELETED***.Preco  ***AS*** PrecoAntigo,
+    ***INSERTED***.Preco ***AS*** PrecoNovo,
+    ***INSERTED***.Preco - ***DELETED***.Preco ***AS*** Diferenca
+***WHERE*** Ativo = 1;
+```
+
+<details>
+  <summary>Ver o código</summary>
+
+```text
+PrecoAntigo   PrecoNovo   Diferenca
+------------- ----------- -----------
+100.00        110.00      10.00
+200.00        220.00      20.00
+50.00         55.00       5.00
+
+(3 rows affected)
+```
+</details>
+
+&emsp;&emsp;&emsp;Repare na coluna `Diferenca`: ela é **calculada cruzando as duas tabelas
+virtuais** — o depois menos o antes. É auditoria instantânea, sem segunda
+consulta e sem trigger.
+
+### OUTPUT INTO: gravando o recibo em tabela
+
+&emsp;&emsp;&emsp;Em produção, o recibo raramente fica só na tela: ele vai para uma
+**tabela de log**. O padrão completo tem três passos:
+
+```sql
+-- PASSO 1: criar a tabela de log
+***CREATE TABLE*** ProdutoLog (
+    IdLog         ***INT IDENTITY***(1, 1) PRIMARY ***KEY***,
+    IdProduto     ***INT***,
+    PrecoAntigo   ***DECIMAL***(10, 2),
+    PrecoNovo     ***DECIMAL***(10, 2),
+    DataAlteracao ***DATETIME DEFAULT GETDATE***(),
+    Usuario       ***SYSNAME DEFAULT SUSER_NAME***()
+);
+***GO***
+
+-- PASSO 2: o UPDATE grava o log sozinho
+***UPDATE*** Produto
+***SET*** Preco = Preco * 1.10
+***OUTPUT***
+    ***DELETED***.IdProduto,
+    ***DELETED***.Preco,
+    ***INSERTED***.Preco
+***INTO*** ProdutoLog (IdProduto, PrecoAntigo, PrecoNovo)
+***WHERE*** Ativo = 1;
+***GO***
+
+-- PASSO 3: consultar o log
+***SELECT*** * ***FROM*** ProdutoLog;
+***GO***
+```
+
+&emsp;&emsp;&emsp;O detalhe fino do material: as colunas `DataAlteracao` e `Usuario`
+**não passam pelo OUTPUT** — são preenchidas pelos `DEFAULT` da tabela de
+log (`GETDATE()` para o momento, `SUSER_NAME()` para o usuário da sessão).
+O OUTPUT transporta só o que veio do UPDATE; o resto é infraestrutura do log.
+
+###OUTPUT no INSERT e no DELETE
+
+&emsp;&emsp;&emsp;A cláusula não é exclusiva do `UPDATE`: `INSERT` expõe só **INSERTED**
+(não há valor antigo) e `DELETE` expõe só **DELETED** (não há valor novo).
+A lógica é a mesma tabela virtual, adaptada à operação.
+
+## O PLANO DE VOO: OPTION no SQL Server
+
+&emsp;&emsp;&emsp;O otimizador do SQL Server escolhe, na maioria das vezes, o melhor plano
+sozinho. O `OPTION` existe para os casos raros em que **você sabe algo que
+ele não sabe** — ou para corrigir planos ruins em situações específicas.
+A sintaxe fica no fim da instrução:
+
+```sql
+UPDATE ...
+WHERE ...
+***OPTION*** (dica1, dica2, ...);
+```
+
+### Família 1: locks (granularidade da travada)
+
+&emsp;&emsp;&emsp;Quando o UPDATE roda, o SQL Server trava os recursos que toca. As dicas
+de lock controlam a granularidade:
+
+- **`ROWLOCK`** — trava linha por linha. Granularidade fina: muitos
+  usuários conseguem trabalhar em paralelo, mas o overhead de gerenciar
+  dezenas de milhares de travadas é alto.
+- **`TABLOCK`** — trava a tabela inteira. Nenhum outro usuário escreve
+  até o fim do comando. Indicado quando o UPDATE toca **mais da metade
+  das linhas**: uma grande travada é mais barata que milhões de pequenas.
+- **`PAGLOCK`** — o meio-termo: trava a página (bloco de ~8 KB de linhas)
+  em vez da linha isolada ou da tabela inteira.
+
+```sql
+-- Atualização em massa: uma travada só é mais barata
+***UPDATE*** Produto
+***SET*** Preco = Preco * 1.10
+***FROM*** Produto ***WITH*** (***TABLOCK***)
+***WHERE*** Ativo = 1;
+
+-- Atualização pontual: travada fina
+***UPDATE*** Produto
+***SET*** Estoque = Estoque - 1
+***WHERE*** IdProduto = 42
+***OPTION*** (***ROWLOCK***);
+```
+
+> **Atenção ao NOLOCK:** a dica de leitura suja (`WITH (NOLOCK)`) **lê
+> dados que outras transações ainda não confirmaram** — e pode ler linhas
+> que serão desfeitas. Para UPDATE é proibida (não se atualiza sobre dado
+> não confirmado); para relatórios aproximados, use com consciência do
+> risco. O veto da aula: **produção séria evita NOLOCK**.
+
+### Família 2: plano de execução
+
+&emsp;&emsp;&emsp;As dicas de plano controlam **como as tabelas se juntam e em que ordem**:
+
+| Dica | O que faz | Quando rende |
+|---|---|---|
+| **`HASH JOIN`** | Constrói tabela de hash de uma tabela e varre a outra | Consultas grandes, sem índice útil |
+| **`MERGE JOIN`** | Junta duas entradas já ordenadas | Dados grandes e ordenados |
+| **`LOOP JOIN`** | Para cada linha externa, busca na interna | Tabela externa pequena, interna indexada |
+| **`FORCE ORDER`** | Junta as tabelas na ordem escrita na consulta | Quando o otimizador reordena errado |
+| **`FAST n`** | Otimiza para entregar as primeiras n linhas rápido | Interfaces paginadas |
+
+```sql
+-- O caminho lógico: Pedido -> Cliente -> Endereço -> Cidade
+***UPDATE*** Pedido
+***SET*** CidadeEntrega = c.Cidade
+***FROM*** Pedido p
+***INNER JOIN*** Cliente cl  ***ON*** p.IdCliente = cl.IdCliente
+***INNER JOIN*** Endereco e  ***ON*** cl.IdEndereco = e.IdEndereco
+***INNER JOIN*** Cidade c    ***ON*** e.IdCidade = c.IdCidade
+***WHERE*** c.Nome = 'São Paulo'
+***OPTION*** (***FORCE ORDER***);
+```
+
+> **Cautela:** dicas de plano são **congelamento de decisão**. Dados
+> mudam, índices mudam — e a dica que salvava ontem pode afundar o plano
+> amanhã. Regra do material: use `OPTION` só quando tiver **evidência de
+> que o otimizador errou**, e revise as dicas periodicamente.
+
+## O MYSQL: os equivalentes reais
+
+&emsp;&emsp;&emsp;No MySQL não existe `OUTPUT` nem `OPTION` — mas os dois problemas
+(recibo e locks) têm resposta própria:
+
+### O recibo: o feedback do cliente
+
+&emsp;&emsp;&emsp;O mysql CLI devolve, a cada UPDATE, três números: `Rows matched` (linhas
+encontradas), `Changed` (linhas realmente alteradas) e `Warnings`. O
+detalhe fino: se o valor novo é **igual ao antigo**, a linha conta em
+`matched` mas **não em `Changed`**.
+
+```sql
+***UPDATE*** Livros
+***SET*** Valor = Valor * 1.10
+***WHERE*** Editora = 'Atlas';
+```
+
+<details>
+  <summary>Ver o código</summary>
+
+```text
+Query OK, 2 rows affected (0.01 sec)
+Rows matched: 2  Changed: 2  Warnings: 0
+
+-- Se o valor já fosse o resultado do cálculo:
+Query OK, 0 rows affected (0.01 sec)
+Rows matched: 2  Changed: 0  Warnings: 0
+```
+</details>
+
+### A foto do antes e do depois
+
+&emsp;&emsp;&emsp;Sem `OUTPUT`, o padrão MySQL para auditoria é o **trio dentro de
+transação**: fotografar o antes, alterar, fotografar o depois.
+
+```sql
+***START TRANSACTION***;
+
+-- Foto do antes
+***CREATE TEMPORARY TABLE*** snapshot_antes ***AS***
+***SELECT*** IdLivro, Valor ***FROM*** Livros ***WHERE*** Editora = 'Atlas';
+
+-- A alteração
+***UPDATE*** Livros ***SET*** Valor = Valor * 1.10 ***WHERE*** Editora = 'Atlas';
+
+-- Foto do depois + comparação
+***SELECT*** a.IdLivro, a.Valor ***AS*** PrecoAntigo, l.Valor ***AS*** PrecoNovo,
+       l.Valor - a.Valor ***AS*** Diferenca
+***FROM*** snapshot_antes a
+***JOIN*** Livros l ***ON*** l.IdLivro = a.IdLivro;
+
+***COMMIT***;
+```
+
+&emsp;&emsp;&emsp;Em produção, quem automatiza isso é a **trigger de auditoria** — que
+grava o `OLD` e o `NEW` em tabela de log. É a resposta estrutural ao
+problema que o `OUTPUT` resolve no T-SQL.
+
+### Os locks: o InnoDB decide sozinho
+
+&emsp;&emsp;&emsp;O InnoDB trava **linha por linha** por padrão — o equivalente de um
+`ROWLOCK` implícito e permanente. Para forçar travada de tabela, o caminho
+não é uma dica de UPDATE, mas **lock explícito antes da transação**:
+
+```sql
+***LOCK TABLES*** Livros ***WRITE***;
+***UPDATE*** Livros ***SET*** Valor = Valor * 1.10 ***WHERE*** Ativo = 1;
+***UNLOCK TABLES***;
+```
+
+## O POSTGRESQL: RETURNING nativo e planejador sem hints
+
+### O recibo: RETURNING
+
+&emsp;&emsp;&emsp;O recibo do PostgreSQL é **nativo e mais elegante**: o próprio `UPDATE`
+devolve as linhas alteradas — não precisa de cláusula separada.
+
+```sql
+***UPDATE*** livros
+***SET*** valor = valor * 1.10
+***WHERE*** editora = 'Atlas'
+***RETURNING*** id, titulo, valor ***AS*** preco_novo;
+```
+
+<details>
+  <summary>Ver o código</summary>
+
+```text
+ id |      titulo       | preco_novo
+----+-------------------+------------
+  1 | Cavaleiro         |      54.89
+  3 | Receitas Caseiras |      49.50
+(2 rows)
+
+UPDATE 2
+Time: 4.812 ms
+```
+</details>
+
+&emsp;&emsp;&emsp;A limitação honesta: o `RETURNING` expõe o **estado depois** — o estado
+**antes** não vem junto. Para o antes, as rotas são: `SELECT` antes do
+`UPDATE` dentro da mesma transação, uma **CTE** (`WITH antes AS (SELECT
+...) UPDATE ... RETURNING`), ou trigger de auditoria — a mesma resposta
+estrutural do MySQL.
+
+### O plano: o planejador não aceita hints
+
+&emsp;&emsp;&emsp;Aqui está a diferença filosófica central: o PostgreSQL **deliberadamente
+não tem hints de plano**. A decisão da comunidade é que o otimizador
+devolve melhores resultados quando não é paralisado por decisões
+congeladas — o próprio planejador usa estatísticas atualizadas a cada
+consulta. Quem vinher do T-SQL procurando `OPTION (HASH JOIN)` não vai
+encontrar: ajusta-se índice, `ANALYZE` e configuração, não dica no comando.
+
+### Os locks: MVCC dispensa dicas
+
+&emsp;&emsp;&emsp;O MVCC (controle de concorrência multiversão) faz leitores e escritores
+conviverem sem travar uns aos outros na leitura — o problema que
+`ROWLOCK`/`TABLOCK`/`PAGLOCK` resolvem no SQL Server, o PostgreSQL resolve
+**por arquitetura**. Para casos excepcionais de travada manual, existem os
+`LOCK TABLE` explícitos e o `SELECT ... FOR UPDATE` — mas não como dica
+pendurada no UPDATE.
+
+## Regras e boas práticas
+
+- **OUTPUT primeiro, log depois.** O `OUTPUT INTO` grava o recibo na
+  mesma execução do UPDATE — sem segunda consulta, sem janela de
+  inconsistência.
+- **`DataAlteracao` e `Usuario` moram nos DEFAULT.** Não passe pelo
+  `OUTPUT` o que a infraestrutura do log preenche sozinha.
+- **`TABLOCK` só acima de metade da tabela.** Abaixo disso, `ROWLOCK` ou
+  nada — deixar o SQL Server escolher é a melhor escolha na maioria dos
+  casos.
+- **NOLOCK: veto em produção.** Leitura suja é riscos sem controle;
+  relatórios aproximados, quando muito.
+- **Hints de plano exigem evidência.** Só escreva `OPTION` quando provar
+  (plano antes/depois, `SET STATISTICS`) que o otimizador errou — e
+  agende revisão das dicas.
+- **No MySQL, confie no `Changed`.** Ele é o número real de alterações;
+  `Rows matched` conta também as linhas que "nada mudou".
+- **No MySQL, o trio de transação** (foto antes → UPDATE → foto depois)
+  substitui o `OUTPUT` para auditoria manual; para produção, trigger.
+- **No PostgreSQL, `RETURNING` é o recibo;** para o estado anterior, use
+  CTE ou trigger — e não busque hints: o planejador não as aceita.
+
+## Comparativo final: recibo e plano de voo nos três
+
+| Aspecto | MySQL | SQL Server | PostgreSQL |
+|---|---|---|---|
+| Recibo da alteração | Feedback do cliente (`Rows matched/Changed`) | **`OUTPUT`** (DELETED + INSERTED) | **`RETURNING`** (só o depois) |
+| Estado antes no recibo | Não (precisa SELECT antes) | ✅ tabela **DELETED** | ❌ não exposto |
+| Gravar recibo em tabela | `CREATE TABLE AS` + trigger | **`OUTPUT INTO`** | CTE + `RETURNING` |
+| Dicas de plano | ❌ não existem | ✅ **`OPTION`** (HASH/MERGE/LOOP, FORCE ORDER, FAST n) | ❌ decisão da comunidade: sem hints |
+| Dica de lock na linha | InnoDB trava linha por padrão | `OPTION (ROWLOCK)` | MVCC dispensa |
+| Dica de lock de tabela | `LOCK TABLES ... WRITE` | `OPTION (TABLOCK)` | `LOCK TABLE` explícito |
+| Lock intermediário | — | `OPTION (PAGLOCK)` | — |
+| Leitura suja | — | `NOLOCK` (**vetado**) | — |
+| Auditoria estrutural | Trigger (OLD/NEW) | `OUTPUT INTO` em tabela de log | Trigger (audit trigger) |
+| Risco exclusivo | Nenhum desta aula | Hints congelam decisão; NOLOCK | Hints ausentes: ajusta-se o banco, não o comando |
+
+## Exercícios
+
+<details><summary>No SQL Server, qual cláusula devolve o valor **ANTES** da
+alteração?</summary>
+
+A) OUTPUT INSERTED.Preco<br>
+B) OUTPUT DELETED.Preco<br>
+C) RETURNING OLD.Preco<br>
+D) OUTPUT INTO PrecoAntigo<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**B** — no UPDATE, a tabela virtual **DELETED** contém os valores antes da alteração e **INSERTED** os valores depois. No INSERT só existe INSERTED; no DELETE, só DELETED.
+</details></details>
+
+<details><summary>No SQL Server, o UPDATE vai alterar 70% das linhas de uma tabela de
+50 milhões. Qual dica reduz o overhead de travadas?</summary>
+
+A) OPTION (ROWLOCK)<br>
+B) OPTION (NOLOCK)<br>
+C) OPTION (TABLOCK)<br>
+D) OPTION (FAST 10)<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**C** — quando o UPDATE toca mais da metade da tabela, uma única travada grande (TABLOCK) é mais barata que milhões de travadas de linha (ROWLOCK). A opção B é leitura suja, vetada; a D otimiza para primeiras linhas, não para locks.
+</details></details>
+
+<details><summary>No MySQL, o UPDATE executou com `Rows matched: 2, Changed: 0`. O que
+isso significa?</summary>
+
+A) Duas linhas foram alteradas, mas houve erro<br>
+B) Duas linhas casaram com o WHERE, mas nenhuma mudou de valor (novo = antigo)<br>
+C) O UPDATE falhou silenciosamente<br>
+D) Duas linhas foram apagadas<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**B** — `Rows matched` conta as linhas que casaram com o WHERE; `Changed` conta só as que tiveram o valor realmente alterado. Se o valor novo é igual ao antigo, a linha conta em matched mas não em Changed — detalhe fino do feedback do MySQL.
+</details></details>
+
+<details><summary>No PostgreSQL, você quer receber o id das linhas atualizadas **no
+próprio comando**. O que escreve?</summary>
+
+A) OUTPUT inserted.id<br>
+B) RETURNING id;<br>
+C) OPTION (OUTPUT id)<br>
+D) SELECT SCOPE_IDENTITY();<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**B** — o `RETURNING` é nativo do UPDATE no PostgreSQL e devolve as linhas alteradas (estado depois) na própria execução. A opção A é T-SQL; a D é SQL Server/MySQL; a C não existe.
+</details></details>
+
+<details><summary>Por que a comunidade PostgreSQL decidiu **não implementar hints de
+plano**?</summary>
+
+A) Por falta de recursos de desenvolvimento<br>
+B) Porque o planejador rende melhor sem decisões congeladas, usando estatísticas atualizadas a cada consulta<br>
+C) Porque hints só funcionam em versões pagas<br>
+D) Porque o PostgreSQL não tem otimizador<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**B** — é uma decisão filosófica deliberada: dicas congelam decisões que podem envelhecer mal quando os dados mudam. O planejador do PostgreSQL recalcula o plano com estatísticas frescas; o ajuste fino se faz em índices, ANALYZE e configuração — não no comando.
+</details></details>
+
+---
+
+> "O `OUTPUT` ensina o UPDATE a dar recibo: o que era (DELETED), o que
+> ficou (INSERTED), a diferença entre os dois — auditoria na mesma
+> respiração da alteração. O `OPTION` ensina o UPDATE a aceitar plano de
+> voo: locks na medida, joins na ordem — com o aviso de que dica
+> congelada é decisão que envelhece. E os outros dois armazéns respondem
+> à sua maneira: o MySQL entrega o recibo no visor do cliente e deixa a
+> auditoria para a trigger; o PostgreSQL cobra o recibo nativo (`RETURNING`)
+> e recusa o plano de voo — confia no seu próprio piloto. Quem domina as
+> diferenças domina os três."

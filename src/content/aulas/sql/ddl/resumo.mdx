@@ -1,0 +1,419 @@
+---
+title: "Resumo das Aulas de DDL: O Guardanapo do Armazém — MySQL, SQL Server e PostgreSQL"
+description: "Resumo de todas as aulas de DDL (Data Definition Language) do curso: CREATE DATABASE, CREATE TABLE, ALTER, DROP, TRUNCATE, RENAME, COMMENT e CREATE INDEX — para que serve, sintaxe e exemplo básico em MySQL, SQL Server e PostgreSQL."
+
+references:
+  - author: "Oracle / MySQL Documentation"
+    title: "MySQL 8.0 Reference Manual — Data Definition Statements"
+    url: "https://dev.mysql.com/doc/refman/8.0/en/sql-data-definition-statements.html"
+  - author: "Microsoft Documentation"
+    title: "Transact-SQL Reference — DDL Statements (SQL Server)"
+    url: "https://learn.microsoft.com/en-us/sql/t-sql/statements/statements"
+  - author: "PostgreSQL Documentation"
+    title: "PostgreSQL 17 Documentation — SQL Commands (DDL)"
+    url: "https://www.postgresql.org/docs/current/sql-commands.html"
+---
+
+# <center>RESUMO DDL</center>
+
+## O Que É DDL?
+
+&emsp;&emsp;&emsp;**DDL** (*Data Definition Language*) é a linguagem que **constrói e demole o armazém** — o terreno, as prateleiras, as etiquetas. O DML (INSERT, SELECT, UPDATE, DELETE) move as caixas dentro das prateleiras; o DDL ergue e derruba a própria estrutura. Por isso os comandos DDL são decisivos: erros aqui afetam a estrutura inteira, não só uma linha.
+
+&emsp;&emsp;&emsp;Este resumo reúne, em um guardanapo só, todas as aulas de DDL do curso — com **para que serve**, **sintaxe** e **exemplo básico** de cada comando nos três SGBDs. O cenário é o banco `livraria` que acompanha o curso.
+
+## Mapa do DDL
+
+| Comando | O que faz | Analogia do armazém |
+|---|---|---|
+| `CREATE DATABASE` | Cria o banco | Compra o terreno |
+| `USE` | Seleciona o banco ativo | Entra no galpão |
+| `CREATE TABLE` | Cria a tabela | Ergue a prateleira |
+| `ALTER TABLE` | Muda a tabela | Reforma a prateleira |
+| `RENAME` | Renomeia objetos | Troca a etiqueta |
+| `COMMENT` | Documenta objetos | Grava a placa |
+| `CREATE INDEX` | Cria índice | Monta o catálogo |
+| `TRUNCATE` | Esvazia a tabela | Troca a prateleira zerada |
+| `DROP` | Apaga objetos | Demole a estrutura |
+
+---
+
+## 1. CREATE DATABASE
+
+### Para que serve
+
+&emsp;&emsp;&emsp;Cria o banco de dados — o terreno onde tudo vai ser erguido. Define nome, e no PostgreSQL também o **encoding** (o MySQL define o *charset* no CREATE ou depois).
+
+### Sintaxe e exemplo básico
+
+```sql
+-- MySQL
+***CREATE DATABASE*** livraria ***CHARACTER SET*** utf8mb4 ***COLLATE*** utf8mb4_unicode_ci;
+***USE*** livraria;
+```
+
+```sql
+-- SQL Server
+***CREATE DATABASE*** livraria;
+***GO***
+***USE*** livraria;
+```
+
+```sql
+-- PostgreSQL (cria no cluster; o encoding define a codificação)
+***CREATE DATABASE*** livraria ***ENCODING*** 'UTF8';
+```
+
+&emsp;&emsp;&emsp;Detalhes-chave: no **MySQL** o `USE` troca o banco ativo; no **SQL Server** o `GO` é terminador de lote do SSMS; no **PostgreSQL** o `ENCODING` é fixado na criação — e o padrão da comunidade é `snake_case` nos nomes.
+
+---
+
+## 2. CREATE TABLE
+
+### Para que serve
+
+&emsp;&emsp;&emsp;Cria a tabela — ergue a prateleira com cômodos (colunas), cada um com seu tipo de dado. Na forma mais simples: só colunas e tipos, sem constraints.
+
+### Sintaxe e exemplo básico
+
+```sql
+-- MySQL
+***CREATE TABLE*** Livros (
+    Livro    ***VARCHAR(100),***
+    Autor    ***VARCHAR(100),***
+    Paginas  ***INT,***
+    Valor    ***DECIMAL(10,2)***
+);
+```
+
+```sql
+-- SQL Server (NVARCHAR para Unicode; GO como terminador)
+***CREATE TABLE*** Livros (
+    Livro    ***NVARCHAR(100),***
+    Autor    ***NVARCHAR(100),***
+    Paginas  ***INT,***
+    Valor    ***DECIMAL(10,2)***
+);
+***GO***
+```
+
+```sql
+-- PostgreSQL (TEXT é o texto padrão; NUMERIC para dinheiro; snake_case)
+***CREATE TABLE*** livros (
+    livro    ***TEXT,***
+    autor    ***TEXT,***
+    paginas  ***INT,***
+    valor    ***NUMERIC(10,2)***
+);
+```
+
+&emsp;&emsp;&emsp;Regras de ouro: **toda coluna precisa de um tipo**; a última coluna fica **sem vírgula**; para dinheiro, sempre tipo **exato** (`DECIMAL`/`NUMERIC`) — `FLOAT` soma 0.1 + 0.2 como 0.30000001.
+
+---
+
+## 3. ALTER TABLE
+
+### Para que serve
+
+&emsp;&emsp;&emsp;Reforma a prateleira **sem demolir**: adiciona, renomeia, modifica ou apaga colunas — e cada SGBD tem sua "gramática" para o mesmo conceito.
+
+### Sintaxe e exemplo básico
+
+```sql
+-- MySQL: ADD / MODIFY / CHANGE / DROP COLUMN
+***ALTER TABLE*** Livros ***ADD COLUMN*** ISBN ***VARCHAR(20)***;
+***ALTER TABLE*** Livros ***MODIFY COLUMN*** Valor ***DECIMAL(12,2)***;
+***ALTER TABLE*** Livros ***CHANGE COLUMN*** Paginas Num_Paginas ***INT***;
+```
+
+```sql
+-- SQL Server: ADD / ALTER COLUMN / DROP COLUMN
+***ALTER TABLE*** Livros ***ADD*** ISBN ***NVARCHAR(20)***;
+***ALTER TABLE*** Livros ***ALTER COLUMN*** Valor ***DECIMAL(12,2)***;
+```
+
+```sql
+-- PostgreSQL: ADD / ALTER COLUMN TYPE / DROP COLUMN
+***ALTER TABLE*** livros ***ADD COLUMN*** isbn ***VARCHAR(20)***;
+***ALTER TABLE*** livros ***ALTER COLUMN*** valor ***TYPE*** ***NUMERIC(12,2)***;
+```
+
+&emsp;&emsp;&emsp;O MySQL tem **quatro verbos** (ADD, MODIFY, CHANGE, DROP); SQL Server e PostgreSQL concentram tudo no `ALTER COLUMN` — o PostgreSQL exige a palavra `TYPE` para mudar o tipo.
+
+---
+
+## 4. RENAME
+
+### Para que serve
+
+&emsp;&emsp;&emsp;Troca a etiqueta sem mover as caixas: renomeia tabelas, colunas, índices e bancos. É uma variação do ALTER.
+
+### Sintaxe e exemplo básico
+
+```sql
+-- MySQL: RENAME COLUMN (só nome) vs CHANGE COLUMN (nome + definição)
+***ALTER TABLE*** Livros ***RENAME COLUMN*** Paginas ***TO*** Num_Paginas;
+***RENAME TABLE*** Livros ***TO*** Estoque;
+```
+
+```sql
+-- SQL Server: sp_rename (e as dependências NÃO acompanham)
+***EXEC*** sp_rename 'Livros', 'Estoque';
+***EXEC*** sp_rename 'Livros.Paginas', 'Num_Paginas', 'COLUMN';
+```
+
+```sql
+-- PostgreSQL: RENAME uniforme, dependências atualizadas automaticamente
+***ALTER TABLE*** livros ***RENAME TO*** estoque;
+***ALTER TABLE*** livros ***RENAME COLUMN*** paginas ***TO*** num_paginas;
+```
+
+&emsp;&emsp;&emsp;Contraste decisivo: no **SQL Server** procedures e views quebram em tempo de execução depois do rename; no **PostgreSQL** o banco ajusta as dependências internas sozinho. E o MySQL **não tem rename de banco** — o caminho é criar, mover e dropar.
+
+---
+
+## 5. COMMENT
+
+### Para que serve
+
+&emsp;&emsp;&emsp;Documenta o armazém em duas camadas: o comentário de **código** (`--`, `#`, `/* */`) e a placa gravada no **objeto** (comentário de tabela/coluna).
+
+### Sintaxe e exemplo básico
+
+```sql
+-- MySQL: comentário de objeto no CREATE/ALTER
+***CREATE TABLE*** Livros (
+    Livro ***VARCHAR(100) COMMENT 'Título da obra',***
+    Autor ***VARCHAR(100)***
+) ***COMMENT***='Estoque da livraria';
+```
+
+```sql
+-- SQL Server: documentação via Extended Properties
+***EXEC*** sp_addextendedproperty
+    @name = N'MS_Description', @value = N'Título da obra',
+    @level0type = N'SCHEMA', @level0name = N'dbo',
+    @level1type = N'TABLE',  @level1name = N'Livros',
+    @level2type = N'COLUMN', @level2name = N'Livro';
+```
+
+```sql
+-- PostgreSQL: COMMENT ON nativo e uniforme
+***COMMENT ON TABLE*** livros ***IS*** 'Estoque da livraria';
+***COMMENT ON COLUMN*** livros.livro ***IS*** 'Título da obra';
+```
+
+&emsp;&emsp;&emsp;O MySQL grava a etiqueta junto do objeto; o SQL Server guarda nas *Extended Properties* (lidas por `fn_listextendedproperty`); o PostgreSQL tem o `COMMENT ON` mais limpo dos três — e remove com `IS NULL`.
+
+---
+
+## 6. CREATE INDEX
+
+### Para que serve
+
+&emsp;&emsp;&emsp;Monta o catálogo do armazém: um índice permite encontrar linhas sem percorrer a tabela inteira. Acelera `SELECT`, `JOIN` e `WHERE` — ao custo de espaço e de insert/update mais lentos.
+
+### Sintaxe e exemplo básico
+
+```sql
+-- MySQL
+***CREATE INDEX*** idx_autor ***ON*** Livros (Autor);
+```
+
+```sql
+-- SQL Server
+***CREATE INDEX*** idx_autor ***ON*** Livros (Autor);
+```
+
+```sql
+-- PostgreSQL (com CONCURRENTLY: sem travar a produção)
+***CREATE INDEX CONCURRENTLY*** idx_autor ***ON*** livros (autor);
+```
+
+&emsp;&emsp;&emsp;Em todos os três, o `DROP INDEX` derruba o catálogo — e o PostgreSQL tem o `DROP INDEX CONCURRENTLY` para remover sem lock longo.
+
+---
+
+## 7. TRUNCATE
+
+### Para que serve
+
+&emsp;&emsp;&emsp;Esvazia a prateleira **inteira** de uma vez: apaga todas as linhas sem apagar a tabela. É o meio-termo entre o `DELETE` (esvazia as caixas, uma a uma) e o `DROP` (demole a prateleira).
+
+### Sintaxe e exemplo básico
+
+```sql
+-- MySQL (commit implícito: não há ROLLBACK que salve)
+***TRUNCATE TABLE*** Livros;
+```
+
+```sql
+-- SQL Server (transacional: aceita ROLLBACK de verdade)
+***TRUNCATE TABLE*** Livros;
+```
+
+```sql
+-- PostgreSQL (multi-truncate atômico + controle do contador)
+***TRUNCATE TABLE*** livros ***RESTART IDENTITY***;
+***TRUNCATE TABLE*** pedidos, clientes;  -- atômico nas três
+```
+
+&emsp;&emsp;&emsp;Lembrete do confronto: TRUNCATE é muito mais rápido, reseta o contador, ignora triggers — mas no **MySQL** nem o `ROLLBACK` o desfaz. E com FOREIGN KEY: o MySQL recusa **sempre** (mesmo com filha vazia), o SQL Server recusa **só se a filha tem linhas**, o PostgreSQL recusa e **sugere o multi-truncate** no HINT.
+
+---
+
+## 8. DROP (a família)
+
+### Para que serve
+
+&emsp;&emsp;&emsp;Demole a estrutura: `DROP DATABASE` (o terreno), `DROP TABLE` (a prateleira), `DROP INDEX` (o catálogo), `DROP VIEW`, `DROP PROCEDURE`, `DROP FUNCTION`, `DROP USER` (o funcionário). Sem UNDO — antes de demolar, faça backup.
+
+### Sintaxe e exemplo básico
+
+```sql
+-- MySQL
+***DROP TABLE*** ***IF EXISTS*** Livros;
+***DROP INDEX*** idx_autor ***ON*** Livros;
+***DROP DATABASE*** livraria;
+```
+
+```sql
+-- SQL Server (IF EXISTS a partir do 2016)
+***DROP TABLE*** ***IF EXISTS*** Livros;
+***DROP INDEX*** idx_autor ***ON*** Livros;
+***DROP DATABASE*** livraria;
+```
+
+```sql
+-- PostgreSQL (RESTRICT é o padrão; CASCADE derruba o dominó)
+***DROP TABLE*** livros;            -- recusa se houver dependência
+***DROP TABLE*** livros ***CASCADE***;   -- derruba junto FKs e views
+***DROP INDEX CONCURRENTLY*** idx_autor;
+***DROP DATABASE*** livraria;      -- recusa com conexões ativas
+```
+
+&emsp;&emsp;&emsp;A marca registrada do PostgreSQL: por padrão o DROP é **RESTRICT** (recusa se houver dependência) — o `CASCADE` é uma decisão consciente, com o `DETAIL` listando o que caiu junto. No SQL Server, `DROP TABLE` deixa views órfãs que quebram só em tempo de execução.
+
+---
+
+## 9. ALTER DATABASE
+
+### Para que serve
+
+&emsp;&emsp;&emsp;Reforma o terreno, não a prateleira: renomeia o banco (`MODIFY NAME`), muda o *charset* (MySQL), ajusta o nome lógico dos arquivos (SQL Server).
+
+### Sintaxe e exemplo básico
+
+```sql
+-- MySQL: charset/collation do banco
+***ALTER DATABASE*** livraria ***CHARACTER SET*** utf8mb4;
+```
+
+```sql
+-- SQL Server: renomear o banco (os .mdf/.ldf mantêm o nome antigo)
+***ALTER DATABASE*** livraria ***MODIFY NAME*** = livraria_v2;
+```
+
+```sql
+-- PostgreSQL: renomear o banco (exige que ninguém esteja conectado)
+***ALTER DATABASE*** livraria ***RENAME TO*** livraria_v2;
+```
+
+---
+
+## Tabela-mestre do DDL
+
+| Comando | MySQL | SQL Server | PostgreSQL |
+|---|---|---|---|
+| Criar banco | `CREATE DATABASE` + `USE` | `CREATE DATABASE` + `GO` | `CREATE DATABASE` (com `ENCODING`) |
+| Criar tabela | `CREATE TABLE` | `CREATE TABLE` (no schema `dbo`) | `CREATE TABLE` (no schema `public`) |
+| Adicionar coluna | `ALTER TABLE ... ADD COLUMN` | `ALTER TABLE ... ADD` | `ALTER TABLE ... ADD COLUMN` |
+| Mudar tipo | `MODIFY COLUMN` | `ALTER COLUMN` | `ALTER COLUMN ... TYPE` |
+| Renomear | `CHANGE` / `RENAME` / `RENAME TABLE` | `sp_rename` (dependências quebram) | `RENAME` (dependências ajustadas) |
+| Documentar | `COMMENT` no objeto | `sp_addextendedproperty` | `COMMENT ON` |
+| Índice | `CREATE INDEX ... ON` | `CREATE INDEX ... ON` | `CREATE INDEX CONCURRENTLY` |
+| Esvaziar | `TRUNCATE TABLE` (commit implícito) | `TRUNCATE TABLE` (transacional) | `TRUNCATE` (multi + `RESTART IDENTITY`) |
+| Apagar | `DROP TABLE IF EXISTS` | `DROP TABLE IF EXISTS` (2016+) | `DROP TABLE` (RESTRICT/CASCADE) |
+
+## Regras e boas práticas (vale para os três)
+
+- **Backup antes de qualquer DROP ou TRUNCATE** — DDL de demolição não tem Ctrl+Z; no MySQL, nem transação salva.
+- **Ambiente de teste primeiro:** valide todo DDL fora de produção antes de aplicar.
+- **Nomenclatura consistente:** defina um padrão (o PostgreSQL prefere `snake_case`) e use em todo o projeto.
+- **Um comando de cada vez em produção:** DDL em produção aplica lock; meça o impacto antes.
+- **Script versionado:** cada mudança de estrutura deve viver em um script no controle de versão — nunca só na memória de quem executou.
+
+## Comparativo final: a mesma reforma, três gramáticas
+
+&emsp;&emsp;&emsp;Os três SGBDs falam a mesma língua DDL com acentos diferentes: o **MySQL** é o mais verboso e direto (um verbo por ação, `SHOW`/`DESC` para inspecionar), o **SQL Server** exige `NVARCHAR` e lote com `GO`, e o **PostgreSQL** é o mais uniforme (`ALTER`/`DROP`/`COMMENT`/`RENAME` com a mesma cara) e o mais protetivo (RESTRICT por padrão, transacional de verdade). Quem entende o **conceito** — e não o comando decorado — mapeia qualquer DDL entre os três em minutos.
+
+## Exercícios
+
+<details><summary>Qual comando esvazia uma tabela **inteira** mantendo sua estrutura, com o contador de IDs voltando ao 1 no PostgreSQL?</summary>
+
+A) DELETE FROM livros;<br>
+B) DROP TABLE livros;<br>
+C) TRUNCATE TABLE livros RESTART IDENTITY;<br>
+D) ALTER TABLE livros RESET;<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**C** — TRUNCATE TABLE livros RESTART IDENTITY — esvazia a prateleira e reseta a sequência. O DELETE esvazia as caixas uma a uma (e mantém o contador); o DROP demole a prateleira.
+</details></details>
+
+<details><summary>Depois de renomear a tabela Livros para Estoque com <code>sp_rename</code>, o que acontece com uma procedure que referencia a tabela antiga?</summary>
+
+A) É atualizada automaticamente<br>
+B) É apagada<br>
+C) Continua referenciando o nome antigo e falha em tempo de execução<br>
+D) O SQL Server recusa o rename<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**C** — no SQL Server as dependências NÃO acompanham o rename: a procedure só falha quando executada. No PostgreSQL, as dependências internas são atualizadas automaticamente.
+</details></details>
+
+<details><summary>Qual SGBD recusa <code>TRUNCATE</code> numa tabela pai **mesmo com a tabela filha vazia**?</summary>
+
+A) PostgreSQL<br>
+B) SQL Server<br>
+C) MySQL<br>
+D) Todos recusam<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**C** — o MySQL recusa sempre (erro 1701), por causa da mecânica DROP + CREATE. O SQL Server só recusa se a filha tem linhas; o PostgreSQL recusa e sugere o multi-truncate no HINT.
+</details></details>
+
+<details><summary>Para guardar **preço com exatidão financeira** (2 casas decimais), qual é o tipo correto no PostgreSQL?</summary>
+
+A) FLOAT(10,2)<br>
+B) NUMERIC(10,2)<br>
+C) REAL<br>
+D) INT<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**B** — NUMERIC(10,2) é exato; FLOAT e REAL são binários aproximados (0.30000001 em vez de 0.30).
+</details></details>
+
+<details><summary>Qual é o comportamento padrão do <code>DROP TABLE</code> no PostgreSQL quando a tabela tem dependências?</summary>
+
+A) Apaga tudo automaticamente<br>
+B) Recusa o comando (RESTRICT)<br>
+C) Apaga a tabela e mantém as dependências<br>
+D) Emite um aviso e apaga<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**B** — o padrão é RESTRICT: recusa se houver dependência. O CASCADE é uma decisão consciente que derruba o dominó (com o DETAIL listando o que caiu).
+</details></details>
+
+---
+
+> "O DDL é o oficialese do armazém: cada comando é uma ordem de obra — o CREATE ergue, o ALTER reforma, o RENAME re-etiqueta, o TRUNCATE esvazia e o DROP demole. Nos três SGBDs a obra é a mesma; só muda o dialeto do mestre de obras — e quem lê os conceitos, lê os três."

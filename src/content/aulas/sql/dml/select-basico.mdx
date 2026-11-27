@@ -1,0 +1,360 @@
+---
+title: "SELECT — Aula 1: O básico"
+subtitle: "A prancheta que lê o armazém sem mexer em nada"
+tags: [MySQL, SQL Server, PostgreSQL, SQL, DQL, SELECT]
+refs:
+  - https://dev.mysql.com/doc/refman/8.0/en/select.html
+  - https://learn.microsoft.com/en-us/sql/t-sql/queries/select-transact-sql
+  - https://www.postgresql.org/docs/current/sql-select.html
+---
+
+# <center>SELECT</center>
+
+&emsp;&emsp;&emsp;&emsp;&emsp;&emsp;&emsp;&emsp;&emsp;Antes da frota que entrega, reabre e coleta — o **INSERT**, o **UPDATE** e o **DELETE** — existe o que olha o armazém sem tocar em nenhuma caixa: o **SELECT**. Ele é a **prancheta do fiscal de estoque**: percorre as prateleiras, anota o que vê e vai embora. Nenhuma caixa muda de lugar, nenhuma etiqueta é reescrita.
+
+&emsp;&emsp;&emsp;Por isso o SELECT é a porta de entrada de todo curso de SQL — e também o comando mais executado no mundo. Ler é seguro; escrever exige a prancheta e o recibo. Mas ler bem tem as suas armadilhas: o `SELECT *` preguiçoso, o ORDER BY que engana, o LIMIT sem ORDER BY que repete a loteria da aula de coleta.
+
+| O que você quer | MySQL | SQL Server | PostgreSQL |
+|---------|---------|---------|---------|
+| Ler colunas específicas | `SELECT col1, col2` | `SELECT col1, col2` | `SELECT col1, col2` |
+| Apelido de coluna | `AS` (ou direto) | `AS` (ou colchetes) | `AS` (ou aspas duplas) |
+| Sem repetição | `DISTINCT` | `DISTINCT` | `DISTINCT` |
+| Ordenar | `ORDER BY` | `ORDER BY` | `ORDER BY` |
+| Limitar linhas | `LIMIT` (+ `OFFSET`) | `TOP (n)` | `LIMIT` (+ `OFFSET`) |
+
+&emsp;&emsp;&emsp;A regra de ouro da aula: **SELECT não altera nada — mas também não avisa quando você pede demais**. Pedir colunas que não precisa, ordenar sem critério claro ou trazer a tabela inteira sem filtro são formas educadas de sobrecarregar o armazém.
+
+*** 
+
+## MySQL
+
+&emsp;&emsp;&emsp;Vamos usar a tabela `Livros` da livraria — a mesma que a frota trabalha nas aulas de INSERT, UPDATE e DELETE.
+
+### Exemplo 1: a leitura completa e a leitura seletiva
+
+```sql
+-- Tudo de uma vez (o atalho do preguiçoso):
+***SELECT*** * ***FROM*** Livros;
+
+-- Só o que interessa (a prancheta disciplinada):
+***SELECT*** Livro, Editora, Valor
+***FROM*** Livros;
+```
+
+<details>
+<summary>📋 Saída simulada (mysql CLI)</summary>
+
+```text
+mysql> SELECT Livro, Editora, Valor FROM Livros;
++---------------------+-------------+--------+
+| Livro               | Editora     | Valor  |
++---------------------+-------------+--------+
+| Cavaleiro           | Atlas       |  55.00 |
+| SQL para Leigos     | Adilson     |  98.00 |
+| A Casa Marrom       | Bubba       |  60.00 |
+| Receitas Caseiras   | Atlas       |  45.00 |
+| Pessoas Efetivas    | Beta        | 120.00 |
+| O Poder da Mente    | Continental |  61.60 |
+| Hábitos Saudáveis   | Beta        | 165.00 |
++---------------------+-------------+--------+
+7 rows in set (0.00 sec)
+
+O SELECT * traz TODAS as colunas — inclusive as que ninguém pediu
+e as pesadas (BLOB, TEXT gigante). Em produção, colunas específicas
+não é estilo: é sobrecarga evitada na rede.
+```
+
+</details>
+
+### Exemplo 2: apelidos — o AS
+
+```sql
+***SELECT***
+    Livro       ***AS*** Titulo,
+    Valor       ***AS*** Preco,
+    Valor * 1.1 ***AS*** PrecoComAumento
+***FROM*** Livros;
+```
+
+&emsp;&emsp;&emsp;O **AS** dá apelido às colunas — útil para renomear, deixar o resultado legível ou batizar uma expressão calculada. No MySQL, o `AS` é opcional (`SELECT Livro Titulo` funciona), mas explicitá-lo é boas práticas.
+
+### Exemplo 3: DISTINCT — a prancheta sem repetição
+
+```sql
+-- Editoras presentes na tabela (cada uma uma única vez):
+***SELECT DISTINCT*** Editora
+***FROM*** Livros;
+
+-- DISTINCT em duas colunas: a combinação é que não se repete
+***SELECT DISTINCT*** Editora, Ano
+***FROM*** Livros;
+```
+
+&emsp;&emsp;&emsp;O DISTINCT aplica-se a **toda a linha**, não a uma coluna isolada: em duas colunas, a combinação `Atlas + 2021` aparece uma vez, mas `Atlas + 2023` aparece de novo. Não existe "DISTINCT de uma coluna só".
+
+### Exemplo 4: ORDER BY — a ordem da prancheta
+
+```sql
+-- Mais caros primeiro:
+***SELECT*** Livro, Valor
+***FROM*** Livros
+***ORDER BY*** Valor ***DESC***;
+
+-- Duas chaves: desempate automático pela segunda
+***SELECT*** Editora, Livro, Valor
+***FROM*** Livros
+***ORDER BY*** Editora ***ASC***, Valor ***DESC***;
+```
+
+<details>
+<summary>📋 Saída simulada (mysql CLI)</summary>
+
+```text
+mysql> SELECT Editora, Livro, Valor FROM Livros
+    -> ORDER BY Editora ASC, Valor DESC;
++-------------+---------------------+--------+
+| Editora     | Livro               | Valor  |
++-------------+---------------------+--------+
+| Adilson     | SQL para Leigos     |  98.00 |
+| Atlas       | Cavaleiro           |  55.00 |
+| Atlas       | Receitas Caseiras   |  45.00 |
+| Beta        | Hábitos Saudáveis   | 165.00 |
+| Beta        | Pessoas Efetivas    | 120.00 |
+| Bubba       | A Casa Marrom       |  60.00 |
+| Continental | O Poder da Mente    |  61.60 |
++-------------+---------------------+--------+
+7 rows in set (0.00 sec)
+
+Dentro de cada editora (ASC), os livros saem do mais caro
+para o mais barato (DESC). O ORDER BY da segunda chave
+desempata dentro do grupo da primeira.
+```
+
+</details>
+
+&emsp;&emsp;&emsp;Sem ORDER BY, **a ordem das linhas não é prometida** — nunca. Pode parecer estável, pode parecer "por inserção", mas é acaso disfarçado de padrão. E o ORDER BY é o par inseparável do LIMIT: **sem ordem, o limite é loteria** (a lição que a frota já aprendeu no DELETE TOP).
+
+### Exemplo 5: LIMIT — quantas linhas a prancheta anota
+
+```sql
+-- O top 3 mais caros:
+***SELECT*** Livro, Valor
+***FROM*** Livros
+***ORDER BY*** Valor ***DESC***
+***LIMIT*** 3;
+
+-- Paginação: pular as 3 primeiras e trazer as 3 seguintes
+***SELECT*** Livro, Valor
+***FROM*** Livros
+***ORDER BY*** Valor ***DESC***
+***LIMIT*** 3 ***OFFSET*** 3;
+```
+
+&emsp;&emsp;&emsp;O MySQL aceita a forma curta `LIMIT 3, 3` (deslocamento, quantidade) — mas o `OFFSET` explícito é mais legível e viaja bem: é a mesma sintaxe do PostgreSQL.
+
+***
+
+## SQL Server
+
+&emsp;&emsp;&emsp;No T-SQL, a leitura básica é a mesma — o que muda é o limitador: em vez de LIMIT, o **TOP (n)**. E a ordem visual de paginar exige subquery.
+
+### Exemplo 6: SELECT básico com TOP
+
+```sql
+***SELECT*** Livro, Editora, Valor
+***FROM*** dbo.Livros
+***ORDER BY*** Valor ***DESC***;
+
+***SELECT TOP*** (3) Livro, Valor
+***FROM*** dbo.Livros
+***ORDER BY*** Valor ***DESC***;
+
+-- Com PERCENT e com TIES (empates incluídos):
+***SELECT TOP*** (30) ***PERCENT*** Livro, Valor
+***FROM*** dbo.Livros ***ORDER BY*** Valor ***DESC***;
+
+***SELECT TOP*** (3) ***WITH TIES*** Livro, Valor
+***FROM*** dbo.Livros ***ORDER BY*** Valor ***DESC***;
+```
+
+<details>
+<summary>📋 Saída simulada (SSMS)</summary>
+
+```text
+Titulo                        Valor
+----------------------------- ---------------------
+Hábitos Saudáveis             165.00
+Pessoas Efetivas              120.00
+SQL para Leigos               98.00
+
+(3 rows affected)
+
+O TOP SEMPRE acompanha o ORDER BY — sem ele, as 3 linhas
+saem aleatórias (a loteria da coleta, agora na leitura).
+O WITH TIES inclui empates: se o 4º livro tivesse 98.00,
+entraria junto — o top 3 viraria top 4.
+```
+
+</details>
+
+&emsp;&emsp;&emsp;Para **paginar** (pular linhas), o TOP não basta — a forma é o **OFFSET-FETCH**:
+
+```sql
+***SELECT*** Livro, Valor
+***FROM*** dbo.Livros
+***ORDER BY*** Valor ***DESC***
+***OFFSET*** 3 ***ROWS FETCH NEXT*** 3 ***ROWS ONLY***;
+```
+
+&emsp;&emsp;&emsp;Dois detalhes finos do T-SQL: identificadores entre **colchetes** (`[Order]` — porque ORDER é palavra reservada) e o SELECT de constante **não precisa de FROM** (`SELECT GETDATE();` roda direto).
+
+***
+
+## PostgreSQL
+
+&emsp;&emsp;&emsp;O PostgreSQL segue o padrão MySQL para LIMIT/OFFSET e adiciona os próprios temperos: identificadores entre **aspas duplas** e uma nuance de ordenação que o MySQL ignora: os NULL.
+
+### Exemplo 7: leitura básica e LIMIT
+
+```sql
+***SELECT*** livro, editora, valor
+***FROM*** livros;
+
+***SELECT DISTINCT*** editora
+***FROM*** livros;
+
+***SELECT*** livro, valor
+***FROM*** livros
+***ORDER BY*** valor ***DESC***
+***LIMIT*** 3 ***OFFSET*** 3;
+```
+
+### Exemplo 8: a posição do NULL no ORDER BY
+
+```sql
+-- Padrão do PostgreSQL: NULL por ÚLTIMO no ASC, PRIMEIRO no DESC
+***SELECT*** livro, devolvido_em
+***FROM*** livros
+***ORDER BY*** devolvido_em ***ASC***;
+
+-- Controle explícito:
+***SELECT*** livro, devolvido_em
+***FROM*** livros
+***ORDER BY*** devolvido_em ***ASC NULLS FIRST***;
+```
+
+&emsp;&emsp;&emsp;O MySQL considera NULL como "menor que tudo" (NULLs primeiro no ASC); o SQL Server também. O PostgreSQL decidiu o contrário (NULLs por último no ASC) — e oferece `NULLS FIRST`/`NULLS LAST` para você **declarar** a intenção. Mesma pergunta, três respostas: mais um motivo para nunca confiar na ordem sem testar.
+
+***
+
+## Fechamento
+
+### Boas práticas da prancheta
+
+1. **Nada de SELECT * em produção** — traga as colunas que usa; colunas pesadas (TEXT, BLOB) viajam de graça com o asterisco.
+2. **ORDER BY junto de LIMIT, sempre** — top N sem ordem é top N aleatório.
+3. **Sem ORDER BY, a ordem não existe** — qualquer estabilidade que pareça é acaso.
+4. **Apelide expressões calculadas** — `Valor * 1.1 AS PrecoComAumento` fala com o leitor; a fórmula nua fala com o compilador.
+5. **DISTINCT é a linha inteira** — em múltiplas colunas, a combinação é que não se repete; DISTINCT para "tirar duplicado" muitas vezes esconde um JOIN torto.
+6. **Paginação com OFFSET tem limite prático** — página 5000 faz o banco ler 50.000 linhas antes de devolver 10; para listas profundas, considere paginação por chave.
+7. **NULLs no ORDER BY: declare a intenção** — `NULLS FIRST/LAST` no PostgreSQL; nos outros, decida com `IS NULL` auxiliar.
+8. **Nomeie os identificadores sem palavras reservadas** — evita o colchete `[Order]`, o backtick e a aspa dupla de emergência.
+
+### Comparativo dos três
+
+| Aspecto | MySQL | SQL Server | PostgreSQL |
+|---------|---------|---------|---------|
+| Colunas específicas | Sim | Sim | Sim |
+| Apelido | `AS` (opcional) | `AS` (opcional) | `AS` (opcional) |
+| DISTINCT | Linha inteira | Linha inteira | Linha inteira |
+| ORDER BY | Sim | Sim | Sim |
+| LIMIT | `LIMIT n OFFSET m` | `TOP (n)` / OFFSET-FETCH | `LIMIT n OFFSET m` |
+| TOP | Não existe | `TOP (n)`, PERCENT, WITH TIES | Não existe |
+| SELECT sem FROM | Sim | Sim | Sim |
+| Identificadores | Backticks `` ` `` | Colchetes `[]` | Aspas duplas `""` |
+| NULL no ORDER BY ASC | Primeiro | Primeiro | Último |
+| Perigo nº 1 | SELECT * pesado | TOP sem ORDER BY | SELECT * pesado |
+
+## Exercícios
+
+<details><summary>Você quer os 3 livros mais caros do MySQL. Qual comando é correto?</summary>
+
+A) SELECT Livro, Valor FROM Livros LIMIT 3;<br>
+B) SELECT Livro, Valor FROM Livros ORDER BY Valor DESC LIMIT 3;<br>
+C) SELECT TOP(3) Livro, Valor FROM Livros;<br>
+D) SELECT Livro, Valor FROM Livros WHERE LIMIT = 3;<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**B** — o LIMIT sem ORDER BY (opção A) é a loteria: traz 3 linhas, mas ninguém sabe quais. A opção C é sintaxe do SQL Server. A opção D não existe. O par ORDER BY + LIMIT é inseparável quando a intenção é "os melhores" e não "quaisquer N".
+</details></details>
+
+<details><summary>SELECT DISTINCT Editora, Ano FROM Livros; traz 6 linhas, e a tabela tem 7 livros. O que o DISTINCT fez?</summary>
+
+A) Removeu duplicados apenas da coluna Editora<br>
+B) Removeu repetições da COMBINAÇÃO Editora + Ano — duas linhas compartilhavam editora e ano<br>
+C) Fez a média dos anos por editora<br>
+D) Está errado — DISTINCT não funciona com duas colunas<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**B** — o DISTINCT atua sobre a linha inteira: com duas colunas, a combinação é que não se repete. Duas linhas de editoras diferentes podem ser "duplicatas" aos olhos do DISTINCT se ambas tivessem o mesmo Ano — nesse caso, cada uma ficaria. Quem espera "DISTINCT de uma coluna só" se surpreende: o resultado não guarda nem editoras únicas nem anos únicos — guarda combinações únicas.
+</details></details>
+
+<details><summary>No SQL Server, SELECT TOP (3) Livro FROM Livros; — sem ORDER BY — compila e executa. Qual é o problema?</summary>
+
+A) Nenhum — TOP sempre traz as 3 primeiras por ID<br>
+B) Sem ORDER BY, o TOP traz 3 linhas aleatórias — o plano decide<br>
+C) O TOP exige parênteses — TOP(3) sem os parênteses falha<br>
+D) Faltou o DISTINCT<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**B** — o TOP sem ORDER BY não tem compromisso com nenhuma ordem: compila, executa e devolve 3 linhas que ninguém sabe quais são. É a mesma loteria do DELETE TOP — agora na leitura. O par TOP + ORDER BY é inseparável para "top 3 de verdade".
+</details></details>
+
+<details><summary>Você escreveu SELECT Valor * 1.1 FROM Livros; e a coluna aparece com nome estranho e sem significado. Qual é a correção?</summary>
+
+A) Criar uma coluna real na tabela para guardar o cálculo<br>
+B) Dar apelido com AS: SELECT Valor * 1.1 AS PrecoComAumento FROM Livros;<br>
+C) Colocar o cálculo entre aspas: SELECT 'Valor * 1.1' FROM Livros;<br>
+D) Nada — o banco nomeia colunas calculadas automaticamente com nomes bonitos<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**B** — sem apelido, a coluna calculada herda um nome técnico e ilegível (dependente do SGBD). O AS batiza a expressão: PrecoComAumento fala com o leitor e com o código que consome o resultado. A opção C retorna a FÓRMULA como texto — o valor calculado vira literal.
+</details></details>
+
+<details><summary>No PostgreSQL, ORDER BY devolvido_em ASC; coloca as linhas com devolvido_em NULL por ÚLTIMO — mas no MySQL e no SQL Server o NULL vem primeiro. Qual é o controle correto no PostgreSQL?</summary>
+
+A) ORDER BY devolvido_em ASC NULLS FIRST; — declarar a posição do NULL<br>
+B) Não é possível controlar — o NULL vai para onde o banco decidir<br>
+C) WHERE devolvido_em IS NOT NULL; — apagar os NULL resolve<br>
+D) ORDER BY devolvido_em + NULL;<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**A** — o PostgreSQL oferece NULLS FIRST e NULLS LAST para declarar a intenção. A opção B é falsa: o controle existe. A opção C não reordena — só remove os NULL da leitura (e pode ser justamente o contrário do que se quer). A opção D é sintaxe inválida. Moral da aula: a posição do NULL na ordenação DIVERGE entre os três — quem confia no padrão sem testar, erra.
+</details></details>
+
+<details><summary>O que o comando SELECT SELECT * FROM Livros; tem de diferente de SELECT Livro, Editora FROM Livros; além de trazer mais colunas?</summary>
+
+A) O SELECT * é mais rápido em todos os casos<br>
+B) Nada de relevante — só estética<br>
+C) O * pode trazer colunas pesadas (TEXT, BLOB) sem necessidade e quebra se a estrutura da tabela mudar<br>
+D) O * só funciona com DISTINCT<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**C** — o * em produção tem dois custos: transporta colunas pesadas que a aplicação nunca vai usar, e acopla o código à estrutura da tabela — se alguém adiciona uma coluna, a consulta muda de resultado. Colunas específicas são disciplina de prancheta: só o que se usa. (A exceção honesta: ferramentas de exploração e debugging, onde o * é legítimo.)
+</details></details>
+
+---
+
+> &emsp;&emsp;&emsp;Nesta aula vimos o **SELECT**, o comando que lê os dados da tabela sem alterar nada. Aprendemos a trazer todas as colunas ou só as que interessam, a dar apelidos com o **AS** (inclusive para valores calculados), a eliminar repetições com o **DISTINCT** — que olha a linha inteira, não uma coluna isolada —, a ordenar o resultado com o **ORDER BY** e a limitar as linhas com **LIMIT** (MySQL e PostgreSQL) ou **TOP** (SQL Server). Ficou claro também que sem ORDER BY o banco não promete nenhuma ordem: pedir "os 3 primeiros" sem ordenar é receber linhas aleatórias — e que cada plataforma tem o seu jeito de se expressar, do TOP ao OFFSET, da posição dos NULL ao identificador entre colchetes, backticks ou aspas. Quem domina as diferenças domina os três.

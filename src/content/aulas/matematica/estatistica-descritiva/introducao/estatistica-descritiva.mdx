@@ -1,0 +1,360 @@
+# <center> 📈 Estatística Descritiva </center>
+
+## Introdução
+
+&emsp;&emsp;&emsp;A Estatística se subdivide em dois ramos principais: _a Estatística Descritiva_, responsável por descrever e sintetizar os dados de uma amostra, e a _Estatística Inferencial_, cujo propósito é extrapolar conclusões para além da amostra observada. A Inferência opera sempre do particular para o geral — e é nesse contexto que emergem dois conceitos basilares de toda a prática estatística: população e amostra. Cabe, então, indagar: o que caracteriza, com precisão, uma população? Em que difere uma amostra de um censo? De que modo se classificam as variáveis observadas? E quais escalas de medição estão disponíveis para mensurá-las?<br><br>
+
+&emsp;&emsp;&emsp;A Estatística Descritiva utiliza um método de investigação estruturado em 4 etapas sequenciais e complementares, que vão desde a recolha dos dados até à extração de conclusões sobre o conjunto observado. São elas:
+
+1. **📋 Coleta de Dados**
+2. **🗂️ Organização dos Dados**
+3. **📊 Apresentação dos Dados**
+4. **🔍 Análise dos Dados** <br><br>
+
+&emsp;&emsp;&emsp;Essas quatro etapas formam um ciclo completo — recolher, organizar, apresentar e analisar — transformando dados brutos em informação útil para a compreensão do fenômeno em estudo.
+
+<center><details>
+<summary>📈 Estatística Descritiva </summary>
+
+<style>
+.r{font:14px system-ui;text-align:center}
+.r b{display:inline-block;padding:4px 10px;background:#333;color:#fff;border-radius:6px}
+.r i{display:block;width:2px;height:18px;background:#333;margin:0 auto}
+.r em{display:flex;gap:8px;justify-content:center;position:relative;padding-top:18px}
+.r em::before{content:'';position:absolute;top:0;left:25%;right:25%;height:2px;background:#333}
+.r em span{flex:1;padding:8px;border:2px solid #333;border-radius:8px;max-width:140px}
+.r em span::before{content:'';position:absolute;top:-18px;left:50%;width:2px;height:18px;background:#333}
+.r em span{position:relative}
+</style>
+<div class="r">
+  <b>Método de Investigação</b>
+  <i></i>
+  <em>
+      <span>📋Coleta de Dados</span>
+      <span>🗂️ Organização dos Dados</span>
+      <span>📊Apresentação dos Dados</span>
+      <span>🔍Análise dos Dados*</span>
+  </em>
+</div>
+</details></center>
+
+
+## 1. 📋 Coleta de Dados
+
+&emsp;&emsp;&emsp;A coleta de dados é a **primeira etapa do método estatístico**. Os dados recolhidos são designados por **variáveis** — características ou atributos que podem assumir diferentes valores ou categorias. As variáveis classificam-se em dois grandes tipos: **Qualitativas** e **Quantitativas**.
+
+<center><details>
+<summary>📋 Coleta de Dados</summary>
+
+<style>
+.r{font:14px system-ui;text-align:center}
+.r b{display:inline-block;padding:4px 10px;background:#333;color:#fff;border-radius:6px}
+.r i{display:block;width:2px;height:18px;background:#333;margin:0 auto}
+.r em{display:flex;gap:8px;justify-content:center;position:relative;padding-top:18px}
+.r em::before{content:'';position:absolute;top:0;left:25%;right:25%;height:2px;background:#333}
+.r em span{flex:1;padding:8px;border:2px solid #333;border-radius:8px;max-width:140px}
+.r em span::before{content:'';position:absolute;top:-18px;left:50%;width:2px;height:18px;background:#333}
+.r em span{position:relative}
+</style>
+<div class="r">
+  <b>Variáveis</b>
+  <i></i>
+  <em>
+      <span>Qualitativas</span>
+      <span>Quantitativas</span>
+  </em>
+</div>
+</details></center>
+
+### Variáveis Qualitativas
+
+&emsp;&emsp;&emsp;As **variáveis qualitativas** (ou categóricas) representam uma qualidade, atributo ou categoria do elemento observado. Não possuem valor numérico e subdividem-se em duas subcategorias:
+- **Nominais** — Categorias sem ordem natural. Exemplos: Cor dos olhos, sexo, tipo de transporte, hierarquia e cardíacos em uma eleição.
+- **Ordinais** — Categorias com ordem ou hierarquia. Exemplos: Nível de escolaridade (fundamental, médio, superior), grau de satisfação (ruim, regular, bom, ótimo), classe social.
+
+### Variáveis Quantitativas
+
+&emsp;&emsp;&emsp;As **variáveis quantitativas** são numéricas e resultam de uma contagem ou medição. Subdividem-se em duas subcategorias:
+
+- **Discretas** — Valores exatos, geralmente resultantes de contagem. Exemplos: Número de pessoas em uma residência, quantidade de carros de uma família, número de lâmpadas com defeito.
+- **Contínuas** — Assumem valores reais em um intervalo, geralmente resultantes de medição. Exemplos: Altura de um prédio, peso de bebês recém-nascidos, tempo de vida útil de baterias.
+
+
+
+### Métodos de Coleta de Dados
+
+&emsp;&emsp;&emsp;Após definir as variáveis, os dados são coletados por dois métodos principais: Censo e Amostragem. A escolha entre um e outro depende do tamanho da população, dos recursos disponíveis e do grau de precisão exigido pelo estudo, cabendo ao pesquisador avaliar qual método melhor se adequa aos objetivos da investigação.
+
+#### 1. Censo
+
+&emsp;&emsp;&emsp;O **censo** é o método de coleta de dados de **todos os elementos da população em estudo**. Também é importante destacar a importância do recenseamento. Uma universidade que quer saber a população referida (ou a população de seu optar pelo censo) precisará:
+
+- Entrevistar ou coletar dados de todos os 50.000 alunos;
+- Alocar equipes para percorrer todos os campi;
+- Processar 50.000 formulários;
+- Gastar meses ou anos para concluir a coleta;
+- Despender recursos financeiros elevados.
+
+&emsp;&emsp;&emsp;Além disso, se um único aluno estiver ausente ou se recusar a responder, o censo fica incompleto e impreciso.
+
+**Vantagens:**
+- Resultados exatos para a população, sem erro amostral.
+- Não há necessidade de inferências.
+- Indicado para populações pequenas, mas não é impossível.
+
+**Desvantagens:**
+- Custo elevado (financeiro e de recursos humanos).
+- Tempo excessivo para coleta e processamento.
+- Inviável para populações grandes.
+- Vulnerável a erros de cobertura e não resposta.
+- Pode se tornar obsoleto antes mesmo de ser concluído.
+
+### 2. Amostragem
+
+&emsp;&emsp;&emsp;A **amostragem** é o processo de seleção de um subconjunto representativo da população (amostra) que permita inferências sobre o todo. A amostragem deve ser feita de forma contida e pura para minimizar erros.
+
+<center><details>
+<summary>📋 Tipos de Amostragem</summary>
+
+<style>
+.r{font:14px system-ui;text-align:center}
+.r b{display:inline-block;padding:4px 10px;background:#333;color:#fff;border-radius:6px}
+.r i{display:block;width:2px;height:18px;background:#333;margin:0 auto}
+.r em{display:flex;gap:8px;justify-content:center;position:relative;padding-top:18px}
+.r em::before{content:'';position:absolute;top:0;left:25%;right:25%;height:2px;background:#333}
+.r em span{flex:1;padding:8px;border:2px solid #333;border-radius:8px;max-width:140px}
+.r em span::before{content:'';position:absolute;top:-18px;left:50%;width:2px;height:18px;background:#333}
+.r em span{position:relative}
+</style>
+<div class="r">
+  <b>Tipos de Amostragem</b>
+  <i></i>
+  <em>
+      <span>Probabilística</span>
+      <span>Não Probabilística</span>
+  </em>
+</div>
+</details></center>
+
+#### 2.1 Amostragem Probabilística
+
+&emsp;&emsp;&emsp;Cada elemento da população tem uma probabilidade conhecida (e geralmente igual) de ser selecionado. Isso significa que, na amostragem probabilística, todos os indivíduos ou itens que compõem a população possuem uma chance mensurável e previamente definida de fazer parte da amostra — não havendo seleção arbitrária ou por conveniência do pesquisador. Essa característica é fundamental porque garante que a amostra seja representativa da população e permite calcular o erro amostral, ou seja, a margem de incerteza associada às conclusões obtidas. Dessa forma, os resultados podem ser generalizados para o todo com um nível de confiança estatisticamente mensurável.<br><br>
+
+&emsp;&emsp;&emsp; **2.1.1 Aleatória Simples** — Cada elemento da população tem uma probabilidade de ser selecionado, e a seleção é feita de acordo com um elemento não afeta a probabilidade de escolha dos demais.<br><br> 
+
+Exemplo: Uma turma tem 50 alunos e o professor quer selecionar 10 alunos para uma entrevista sobre hábitos de estudo.<br>
+
+**Passo 1:** Numerar todos os alunos de 1 a 50.<br>
+**Passo 2:** Utilizar um sorteio aleatório para escolher 10 números distintos.<br>
+**Passo 3:** Os alunos correspondentes aos números sorteados formam a amostra.<br>
+
+> Probabilidade de Cada aluno tem 0.2 (10/50) de chance de ser selecionado. A escolha do 7 aluno  não altera a probabilidade do 12 aluno  ser escolhido. Os dois tem a mesma probabilidade de ser escolhido.
+
+&emsp;&emsp;&emsp;**2.1.2 Amostragem Aleatória Sistemática** — Selecionam-se elementos da população em **intervalos constantes**, após o primeiro elemento selecionado aleatoriamente. O intervalo é calculado como 
+$$k = \frac{N}{n}$$
+onde<br> 
+**N** é o tamanho da população<br>
+**n** é o tamanho da amostra.<br><br>
+
+Exemplo: Uma empresa tem 1.000 clientes e deseja selecionar uma amostra de 100 clientes para uma pesquisa de satisfação.<br>
+
+**Passo 1:** Calcular o intervalo: $k = \frac{1000}{10}$. Ou seja, a cada 10 clientes, há 1 selecionado.<br>
+**Passo 2:** Sortear aleatoriamente o ponto de partida, com base na subordem dos que o número sorteado seja 4.<br>
+**Passo 3:** A partir do cliente 4, selecionar de 10 em 10: 4, 14, 24, 34, 44, 54, 64, 74, 84, 94, 104, ... até completar 100 clientes.<br>
+
+> Atenção: Se a população tiver uma ordem cíclica (ex: lista ordenada por data), é preciso cuidado para não introduzir viés.
+
+&emsp;&emsp;&emsp;**2.1.3 Amostragem Aleatória Estratificada (Proporcional)** — A população é dividida em grupos homogéneos internamente chamados **estratos**, e a amostra é selecionada de forma **proporcional ao tamanho dos estratos**. <br><br>
+
+**Exemplo:** Um condomínio tem 140 famílias, distribuídas conforme o número de moradores por residência:
+
+- 15 famílias possuem residências nas quais vive apenas 1 pessoa.
+- 50 famílias possuem residências nas quais vivem 2 pessoas.
+- 20 famílias possuem residências nas quais vivem 3 pessoas.
+- 55 famílias possuem residências nas quais vivem 4 pessoas.
+
+&emsp;&emsp;&emsp;O condomínio deseja selecionar uma **amostra de 30 famílias** para uma pesquisa sobre consumo de energia, utilizando a **amostragem aleatória estratificada proporcional**.<br><br>
+
+**Passo 1:** Calcular a proporção de cada estrato em relação ao total da população.
+
+- 1 pessoa: $15/140 = 10,7\%$
+- 2 pessoas: $50/140 = 35,7\%$
+- 3 pessoas: $20/140 = 14,3\%$
+- 4 pessoas: $55/140 = 39,3\%$
+
+**Passo 2:** Aplicar a proporção ao tamanho da amostra desejada $n = 30$.
+
+- 1 pessoa: $30 \times 0,107 = 3,21 \approx 3$ famílias
+- 2 pessoas: $30 \times 0,357 = 10,71 \approx 11$ famílias
+- 3 pessoas: $30 \times 0,143 = 4,29 \approx 4$ famílias
+- 4 pessoas: $30 \times 0,393 = 11,79 \approx 12$ famílias
+
+
+**Passo 3:** Dentro de cada estrato, selecionar **aleatoriamente** o número calculado de famílias.
+
+- 3 famílias com 1 pessoa
+- 11 famílias com 2 pessoas
+- 4 famílias com 3 pessoas
+- 12 famílias com 4 pessoas
+
+**Verificação:** $3 + 11 + 4 + 12 = 30$ famílias.
+
+> **Vantagem:** A amostra reflete exatamente a composição da população, aumentando a representatividade e reduzindo o viés da pesquisa.
+
+
+#### 2.2 Amostragem Não Probabilística
+
+&emsp;&emsp;&emsp;Nem todos os elementos da população têm probabilidade conhecida de serem selecionados.
+
+&emsp;&emsp;&emsp;**2.2.1 Amostragem por Conveniência** — Os elementos da amostra são selecionados porque estão próximos fisicamente, ou por maior facilidade de acesso e resposta. É o método mais rápido, mais confiável e semelhante. <br><br>
+
+**Exemplo:** Um pesquisador quer estudar os hábitos de leitura dos universitários de uma cidade. Quando ele decide de dirigir-se à biblioteca da sua própria universidade e entrevista as primeiras 50 pessoas que encontra na entrada da biblioteca, entre as 10h e as 12h de uma terça-feira. No fim ele considera essa amostra como representativa dos universitários da cidade.
+
+> **Limitação:** A amostra pode estar viesada — quem frequenta a biblioteca em horário comercial pode ter hábitos de leitura diferentes de quem não frequenta. Além disso, estudantes de outras universidades e cursos não estão representados.
+
+&emsp;&emsp;&emsp;**2.2.2 Amostragem por Cota** — É uma amostragem estratificada, mas os elementos dentro de cada grupo (cota) são selecionados de forma **não probabilística** — geralmente por conveniência do pesquisador. As cotas são definidas por um número de cada cota não é aleatória.<br><br>
+
+&emsp;&emsp;&emsp;**Exemplo:** Um pesquisador quer entrevistar o cliente com cotas de 50 homens e 50 mulheres.
+**Passo 1:** Definir as cotas: 50 homens e 50 mulheres.<br>
+**Passo 2:** Dirigir-se a um shopping center movilizado.<br>
+**Passo 3:** Abordar as primeiras 50 mulheres que se citaram responder ao questionário.<br>
+**Passo 4:** Abordar os primeiros 50 homens que aceitam responder ao questionário.<br>
+**Passo 5:** Encerrar a coleta quando as cotas forem atingidas.
+
+> **Limitação:** As cotas de sexo são respeitadas, mas não há controle sobre outras variáveis (idade, classe social, região). A seleção dentro de cada cota é feita por conveniência, o que pode introduzir viés.
+
+
+## 📝 Exercícios
+
+<details>
+<summary>📗 Exercício 1</summary>
+
+**Enunciado:** Qual a diferença entre **Censo** e **Amostragem**? Dê um exemplo de cada um.
+
+<details>
+<summary>💡 Ver resposta</summary>
+
+**Resposta:**
+
+- **Censo:** coleta de dados de **todos os elementos da população**. Exemplo: o IBGE entrevista todos os habitantes de um município para o Censo Demográfico.
+- **Amostragem:** coleta de dados de **um subconjunto representativo** da população. Exemplo: uma empresa entrevista 100 de seus 1.000 clientes para avaliar a satisfação.
+
+</details>
+</details>
+
+<details>
+<summary>📗 Exercício 2</summary>
+
+**Enunciado:** Classifique as variáveis abaixo em **Qualitativas (Nominais ou Ordinais)** ou **Quantitativas (Discretas ou Contínuas)**:
+
+a) Cor dos olhos<br>
+b) Número de filhos<br>
+c) Nível de escolaridade<br>
+d) Altura de um prédio<br>
+e) Tipo de transporte utilizado<br>
+f) Peso de um recém-nascido<br>
+g) Quantidade de carros de uma família<br>
+h) Grau de satisfação (ruim, regular, bom, ótimo)
+
+<details>
+<summary>💡 Ver resposta</summary>
+
+**Resposta:**
+
+a) **Qualitativa Nominal** — não há ordem entre as cores.<br>
+b) **Quantitativa Discreta** — resulta de contagem.<br>
+c) **Qualitativa Ordinal** — há hierarquia (fundamental < médio < superior).<br>
+d) **Quantitativa Contínua** — resulta de medição.<br>
+e) **Qualitativa Nominal** — categorias sem ordem.<br>
+f) **Quantitativa Contínua** — resulta de medição.<br>
+g) **Quantitativa Discreta** — resulta de contagem.<br>
+h) **Qualitativa Ordinal** — há ordem (ruim < regular < bom < ótimo).
+
+</details>
+</details>
+
+<details>
+<summary>📗 Exercício 3</summary>
+
+**Enunciado:** Uma escola tem 600 alunos e deseja selecionar uma amostra de 60 alunos para uma pesquisa sobre hábitos de estudo. Qual é o intervalo $k$ da **amostragem aleatória sistemática**?
+
+<details>
+<summary>💡 Ver resposta</summary>
+
+**Resposta:**
+
+$$k = \frac{N}{n} = \frac{600}{60} = 10$$
+
+Ou seja, a cada **10 alunos**, 1 será selecionado. Se o ponto de partida sorteado for 3, a amostra será: 3, 13, 23, 33, 43, 53, ... até completar 60 alunos.
+
+</details>
+</details>
+
+<details>
+<summary>📗 Exercício 4</summary>
+
+**Enunciado:** Um condomínio tem 200 famílias, distribuídas assim:
+
+- 40 famílias com 1 pessoa;
+- 80 famílias com 2 pessoas;
+- 30 famílias com 3 pessoas;
+- 50 famílias com 4 pessoas.
+
+Deseja-se uma **amostra de 40 famílias** pela **amostragem aleatória estratificada proporcional**. Quantas famílias de cada estrato devem ser selecionadas?
+
+<details>
+<summary>💡 Ver resposta</summary>
+
+**Resposta:**
+
+**Passo 1 — Proporções:**
+
+- 1 pessoa: $40/200 = 20\%$
+- 2 pessoas: $80/200 = 40\%$
+- 3 pessoas: $30/200 = 15\%$
+- 4 pessoas: $50/200 = 25\%$
+
+**Passo 2 — Aplicar à amostra de 40:**
+
+- 1 pessoa: $40 \times 0,20 = 8$ famílias
+- 2 pessoas: $40 \times 0,40 = 16$ famílias
+- 3 pessoas: $40 \times 0,15 = 6$ famílias
+- 4 pessoas: $40 \times 0,25 = 10$ famílias
+
+**Verificação:** $8 + 16 + 6 + 10 = 40$ famílias.
+
+</details>
+</details>
+
+<details>
+<summary>📗 Exercício 5</summary>
+
+**Enunciado:** Explique por que a **amostragem por conveniência** pode introduzir **viés** em uma pesquisa. Dê um exemplo.
+
+<details>
+<summary>💡 Ver resposta</summary>
+
+**Resposta:**
+
+Porque os elementos são selecionados por **facilidade de acesso**, e não por critérios probabilísticos. Isso faz com que a amostra não seja representativa da população.
+
+**Exemplo:** Um pesquisador entrevista apenas pessoas que frequentam uma biblioteca em horário comercial. Essas pessoas podem ter hábitos de leitura diferentes daquelas que não frequentam a biblioteca — logo, a amostra não representa todos os universitários da cidade.
+
+</details>
+</details>
+
+<details>
+<summary>📗 Exercício 6</summary>
+
+**Enunciado:** Qual a principal diferença entre **amostragem probabilística** e **amostragem não probabilística**?
+
+<details>
+<summary>💡 Ver resposta</summary>
+
+**Resposta:**
+
+- **Probabilística:** todos os elementos da população têm **probabilidade conhecida** (e geralmente igual) de serem selecionados. Permite calcular o **erro amostral** e generalizar os resultados com **margem de confiança**.
+- **Não Probabilística:** os elementos são selecionados por **critérios subjetivos** (conveniência, cotas, etc.). Não há como calcular o erro amostral, e os resultados **não podem ser generalizados** com rigor estatístico.
+
+</details>
+</details>

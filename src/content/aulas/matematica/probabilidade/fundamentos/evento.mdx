@@ -1,0 +1,417 @@
+# <center>🎯 Cálculo de Probabilidades</center>
+
+## Introdução
+
+&emsp;&emsp;&emsp;A **linguagem básica** da Probabilidade: experimento aleatório, espaço amostral, evento, tipos de eventos e casos favoráveis. Vimos que um **evento** é um subconjunto do espaço amostral, e que os **casos favoráveis** são a contagem dos elementos desse evento.<br><br>
+
+&emsp;&emsp;&emsp;Mas saber **descrever** um evento não é suficiente — precisamos saber **quanto** ele vale, ou seja, **como calcular a sua probabilidade**. Nesta aula, vamos dar o passo decisivo: aprender a **calcular probabilidades** utilizando a **definição clássica**. Vamos aplicar essa definição a **eventos elementares**, **eventos compostos**, **eventos complementares**, **eventos impossíveis** e **eventos certos**. Ao final, serás capaz de olhar para qualquer experimento aleatório, identificar o espaço amostral e o evento, e calcular a sua probabilidade com segurança.
+
+> **💡 Objetivo da aula:** Ao final, você será capaz de calcular a probabilidade de eventos elementares, compostos, complementares, impossíveis e certos, utilizando a definição clássica de probabilidade.
+
+<center><details>
+<summary>🎯 Cálculo de Probabilidades</summary>
+
+<style>
+.r{font:14px system-ui;text-align:center}
+.r b{display:inline-block;padding:4px 10px;background:#333;color:#fff;border-radius:6px}
+.r i{display:block;width:2px;height:18px;background:#333;margin:0 auto}
+.r em{display:flex;gap:8px;justify-content:center;position:relative;padding-top:18px}
+.r em::before{content:'';position:absolute;top:0;left:25%;right:25%;height:2px;background:#333}
+.r em span{flex:1;padding:8px;border:2px solid #333;border-radius:8px;max-width:140px}
+.r em span::before{content:'';position:absolute;top:-18px;left:50%;width:2px;height:18px;background:#333}
+.r em span{position:relative}
+</style>
+<div class="r">
+  <b>Cálculo de Probabilidades</b>
+  <i></i>
+  <em>
+      <span>Evento</span>
+      <span>Complementar</span>
+      <span>Impossível</span>
+      <span>Certo</span>
+  </em>
+</div>
+</details></center>
+
+### Definição Clássica de Probabilidade
+
+&emsp;&emsp;&emsp;A **definição clássica de probabilidade** (também chamada de definição de Laplace) é a mais intuitiva e aplica-se quando todos os resultados do espaço amostral têm a **mesma chance** de ocorrer — ou seja, quando são **equiprováveis**. Nesse caso, a probabilidade de um evento $A$ é a razão entre o **número de casos favoráveis** a $A$ e o **número total de casos possíveis** do espaço amostral.
+
+$$P(A) = \frac{\text{número de casos favoráveis a } A}{\text{número de casos possíveis}} = \frac{n(A)}{n(\Omega)}$$
+
+onde:
+
+- $n(A)$ = número de elementos do evento $A$ (casos favoráveis)
+- $n(\Omega)$ = número de elementos do espaço amostral (casos possíveis)
+
+> **📌 Condição de aplicação:** A definição clássica só pode ser usada quando todos os resultados do espaço amostral são **igualmente prováveis** (equiprováveis). Exemplo: um dado honesto, uma moeda honesta, um baralho completo bem embaralhado.
+
+### 1. 🎯 Probabilidade de um Evento Elementar
+
+&emsp;&emsp;&emsp;Um **evento elementar** é aquele que contém **um único resultado**. Como só há um caso favorável, a probabilidade de um evento elementar é sempre $\frac{1}{n(\Omega)}$.
+
+**Exemplo 1:** Lançar um dado honesto. Qual a probabilidade de sair o número 3?
+
+- $\Omega = \{1, 2, 3, 4, 5, 6\}$, logo $n(\Omega) = 6$
+- $A = \{3\}$, logo $n(A) = 1$
+
+$$P(A) = \frac{1}{6} \approx 0,1667 = 16,67\%$$
+
+> **🔍 Interpretação:** Há **1 chance em 6** de sair o número 3. Em percentagem, aproximadamente **16,67%**.
+
+**Exemplo 2:** Lançar uma moeda honesta. Qual a probabilidade de sair Cara?
+
+- $\Omega = \{Cara, Coroa\}$, logo $n(\Omega) = 2$
+- $A = \{Cara\}$, logo $n(A) = 1$
+
+$$P(A) = \frac{1}{2} = 0,5 = 50\%$$
+
+### 2. 🎯 Probabilidade de um Evento Composto
+
+&emsp;&emsp;&emsp;Um **evento composto** é aquele que contém **dois ou mais resultados**. Nesse caso, contamos quantos resultados satisfazem o evento e dividimos pelo total do espaço amostral.
+
+**Exemplo 1:** Lançar um dado honesto. Qual a probabilidade de sair um número **par**?
+
+- $\Omega = \{1, 2, 3, 4, 5, 6\}$, logo $n(\Omega) = 6$
+- $A = \{2, 4, 6\}$, logo $n(A) = 3$
+
+$$P(A) = \frac{3}{6} = 0,5 = 50\%$$
+
+> **🔍 Interpretação:** Metade dos resultados possíveis são pares, então a probabilidade é **50%**.
+
+**Exemplo 2:** Lançar um dado honesto. Qual a probabilidade de sair um número **maior que 4**?
+
+- $\Omega = \{1, 2, 3, 4, 5, 6\}$, logo $n(\Omega) = 6$
+- $B = \{5, 6\}$, logo $n(B) = 2$
+
+$$P(B) = \frac{2}{6} = \frac{1}{3} \approx 0,3333 = 33,33\%$$
+
+**Exemplo 3:** Lançar duas moedas. Qual a probabilidade de sair **exatamente uma cara**?
+
+- $\Omega = \{CC, CK, KC, KK\}$, logo $n(\Omega) = 4$
+- $A = \{CK, KC\}$, logo $n(A) = 2$
+
+$$P(A) = \frac{2}{4} = 0,5 = 50\%$$
+
+> **📌 Atenção:** CK e KC são resultados **diferentes** — a ordem importa! CK é "cara na primeira, coroa na segunda"; KC é "coroa na primeira, cara na segunda".
+
+### 3. 🎯 Probabilidade do Evento Complementar
+
+&emsp;&emsp;&emsp;O **evento complementar** de $A$, denotado por $A^c$ (ou $\bar{A}$), é o evento que ocorre **quando $A$ não ocorre**. A sua probabilidade é calculada por:
+
+$$P(A^c) = 1 - P(A)$$
+
+&emsp;&emsp;&emsp;Essa fórmula é extremamente útil quando calcular $P(A)$ diretamente é difícil, mas calcular $P(A^c)$ é fácil — ou vice-versa.
+
+**Exemplo 1:** Lançar um dado honesto. Qual a probabilidade de **não** sair o número 3?
+
+- $A = \{3\}$, logo $P(A) = \frac{1}{6}$
+- $A^c = \{1, 2, 4, 5, 6\}$
+
+$$P(A^c) = 1 - \frac{1}{6} = \frac{5}{6} \approx 0,8333 = 83,33\%$$
+
+**Exemplo 2:** Lançar um dado honesto. Qual a probabilidade de sair um número **menor ou igual a 4**?
+
+&emsp;&emsp;&emsp;Em vez de contar $\{1, 2, 3, 4\}$, podemos usar o complementar: "maior que 4" = $\{5, 6\}$.
+
+- $A^c = \{5, 6\}$, logo $P(A^c) = \frac{2}{6} = \frac{1}{3}$
+- $P(A) = 1 - \frac{1}{3} = \frac{2}{3} \approx 0,6667 = 66,67\%$
+
+> **🔍 Interpretação:** Há **2 chances em 3** de sair um número menor ou igual a 4. O complementar facilitou o cálculo.
+
+### 4. 🎯 Probabilidade do Evento Impossível
+
+&emsp;&emsp;&emsp;O **evento impossível** é aquele que **nunca ocorre**. Corresponde ao conjunto vazio ($\emptyset$). A sua probabilidade é sempre **zero**.
+
+$$P(\emptyset) = 0$$
+
+**Exemplo:** Lançar um dado honesto. Qual a probabilidade de sair o número 7?
+
+- $A = \{7\}$, mas $7 \notin \Omega$
+- $n(A) = 0$
+
+$$P(A) = \frac{0}{6} = 0 = 0\%$$
+
+> **📌 Nota:** Probabilidade zero **não significa** que o evento é logicamente impossível em todos os contextos — mas, na definição clássica, significa que não há nenhum caso favorável.
+
+### 5. 🎯 Probabilidade do Evento Certo
+
+&emsp;&emsp;&emsp;O **evento certo** é aquele que **sempre ocorre**. Corresponde ao próprio espaço amostral ($A = \Omega$). A sua probabilidade é sempre **um**.
+
+$$P(\Omega) = 1$$
+
+**Exemplo:** Lançar um dado honesto. Qual a probabilidade de sair um número **entre 1 e 6**?
+
+- $A = \{1, 2, 3, 4, 5, 6\} = \Omega$
+- $n(A) = 6$
+
+$$P(A) = \frac{6}{6} = 1 = 100\%$$
+
+> **🔍 Interpretação:** É **certeza absoluta** — o dado só tem números de 1 a 6.
+
+### 6. 📊 Escala de Probabilidade
+
+&emsp;&emsp;&emsp;Toda probabilidade é um número entre **0 e 1** (ou entre **0% e 100%**). Essa é a **escala de probabilidade**:
+
+$$0 \leq P(A) \leq 1$$
+
+- $P(A) = 0$ → evento impossível
+- $P(A) = 1$ → evento certo
+- $0 < P(A) < 1$ → evento possível, mas incerto
+- $P(A) = 0,5$ → evento com 50% de chance
+
+> **🔍 Ideia central:** Quanto mais próximo de 1, mais provável é o evento. Quanto mais próximo de 0, menos provável.
+
+<center>
+<div style="width:100%;max-width:500px;margin:20px auto;font-family:system-ui,sans-serif;">
+  <div style="display:flex;justify-content:space-between;font-size:13px;color:#555;margin-bottom:5px;">
+    <span>0 (Impossível)</span>
+    <span>0,5 (50%)</span>
+    <span>1 (Certo)</span>
+  </div>
+  <div style="height:20px;background:linear-gradient(to right,#e74c3c,#f39c12,#27ae60);border-radius:10px;"></div>
+  <div style="display:flex;justify-content:space-between;font-size:12px;color:#777;margin-top:5px;">
+    <span>P = 0</span>
+    <span>P = 0,5</span>
+    <span>P = 1</span>
+  </div>
+</div>
+</center>
+
+### 7. 📝 Passo a Passo para Calcular Qualquer Probabilidade
+
+&emsp;&emsp;&emsp;Seguindo estes passos, podes calcular a probabilidade de qualquer evento:
+
+1. **Identificar o experimento aleatório** — o que está a ser feito?
+2. **Construir o espaço amostral ($\Omega$)** — listar todos os resultados possíveis.
+3. **Contar $n(\Omega)$** — quantos resultados há no total?
+4. **Identificar o evento $A$** — o que queremos medir?
+5. **Contar $n(A)$** — quantos resultados satisfazem o evento?
+6. **Aplicar a fórmula:** $P(A) = \frac{n(A)}{n(\Omega)}$
+7. **Simplificar e/ou converter em percentagem.**
+<br><br>
+
+**📌 Exemplo Unificador** — Considere o seguinte experimento: uma urna contém **4 bolas vermelhas** e **5 bolas azuis**. Tira-se uma bola ao acaso. Vamos analisar esse experimento sob diferentes ângulos.<br><br>
+
+_**Passo 1:** Espaço Amostral (Ω) - O espaço amostral é o conjunto de **todos os resultados possíveis**. Como cada bola é um resultado individual, temos:_<br>
+
+$$\Omega = \{V_1, V_2, V_3, V_4, A_1, A_2, A_3, A_4, A_5\}$$
+
+$$n(\Omega) = 4 + 5 = 9$$
+
+> **🔍 Atenção:** O espaço amostral **não** é {Vermelha, Azul} — isso seriam apenas as **categorias**. O espaço amostral são as **9 bolas individuais**, pois cada uma é um resultado possível diferente.
+
+_**Passo 2:** Evento - Um evento é um **subconjunto do espaço amostral**. Considere o evento_:
+
+$$A = \text{"sair bola azul"} = \{A_1, A_2, A_3, A_4, A_5\}$$
+
+O evento $A$ contém **5 resultados** — todas as bolas azuis.<br>
+
+_**Passo 3:** Casos Favoráveis são a **contagem dos elementos do evento**_:
+
+$$n(A) = 5$$
+
+_**Passo 4:** O evento complementar de $A$ é tudo o que está em $\Omega$ mas **não** está em $A$:_
+
+$$A^c = \text{"não sair azul"} = \text{"sair vermelha"} = \{V_1, V_2, V_3, V_4\}$$
+
+$$n(A^c) = 4$$
+
+**Propriedade:**
+
+$$P(A) + P(A^c) = 1$$
+
+_**Passo 5:** Cálculo da Probabilidade - Aplicando a definição clássica:_ 
+
+$$P(A) = \frac{n(A)}{n(\Omega)} = \frac{5}{9} \approx 0,5556 = 55,56\%$$
+
+> **🔍 Interpretação:** Há **5 chances em 9** de sair bola azul, o que corresponde a aproximadamente **55,56%**.
+
+## 📝 Exercícios
+
+<details>
+<summary>📗 Exercício 1 — Evento elementar</summary>
+
+**Enunciado:** Lança-se um dado honesto. Qual a probabilidade de sair o número 5?
+
+<details>
+<summary>💡 Ver resposta</summary>
+
+- $\Omega = \{1, 2, 3, 4, 5, 6\}$, $n(\Omega) = 6$
+- $A = \{5\}$, $n(A) = 1$
+
+$$P(A) = \frac{1}{6} \approx 16,67\%$$
+
+</details>
+</details>
+
+<details>
+<summary>📗 Exercício 2 — Evento composto</summary>
+
+**Enunciado:** Lança-se um dado honesto. Qual a probabilidade de sair um número **múltiplo de 3**?
+
+<details>
+<summary>💡 Ver resposta</summary>
+
+- $\Omega = \{1, 2, 3, 4, 5, 6\}$, $n(\Omega) = 6$
+- $A = \{3, 6\}$, $n(A) = 2$
+
+$$P(A) = \frac{2}{6} = \frac{1}{3} \approx 33,33\%$$
+
+</details>
+</details>
+
+<details>
+<summary>📗 Exercício 3 — Evento complementar</summary>
+
+**Enunciado:** Lança-se um dado honesto. Qual a probabilidade de **não** sair um número par?
+
+<details>
+<summary>💡 Ver resposta</summary>
+
+- $A$ = "sair par" = $\{2, 4, 6\}$, $P(A) = \frac{3}{6} = \frac{1}{2}$
+- $P(A^c) = 1 - \frac{1}{2} = \frac{1}{2} = 50\%$
+
+**OU** diretamente: $A^c = \{1, 3, 5\}$, $P(A^c) = \frac{3}{6} = 50\%$.
+
+</details>
+</details>
+
+<details>
+<summary>📗 Exercício 4 — Evento impossível e certo</summary>
+
+**Enunciado:** Lança-se um dado honesto. Qual a probabilidade de:
+
+a) Sair o número 8?
+
+b) Sair um número entre 1 e 6?
+
+<details>
+<summary>💡 Ver resposta</summary>
+
+a) $A = \{8\}$, $n(A) = 0$ → $P(A) = \frac{0}{6} = 0 = 0\%$ (**evento impossível**)
+
+b) $A = \{1, 2, 3, 4, 5, 6\} = \Omega$, $n(A) = 6$ → $P(A) = \frac{6}{6} = 1 = 100\%$ (**evento certo**)
+
+</details>
+</details>
+
+<details>
+<summary>📗 Exercício 5 — Duas moedas</summary>
+
+**Enunciado:** Lançam-se duas moedas honestas. Qual a probabilidade de sair **pelo menos uma cara**?
+
+<details>
+<summary>💡 Ver resposta</summary>
+
+- $\Omega = \{CC, CK, KC, KK\}$, $n(\Omega) = 4$
+- $A$ = "pelo menos uma cara" = $\{CC, CK, KC\}$, $n(A) = 3$
+
+$$P(A) = \frac{3}{4} = 75\%$$
+
+**OU** usando o complementar: $A^c$ = "nenhuma cara" = $\{KK\}$, $P(A^c) = \frac{1}{4}$
+
+$$P(A) = 1 - \frac{1}{4} = \frac{3}{4} = 75\%$$
+
+</details>
+</details>
+
+<details>
+<summary>📗 Exercício 6 — Urna com bolas</summary>
+
+**Enunciado:** Numa urna há 5 bolas vermelhas, 3 azuis e 2 verdes. Tira-se uma bola ao acaso. Qual a probabilidade de:
+
+a) Sair uma bola vermelha?
+
+b) Sair uma bola que **não** seja verde?
+
+<details>
+<summary>💡 Ver resposta</summary>
+
+- $n(\Omega) = 5 + 3 + 2 = 10$
+
+a) $A$ = "vermelha", $n(A) = 5$ → $P(A) = \frac{5}{10} = \frac{1}{2} = 50\%$
+
+b) $B$ = "não verde" = vermelha ou azul, $n(B) = 5 + 3 = 8$ → $P(B) = \frac{8}{10} = \frac{4}{5} = 80\%$
+
+**OU** usando o complementar: $B^c$ = "verde", $P(B^c) = \frac{2}{10} = \frac{1}{5}$
+
+$$P(B) = 1 - \frac{1}{5} = \frac{4}{5} = 80\%$$
+
+</details>
+</details>
+
+<details>
+<summary>📗 Exercício 7 — Dois dados</summary>
+
+**Enunciado:** Lançam-se dois dados honestos. Qual a probabilidade de a soma ser **maior que 9**?
+
+<details>
+<summary>💡 Ver resposta</summary>
+
+- $n(\Omega) = 36$
+- $A$ = "soma > 9" = $\{(4,6), (5,5), (5,6), (6,4), (6,5), (6,6)\}$, $n(A) = 6$
+
+$$P(A) = \frac{6}{36} = \frac{1}{6} \approx 16,67\%$$
+
+</details>
+</details>
+
+<details>
+<summary>📗 Exercício 8 — Aplicação real</summary>
+
+**Enunciado:** Num sorteio, há 100 bilhetes numerados de 1 a 100. Qual a probabilidade de o bilhete sorteado ser:
+
+a) O número 42?
+
+b) Um número par?
+
+c) Um número maior que 90?
+
+<details>
+<summary>💡 Ver resposta</summary>
+
+- $n(\Omega) = 100$
+
+a) $A = \{42\}$, $n(A) = 1$ → $P(A) = \frac{1}{100} = 1\%$
+
+b) $B$ = pares = $\{2, 4, 6, ..., 100\}$, $n(B) = 50$ → $P(B) = \frac{50}{100} = 50\%$
+
+c) $C$ = maiores que 90 = $\{91, 92, ..., 100\}$, $n(C) = 10$ → $P(C) = \frac{10}{100} = 10\%$
+
+</details>
+</details>
+
+<details>
+<summary>📗 Exercício 9 — Evento complementar avançado</summary>
+
+**Enunciado:** Numa turma de 40 alunos, 25 são raparigas e 15 são rapazes. Escolhe-se um aluno ao acaso. Qual a probabilidade de **não** ser rapariga?
+
+<details>
+<summary>💡 Ver resposta</summary>
+
+- $A$ = "ser rapariga", $P(A) = \frac{25}{40} = \frac{5}{8}$
+- $P(A^c) = 1 - \frac{5}{8} = \frac{3}{8} = 37,5\%$
+
+**OU** diretamente: $A^c$ = "ser rapaz", $P(A^c) = \frac{15}{40} = \frac{3}{8} = 37,5\%$.
+
+</details>
+</details>
+
+<details>
+<summary>📗 Exercício 10 — Desafio</summary>
+
+**Enunciado:** Lança-se um dado honesto **duas vezes**. Qual a probabilidade de a soma dos resultados ser **igual a 5**?
+
+<details>
+<summary>💡 Ver resposta</summary>
+
+- $n(\Omega) = 36$
+- $A$ = "soma = 5" = $\{(1,4), (2,3), (3,2), (4,1)\}$, $n(A) = 4$
+
+$$P(A) = \frac{4}{36} = \frac{1}{9} \approx 11,11\%$$
+
+</details>
+</details>
+
+> **Em resumo:** nesta aula, aprendeste a **calcular probabilidades** utilizando a definição clássica: $P(A) = \frac{n(A)}{n(\Omega)}$. Vimos como calcular a probabilidade de **eventos elementares**, **eventos compostos**, **eventos complementares** ($P(A^c) = 1 - P(A)$), **eventos impossíveis** ($P = 0$) e **eventos certos** ($P = 1$). Aprendeste também que toda probabilidade está entre 0 e 1. Na próxima aula, vamos explorar as **Definições de Probabilidade** — clássica, frequentista e axiomática — e aprofundar a **classificação da Probabilidade**.

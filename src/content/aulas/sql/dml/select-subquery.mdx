@@ -1,0 +1,1133 @@
+---
+title: "SELECT — Aula 6: Subqueries"
+subtitle: "A prancheta que faz uma pergunta para responder outra"
+tags: [MySQL, SQL Server, PostgreSQL, SQL, DQL, SELECT, Subquery, CTE, EXISTS]
+refs:
+  - https://dev.mysql.com/doc/refman/8.0/en/subqueries.html
+  - https://learn.microsoft.com/en-us/sql/t-sql/queries/subqueries-transact-sql
+  - https://www.postgresql.org/docs/current/sql-select.html
+---
+
+# <center>SELECT — SUBQUERIES</center>
+
+&emsp;&emsp;&emsp;Até aqui, cada pergunta da **prancheta** cabia numa consulta só. Mas algumas perguntas precisam de um rascunho: "produtos acima da média" — só que a média NÃO está na tabela; ela tem que ser calculada antes. A **subquery** é esse rascunho: uma consulta dentro de outra consulta. O motor roda a interna primeiro, transforma o resultado num valor (ou numa lista, ou numa tabela temporária) e entrega esse resultado para a consulta externa usar.
+
+&emsp;&emsp;&emsp;A frase que resume a aula: **a subquery responde primeiro; a consulta externa pergunta com a resposta na mão.** E ela pode morar em três lugares: no **WHERE** (filtrar por um valor ou por uma lista calculada), no **FROM** (uma tabela temporária que só existe dentro da consulta) e no **SELECT** (uma coluna calculada linha a linha).
+
+&emsp;&emsp;&emsp;E a portabilidade, como sempre, antes dos exemplos: **as subqueries se comportam igual nos três SGBDs** — scalar, IN, EXISTS, FROM e SELECT: mesma semântica, SQL padrão. As diferenças reais desta aula são quatro e serão destacadas no lugar exato: o **CTE (WITH)**, que só chegou ao MySQL na versão 8.0; a restrição do **UPDATE/DELETE no MySQL** quando a subquery toca a própria tabela; o **LIMIT/TOP** para limitar dentro da subquery; e o **MATERIALIZED** do PostgreSQL nas CTEs.
+
+---
+
+## As tabelas do nosso exemplo
+
+&emsp;&emsp;&emsp;A base das aulas anteriores, com as sete tabelas que a aula usa:
+
+#### Tabela de Cliente
+
+| IDCLIENTE | NOME | SEXO |
+|---------|---------|---------|
+| 1 | Ana | F |
+| 2 | Bruno | M |
+| 3 | Carina | F |
+
+#### Tabela de Telefone
+
+| IDTELEFONE | TIPO | NUMERO | ID_CLIENTE |
+|---------|---------|---------|---------|
+| 1 | RES | 22223333 | 1 |
+| 2 | CEL | 98888777 | 1 |
+| 3 | COM | 33334444 | 2 |
+
+#### Tabela de Produto
+
+| IDPROD | NOMEPROD | IDCATEG | IDFORN | PRECO |
+|---------|---------|---------|---------|---------|
+| 1 | Queijo | 1 | 2 | 25.00 |
+| 2 | Pizza | 2 | 1 | 15.00 |
+| 3 | Salsicha | 2 | 1 | 12.00 |
+| 4 | Iogurte | 1 | 2 | 6.00 |
+| 5 | Sabonete | 3 | NULL | 4.00 |
+
+#### Tabela de Categoria
+
+| IDCATEG | NOMECATEG |
+|---------|---------|
+| 1 | Laticínios |
+| 2 | Congelados |
+| 3 | Limpeza |
+
+#### Tabela de Fornecedor
+
+| IDFORN | NOMEFORN |
+|---------|---------|
+| 1 | Frios Bom |
+| 2 | Doce Certo |
+
+#### Tabela de Venda
+
+| IDVENDA | DATAVENDA | VALORPAGO |
+|---------|---------|---------|
+| 1 | 2025-01-10 | 40.00 |
+| 2 | 2025-01-11 | NULL |
+
+#### Tabela de Item_Venda
+
+| IDITEM | IDVENDA | IDPROD | QTD |
+|---------|---------|---------|---------|
+| 1 | 1 | 1 | 2 |
+| 2 | 1 | 2 | 1 |
+| 3 | 2 | 3 | 3 |
+| 4 | 2 | 4 | 1 |
+
+---
+
+## Como o motor lê a subquery — o rascunho na margem
+
+&emsp;&emsp;&emsp;A mecânica visual, antes do código: a subquery é executada primeiro (ou a cada linha, quando correlacionada) e o resultado vira matéria-prima da consulta externa:
+
+| Etapa | O que roda | O que devolve | A consulta externa usa para... |
+|---------|---------|---------|---------|
+| 1 | a SUBQUERY (interna) | um valor, uma lista ou uma tabela | comparar, filtrar ou amassar |
+| 2 | a CONSULTA EXTERNA | o resultado final | pergunta feita com o rascunho pronto |
+
+&emsp;&emsp;&emsp;A pergunta "produtos acima da média" se divide em duas: a subquery calcula `AVG(PRECO)` (devolve UM número — 12.40), e a externa usa esse número no lugar de uma constante. Existem três espécies, e a espécie define o uso:
+
+| Espécie | O que devolve | Onde mora |
+|---------|---------|---------|
+| Scalar (escalar) | UM valor só | WHERE, SELECT, HAVING |
+| Lista (multi-linha) | uma coluna com N valores | WHERE (com IN, EXISTS) |
+| Tabela derivada | linhas e colunas | FROM |
+
+---
+
+## Subquery scalar no WHERE — o valor calculado
+
+&emsp;&emsp;&emsp;A pergunta clássica: **produtos com preço acima da média**. A média não está na tabela — a subquery a calcula, e o `>` compara cada preço com o resultado:
+
+<details>
+<summary>👁 Ver o código no MySQL</summary>
+
+```sql
+SELECT NOMEPROD, PRECO
+FROM produto
+WHERE PRECO > (SELECT AVG(PRECO) FROM produto);
+```
+
+Saída simulada (mysql CLI):
+
+```text
++----------+-------+
+| NOMEPROD | PRECO |
++----------+-------+
+| Queijo   | 25.00 |
+| Pizza    | 15.00 |
++----------+-------+
+2 rows in set (0.00 sec)
+
+PASSO A PASSO:
+1. A subquery roda: AVG(PRECO) = 62.00 ÷ 5 = 12.40.
+2. O WHERE vira: WHERE PRECO > 12.40.
+3. Sobrevivem Queijo (25.00) e Pizza (15.00).
+   Salsicha (12.00) fica de fora — 12 < 12.40.
+```
+
+</details>
+
+<details>
+<summary>👁 Ver o código no SQL Server</summary>
+
+```sql
+SELECT NOMEPROD, PRECO
+FROM dbo.produto
+WHERE PRECO > (SELECT AVG(PRECO) FROM dbo.produto);
+```
+
+Saída simulada (SSMS):
+
+```text
+NOMEPROD  PRECO
+--------  -----
+Queijo    25.00
+Pizza     15.00
+
+(2 rows affected)
+
+Idêntico ao MySQL — a subquery scalar é SQL padrão.
+```
+
+</details>
+
+<details>
+<summary>👁 Ver o código no PostgreSQL</summary>
+
+```sql
+SELECT nomeprod, preco
+FROM produto
+WHERE preco > (SELECT AVG(preco) FROM produto);
+```
+
+Saída simulada (psql):
+
+```text
+ nomeprod | preco
+----------+-------
+ Queijo   | 25.00
+ Pizza    | 15.00
+(2 rows)
+
+Idêntico — mesma subquery, mesmo resultado.
+```
+
+</details>
+
+&emsp;&emsp;&emsp;**Universal nos três** — e o erro clássico da espécie scalar: se a subquery devolver mais de um valor, o `>` explode (`ERROR 1242` no MySQL: "Subquery returns more than 1 row", `Msg 512` no SQL Server, `ERROR 21000` no PostgreSQL). Scalar significa exatamente isso: UM valor — agregação sem GROUP BY é a receita certa.
+
+---
+
+## Subquery lista com IN — o filtro por lista calculada
+
+&emsp;&emsp;&emsp;Quando a subquery devolve uma COLUNA com N valores, o comparador certo é o **IN**. A pergunta: **clientes que têm telefone**:
+
+<details>
+<summary>👁 Ver o código no MySQL</summary>
+
+```sql
+SELECT NOME
+FROM cliente
+WHERE IDCLIENTE IN (SELECT ID_CLIENTE FROM telefone);
+```
+
+Saída simulada (mysql CLI):
+
+```text
++-------+
+| NOME  |
++-------+
+| Ana   |
+| Bruno |
++-------+
+2 rows in set (0.00 sec)
+
+PASSO A PASSO:
+1. A subquery devolve a lista {1, 1, 2} — as duplicatas
+   são irrelevantes para o IN.
+2. O WHERE vira: WHERE IDCLIENTE IN (1, 1, 2).
+3. Ana (1) e Bruno (2) entram; Carina (3) fica de fora.
+```
+
+</details>
+
+<details>
+<summary>👁 Ver o código no SQL Server</summary>
+
+```sql
+SELECT NOME
+FROM dbo.cliente
+WHERE IDCLIENTE IN (SELECT ID_CLIENTE FROM dbo.telefone);
+```
+
+Saída simulada (SSMS):
+
+```text
+NOME
+-----
+Ana
+Bruno
+
+(2 rows affected)
+
+Idêntico — e é o mesmo resultado do INNER JOIN + DISTINCT
+da Parte 2 do JOIN: a pergunta "quem tem par" tem várias
+grafias, e o IN é a mais compacta quando não se precisa
+de colunas da outra tabela.
+```
+
+</details>
+
+<details>
+<summary>👁 Ver o código no PostgreSQL</summary>
+
+```sql
+SELECT nome
+FROM cliente
+WHERE idcliente IN (SELECT id_cliente FROM telefone);
+```
+
+Saída simulada (psql):
+
+```text
+ nome
+------
+ Ana
+ Bruno
+(2 rows)
+
+Idêntico. E o planejador do PostgreSQL frequentemente
+reescreve o IN internamente como um semi-join — o plano
+de execução pode nem parecer uma subquery.
+```
+
+</details>
+
+---
+
+## EXISTS correlacionada — a pergunta linha a linha
+
+&emsp;&emsp;&emsp;A subquery **correlacionada** referencia uma coluna da consulta EXTERNA — ela não roda uma vez, roda UMA VEZ POR LINHA externa (o motor geralmente otimiza, mas o modelo mental é esse). O EXISTS não se interessa pelo valor: só pergunta "apareceu linha?":
+
+<details>
+<summary>👁 Ver o código no MySQL</summary>
+
+```sql
+SELECT c.NOME
+FROM cliente AS c
+WHERE EXISTS (
+    SELECT 1
+    FROM telefone AS t
+    WHERE t.ID_CLIENTE = c.IDCLIENTE
+);
+```
+
+Saída simulada (mysql CLI):
+
+```text
++-------+
+| NOME  |
++-------+
+| Ana   |
+| Bruno |
++-------+
+2 rows in set (0.00 sec)
+
+PASSO A PASSO:
+1. Para a linha Ana (c.IDCLIENTE = 1): a subquery procura
+   telefone com ID_CLIENTE = 1 — achou 2 linhas -> EXISTS = true.
+2. Para Bruno (2): achou 1 linha -> true.
+3. Para Carina (3): nada -> false -> Carina fica de fora.
+O SELECT 1 é convenção: o EXISTS nunca lê o valor —
+só a existência da linha importa.
+```
+
+</details>
+
+<details>
+<summary>👁 Ver o código no SQL Server</summary>
+
+```sql
+SELECT c.NOME
+FROM dbo.cliente AS c
+WHERE EXISTS (
+    SELECT 1
+    FROM dbo.telefone AS t
+    WHERE t.ID_CLIENTE = c.IDCLIENTE
+);
+```
+
+Saída simulada (SSMS):
+
+```text
+NOME
+-----
+Ana
+Bruno
+
+(2 rows affected)
+
+Idêntico. No plano do T-SQL, o EXISTS aparece como
+Nested Loops + Index Seek — para na primeira linha achada.
+```
+
+</details>
+
+<details>
+<summary>👁 Ver o código no PostgreSQL</summary>
+
+```sql
+SELECT c.nome
+FROM cliente AS c
+WHERE EXISTS (
+    SELECT 1
+    FROM telefone AS t
+    WHERE t.id_cliente = c.idcliente
+);
+```
+
+Saída simulada (psql):
+
+```text
+ nome
+------
+ Ana
+ Bruno
+(2 rows)
+
+Idêntico. No plano do PostgreSQL, a subquery correlacionada
+aparece como SubPlan — e o EXISTS para no primeiro match,
+igual aos outros dois.
+```
+
+</details>
+
+&emsp;&emsp;&emsp;**Universal nos três** — e o diagnóstico do MySQL vale registrar: no EXPLAIN, a subquery correlacionada aparece como `DEPENDENT SUBQUERY` — o sinal de que ela roda linha a linha e é o primeiro suspeito quando a consulta fica lenta (o remédio costuma ser reescrever como JOIN ou IN).
+
+---
+
+## NOT IN — as duas armadilhas do NULL
+
+&emsp;&emsp;&emsp;O NOT IN é o comparador mais traiçoeiro da família — e cai em DUAS armadilhas de NULL com o nosso próprio dado (o Sabonete tem IDFORN NULL). A primeira pergunta, com resposta honesta: **produtos sem fornecedor cadastrado**:
+
+<details>
+<summary>👁 Ver o código no MySQL</summary>
+
+```sql
+-- A pergunta honesta: quem tem fornecedor que NÃO está na tabela fornecedor?
+SELECT NOMEPROD
+FROM produto
+WHERE IDFORN NOT IN (SELECT IDFORN FROM fornecedor);
+```
+
+Saída simulada (mysql CLI):
+
+```text
+Empty set (0.00 sec)
+
+O RESULTADO VAZIO QUE NINGUÉM ESPERAVA.
+O Sabonete (IDFORN = NULL) DEVERIA aparecer — mas:
+NULL NOT IN (1, 2) -> NULL = 1? UNKNOWN. NULL = 2? UNKNOWN.
+A linha inteira é UNKNOWN -> descartada.
+O NULL da coluna EXTERNA nunca casa com a lista — nem por NOT.
+
+RESPOSTA HONESTA PARA ESTA PERGUNTA: LEFT JOIN + IS NULL
+(a Parte 2 do JOIN já ensinou o anti-join certo para NULL externo).
+```
+
+</details>
+
+<details>
+<summary>👁 Ver o código no SQL Server</summary>
+
+```sql
+SELECT NOMEPROD
+FROM dbo.produto
+WHERE IDFORN NOT IN (SELECT IDFORN FROM dbo.fornecedor);
+```
+
+Saída simulada (SSMS):
+
+```text
+NOMEPROD
+--------
+
+(0 rows affected)
+
+Mesmo comportamento — a armadilha do NULL externo é SQL padrão.
+```
+
+</details>
+
+<details>
+<summary>👁 Ver o código no PostgreSQL</summary>
+
+```sql
+SELECT nomeprod
+FROM produto
+WHERE idforn NOT IN (SELECT idforn FROM fornecedor);
+```
+
+Saída simulada (psql):
+
+```text
+ nomeprod
+----------
+(0 rows)
+
+Idêntico — e o PostgreSQL é o único dos três que APAGA o NOT IN
+com subquery NULL-podre do plano rápido: ele reescreve como
+anti-join só quando garante que a coluna não tem NULL.
+```
+
+</details>
+
+&emsp;&emsp;&emsp;A segunda armadilha é a mais famosa: **UM único NULL dentro da lista envenena o NOT IN inteiro**. O cenário real: um telefone órfão entrou na tabela — o registro existe, mas o ID_CLIENTE ficou NULL:
+
+```sql
+-- CENÁRIO: um telefone órfão entrou: (4, REC, 99998888, NULL)
+SELECT NOME
+FROM cliente
+WHERE IDCLIENTE NOT IN (SELECT ID_CLIENTE FROM telefone);
+```
+
+<details>
+<summary>📋 Saída simulada (mysql CLI) — o desastre</summary>
+
+```text
+Empty set (0.00 sec)
+
+TODOS os clientes sumiram — até os que têm telefone!
+Por quê: a lista da subquery virou {1, 1, 2, NULL}.
+Para a Ana: 1 NOT IN (1, 1, 2, NULL)?
+  1 = 1 -> true, ok; mas a comparação com o NULL é UNKNOWN —
+  e basta UM UNKNOWN na cadeia AND para o NOT IN inteiro
+  devolver UNKNOWN. Linha descartada. Mesma coisa para Bruno
+  e Carina. UM NULL envenenou a lista inteira.
+
+AS DUAS CORREÇÕES:
+1. Anular o NULL na fonte: WHERE IDCLIENTE NOT IN
+     (SELECT ID_CLIENTE FROM telefone WHERE ID_CLIENTE IS NOT NULL);
+2. Trocar pelo juiz NULL-safe: NOT EXISTS (próximo exemplo).
+```
+
+</details>
+
+&emsp;&emsp;&emsp;A tabela das duas armadilhas, para guardar:
+
+| Onde está o NULL | Efeito | Correção |
+|---------|---------|---------|
+| na coluna EXTERNA (o Sabonete) | a linha NULL nunca entra — nem com NOT IN | anti-join com LEFT JOIN + IS NULL |
+| DENTRO da lista da subquery | UM NULL mata o NOT IN inteiro (0 linhas) | `IS NOT NULL` na subquery, ou NOT EXISTS |
+
+---
+
+## NOT EXISTS — o juiz à prova de NULL
+
+&emsp;&emsp;&emsp;O NOT EXISTS não compara valores: pergunta pela EXISTÊNCIA do par — e NULL nunca engana quem pergunta por existência. A mesma pergunta, à prova de bomba:
+
+<details>
+<summary>👁 Ver o código no MySQL</summary>
+
+```sql
+SELECT c.NOME
+FROM cliente AS c
+WHERE NOT EXISTS (
+    SELECT 1
+    FROM telefone AS t
+    WHERE t.ID_CLIENTE = c.IDCLIENTE
+);
+```
+
+Saída simulada (mysql CLI) — com o telefone órfão (NULL) na base:
+
+```text
++--------+
+| NOME   |
++--------+
+| Carina |
++--------+
+1 row in set (0.00 sec)
+
+Mesmo com o NULL na tabela, a resposta está certa: o NOT EXISTS
+procura por EXISTÊNCIA de par — o NULL não forma par, logo não
+engana ninguém. A Carina é o único cliente sem telefone.
+```
+
+</details>
+
+<details>
+<summary>👁 Ver o código no SQL Server</summary>
+
+```sql
+SELECT c.NOME
+FROM dbo.cliente AS c
+WHERE NOT EXISTS (
+    SELECT 1
+    FROM dbo.telefone AS t
+    WHERE t.ID_CLIENTE = c.IDCLIENTE
+);
+```
+
+Saída simulada (SSMS):
+
+```text
+NOME
+-----
+Carina
+
+(1 row affected)
+
+Idêntico — o NOT EXISTS é o padrão recomendado nos três SGBDs
+para "quem NÃO tem par" com NULL em jogo.
+```
+
+</details>
+
+<details>
+<summary>👁 Ver o código no PostgreSQL</summary>
+
+```sql
+SELECT c.nome
+FROM cliente AS c
+WHERE NOT EXISTS (
+    SELECT 1
+    FROM telefone AS t
+    WHERE t.id_cliente = c.idcliente
+);
+```
+
+Saída simulada (psql):
+
+```text
+ nome
+------
+ Carina
+(1 row)
+
+Idêntico — e aqui o NOT EXISTS é a grafia preferida da casa.
+```
+
+</details>
+
+---
+
+## Tabela derivada no FROM — a consulta como tabela temporária
+
+&emsp;&emsp;&emsp;A terceira espécie mora no FROM: a subquery devolve linhas e colunas, e a consulta externa a trata como uma TABELA — que só existe durante a consulta. A pergunta: **categorias com preço médio acima de 10, com o nome legível**:
+
+<details>
+<summary>👁 Ver o código no MySQL</summary>
+
+```sql
+SELECT c.NOMECATEG, t.preco_medio
+FROM (
+    SELECT IDCATEG, AVG(PRECO) AS preco_medio
+    FROM produto
+    GROUP BY IDCATEG
+) AS t
+INNER JOIN categoria AS c
+    ON c.IDCATEG = t.IDCATEG
+WHERE t.preco_medio > 10;
+```
+
+Saída simulada (mysql CLI):
+
+```text
++------------+-------------+
+| NOMECATEG  | preco_medio |
++------------+-------------+
+| Laticínios |   15.500000 |
+| Congelados |   13.500000 |
++------------+-------------+
+2 rows in set (0.00 sec)
+
+PASSO A PASSO:
+1. A tabela derivada roda: 3 baldes (15.50, 13.50, 4.00).
+2. O JOIN com categoria dá o nome legível.
+3. O WHERE filtra os montes: o Limpeza (4.00) sai.
+REGRA UNIVERSAL: a tabela derivada PRECISA de apelido (AS t)
+nos três SGBDs — sem o apelido, ERROR 1248 no MySQL:
+"Every derived table must have its own alias".
+```
+
+</details>
+
+<details>
+<summary>👁 Ver o código no SQL Server</summary>
+
+```sql
+SELECT c.NOMECATEG, t.preco_medio
+FROM (
+    SELECT IDCATEG, AVG(PRECO) AS preco_medio
+    FROM dbo.produto
+    GROUP BY IDCATEG
+) AS t
+INNER JOIN dbo.categoria AS c
+    ON c.IDCATEG = t.IDCATEG
+WHERE t.preco_medio > 10;
+```
+
+Saída simulada (SSMS):
+
+```text
+NOMECATEG  preco_medio
+---------- -----------
+Laticínios 15.500000
+Congelados 13.500000
+
+(2 rows affected)
+
+Idêntico — o apelido da tabela derivada é obrigatório aqui também.
+```
+
+</details>
+
+<details>
+<summary>👁 Ver o código no PostgreSQL</summary>
+
+```sql
+SELECT c.nomecateg, t.preco_medio
+FROM (
+    SELECT idcateg, AVG(PRECO) AS preco_medio
+    FROM produto
+    GROUP BY idcateg
+) AS t
+INNER JOIN categoria AS c
+    ON c.idcateg = t.idcateg
+WHERE t.preco_medio > 10;
+```
+
+Saída simulada (psql):
+
+```text
+ nomecateg  | preco_medio
+------------+-------------
+ Laticínios |  15.5000000
+ Congelados |  13.5000000
+(2 rows)
+
+Idêntico. Nota de versão: o PostgreSQL 9.4+ tem o LATERAL,
+que permite à tabela derivada enxergar as linhas anteriores
+do FROM — o JOIN correlacionado na forma de tabela derivada.
+```
+
+</details>
+
+---
+
+## Subquery scalar no SELECT — a coluna calculada
+
+&emsp;&emsp;&emsp;A quarta morada: dentro do SELECT, como coluna. Não-correlacionada, devolve o mesmo valor para todas as linhas; **correlacionada**, devolve um valor por linha:
+
+<details>
+<summary>👁 Ver o código no MySQL</summary>
+
+```sql
+-- Não-correlacionada: a média geral, repetida em cada linha
+SELECT
+    NOMEPROD,
+    PRECO,
+    (SELECT AVG(PRECO) FROM produto) AS media_geral
+FROM produto;
+
+-- Correlacionada: a média DA CATEGORIA de cada produto
+SELECT
+    p.NOMEPROD,
+    p.PRECO,
+    (SELECT AVG(p2.PRECO)
+     FROM produto p2
+     WHERE p2.IDCATEG = p.IDCATEG) AS media_da_categoria
+FROM produto p;
+```
+
+Saída simulada (mysql CLI):
+
+```text
++----------+-------+-------------+
+| NOMEPROD | PRECO | media_geral |
++----------+-------+-------------+
+| Queijo   | 25.00 |   12.400000 |
+| Pizza    | 15.00 |   12.400000 |
+| Salsicha | 12.00 |   12.400000 |
+| Iogurte  |  6.00 |   12.400000 |
+| Sabonete |  4.00 |   12.400000 |
++----------+-------+-------------+
+5 rows in set (0.00 sec)
+
+E a correlacionada:
++----------+-------+---------------------+
+| NOMEPROD | PRECO | media_da_categoria  |
++----------+-------+---------------------+
+| Queijo   | 25.00 |          15.500000  |
+| Pizza    | 15.00 |          13.500000  |
+| Salsicha | 12.00 |          13.500000  |
+| Iogurte  |  6.00 |          15.500000  |
+| Sabonete |  4.00 |           4.000000  |
++----------+-------+---------------------+
+
+O motor roda a subquery UMA VEZ POR LINHA (otimizado, mas o
+modelo mental é esse). O que este exemplo faz — média por
+categoria ao lado da linha — é exatamente o que as WINDOW
+FUNCTIONS fazem melhor. Subquery scalar correlacionada é a
+portinha de entrada; a aula de window functions é o prédio.
+```
+
+</details>
+
+<details>
+<summary>👁 Ver o código no SQL Server</summary>
+
+```sql
+SELECT
+    p.NOMEPROD,
+    p.PRECO,
+    (SELECT AVG(p2.PRECO)
+     FROM dbo.produto p2
+     WHERE p2.IDCATEG = p.IDCATEG) AS media_da_categoria
+FROM dbo.produto p;
+```
+
+Saída simulada (SSMS):
+
+```text
+NOMEPROD  PRECO  media_da_categoria
+--------  -----  ------------------
+Queijo    25.00  15.500000
+Pizza     15.00  13.500000
+Salsicha  12.00  13.500000
+Iogurte    6.00  15.500000
+Sabonete   4.00   4.000000
+
+(5 rows affected)
+
+Idêntico — e o plano do T-SQL mostra a subquery como
+Table Spool/Hash Match, reutilizando o cálculo por categoria.
+```
+
+</details>
+
+<details>
+<summary>👁 Ver o código no PostgreSQL</summary>
+
+```sql
+SELECT
+    p.nomeprod,
+    p.preco,
+    (SELECT AVG(p2.preco)
+     FROM produto p2
+     WHERE p2.idcateg = p.idcateg) AS media_da_categoria
+FROM produto p;
+```
+
+Saída simulada (psql):
+
+```text
+ nomeprod | preco | media_da_categoria
+----------+-------+--------------------
+ Queijo   | 25.00 |         15.5000000
+ Pizza    | 15.00 |         13.5000000
+ Salsicha | 12.00 |         13.5000000
+ Iogurte  |  6.00 |         15.5000000
+ Sabonete |  4.00 |          4.0000000
+(5 rows)
+
+Idêntico — e o plano mostra SubPlan com initplan
+(calcula uma vez por grupo de valores distintos, não por linha).
+```
+
+</details>
+
+&emsp;&emsp;&emsp;**Universal nos três** — com o aviso de performance: a scalar correlacionada é a forma mais cara da família. Funciona, mas quando a pergunta é "valor de agregação por grupo ao lado de cada linha", as window functions (aula futura) fazem o mesmo com uma passada só.
+
+---
+
+## UPDATE e DELETE com subquery — o tempero do MySQL
+
+&emsp;&emsp;&emsp;O UPDATE e o DELETE também recebem subqueries — mas aqui o MySQL tem a restrição mais famosa da família: **a subquery não pode tocar a própria tabela que está sendo alterada**:
+
+<details>
+<summary>👁 Ver o código no MySQL</summary>
+
+```sql
+-- 1. Subquery em OUTRA tabela: funciona
+UPDATE produto
+SET PRECO = PRECO * 1.10
+WHERE IDFORN IN (SELECT IDFORN FROM fornecedor WHERE NOMEFORN = 'Frios Bom');
+
+-- 2. Subquery na MESMA tabela: ERROR 1093
+UPDATE produto
+SET PRECO = PRECO * 1.10
+WHERE IDPROD IN (SELECT IDPROD FROM produto WHERE PRECO > 20);
+-- ERROR 1093: You can't specify target table 'produto'
+--             for update in FROM clause
+
+-- 3. A obra-prima da volta: embrulhar em tabela derivada
+UPDATE produto
+SET PRECO = PRECO * 1.10
+WHERE IDPROD IN (
+    SELECT id FROM (SELECT IDPROD FROM produto WHERE PRECO > 20) AS x
+);
+-- Funciona! A camada extra (AS x) materializa o rascunho
+-- antes do UPDATE tocar a tabela.
+```
+
+Saída simulada (mysql CLI):
+
+```text
+Query OK, 2 rows affected (0.01 sec)
+Rows matched: 2  Changed: 2  Warnings: 0
+
+O caso 2 dá ERROR 1093 — e o caso 3 (o embrulho) é a saída
+clássica documentada. O motor não deixa o UPDATE e a subquery
+lendo a MESMA tabela ao mesmo tempo sem intermediário.
+```
+
+</details>
+
+<details>
+<summary>👁 Ver o código no SQL Server</summary>
+
+```sql
+-- O SQL Server não tem essa restrição — subquery na mesma tabela funciona:
+UPDATE p
+SET p.PRECO = p.PRECO * 1.10
+FROM dbo.produto AS p
+WHERE p.IDPROD IN (SELECT IDPROD FROM dbo.produto WHERE PRECO > 20);
+```
+
+Saída simulada (SSMS):
+
+```text
+(2 rows affected)
+
+Funciona direto — o motor lê o snapshot antes de alterar.
+A restrição do ERROR 1093 é exclusividade do MySQL.
+```
+
+</details>
+
+<details>
+<summary>👁 Ver o código no PostgreSQL</summary>
+
+```sql
+-- Sem restrição — e com a grafia UPDATE ... FROM da aula do JOIN:
+UPDATE produto
+SET preco = preco * 1.10
+WHERE idprod IN (
+    SELECT idprod FROM produto WHERE preco > 20
+);
+```
+
+Saída simulada (psql):
+
+```text
+UPDATE 2
+
+Funciona direto. O PostgreSQL resolve a leitura antes da
+escrita — sem exigir o embrulho do MySQL.
+```
+
+</details>
+
+&emsp;&emsp;&emsp;E o protocolo de sempre, que atravessa as três grafias: **teste o SELECT equivalente antes** — troque `UPDATE produto SET ... WHERE IDPROD IN (...)` por `SELECT IDPROD FROM produto WHERE IDPROD IN (...)`, confira as linhas, e só então troque o verbo.
+
+---
+
+## WITH (CTE) — a tabela derivada com nome
+
+&emsp;&emsp;&emsp;O CTE (Common Table Expression) é a tabela derivada com NOME e vida própria: declarada no TOPO da consulta, ela pode ser reusada, encadeada e comentada. Aqui a maior diferença de plataforma da aula: **o MySQL só tem CTE a partir da versão 8.0** — antes disso, a única saída era a tabela derivada do FROM:
+
+<details>
+<summary>👁 Ver o código no MySQL (8.0+)</summary>
+
+```sql
+WITH media_categoria AS (
+    SELECT IDCATEG, AVG(PRECO) AS pm
+    FROM produto
+    GROUP BY IDCATEG
+)
+SELECT c.NOMECATEG, m.pm AS preco_medio
+FROM categoria AS c
+INNER JOIN media_categoria AS m
+    ON m.IDCATEG = c.IDCATEG
+WHERE m.pm > 10;
+
+-- CTEs encadeadas: a segunda usa a primeira
+WITH media_categoria AS (
+    SELECT IDCATEG, AVG(PRECO) AS pm FROM produto GROUP BY IDCATEG
+),
+abaixo_da_media AS (
+    SELECT p.NOMEPROD, p.PRECO, m.pm
+    FROM produto p
+    INNER JOIN media_categoria m ON m.IDCATEG = p.IDCATEG
+    WHERE p.PRECO < m.pm
+)
+SELECT * FROM abaixo_da_media;
+```
+
+Saída simulada (mysql CLI):
+
+```text
++------------+-------------+
+| NOMECATEG  | preco_medio |
++------------+-------------+
+| Laticínios |   15.500000 |
+| Congelados |   13.500000 |
++------------+-------------+
+2 rows in set (0.00 sec)
+
+A versão encadeada devolve Salsicha (12 < 13.5) e Iogurte (6 < 15.5).
+No MySQL < 8.0, o WITH não compila: ERROR 1064 —
+nessas versões, a saída é a tabela derivada do FROM.
+```
+
+</details>
+
+<details>
+<summary>👁 Ver o código no SQL Server</summary>
+
+```sql
+WITH media_categoria AS (
+    SELECT IDCATEG, AVG(PRECO) AS pm
+    FROM dbo.produto
+    GROUP BY IDCATEG
+)
+SELECT c.NOMECATEG, m.pm AS preco_medio
+FROM dbo.categoria AS c
+INNER JOIN media_categoria AS m
+    ON m.IDCATEG = c.IDCATEG
+WHERE m.pm > 10;
+```
+
+Saída simulada (SSMS):
+
+```text
+NOMECATEG  preco_medio
+---------- -----------
+Laticínios 15.500000
+Congelados 13.500000
+
+(2 rows affected)
+
+CTE disponível desde o SQL Server 2005 — a grafia é a mesma
+do MySQL 8.0+. Restrição do T-SQL: o CTE vive SÓ na próxima
+consulta — não persiste na sessão.
+```
+
+</details>
+
+<details>
+<summary>👁 Ver o código no PostgreSQL</summary>
+
+```sql
+WITH media_categoria AS (
+    SELECT idcateg, AVG(preco) AS pm
+    FROM produto
+    GROUP BY idcateg
+)
+SELECT c.nomecateg, m.pm AS preco_medio
+FROM categoria AS c
+INNER JOIN media_categoria AS m
+    ON m.idcateg = c.idcateg
+WHERE m.pm > 10;
+```
+
+Saída simulada (psql):
+
+```text
+ nomecateg  | preco_medio
+------------+-------------
+ Laticínios |  15.5000000
+ Congelados |  13.5000000
+(2 rows)
+
+Idêntico — com o tempero único: do PostgreSQL 12 em diante,
+WITH media_categoria AS MATERIALIZED (...) força o cálculo
+uma vez e congela o resultado; sem o MATERIALIZED, o planejador
+pode embutir o CTE na consulta principal e recalcular por
+referência. Controle fino que só o PostgreSQL oferece.
+```
+
+</details>
+
+&emsp;&emsp;&emsp;Quando preferir o CTE à tabela derivada: consultas com subquery reusada em vários lugares, encadeamento de etapas que precisam de nomes legíveis e leitura de manutenção — o WITH vira a documentação embutida da consulta. Quando a única subquery é pequena e única, a tabela derivada inline é suficiente.
+
+---
+
+## O mapa mental das espécies
+
+| Espécie | Devolve | Onde mora | Comparador certo | Armadilha |
+|---------|---------|---------|---------|---------|
+| Scalar | UM valor | WHERE, SELECT, HAVING | `>`, `<`, `=` | subquery de 2+ linhas explode |
+| Lista | coluna com N valores | WHERE | IN, NOT IN | NOT IN + NULL envenena |
+| Existência | verdadeiro/falso | WHERE | EXISTS, NOT EXISTS | correlacionada custa por linha |
+| Tabela derivada | linhas e colunas | FROM | JOIN | sem apelido, erro 1248 |
+| CTE | linhas e colunas nomeadas | topo da consulta | JOIN | MySQL só 8.0+ |
+
+&emsp;&emsp;&emsp;E o lembrete da Parte 2 do JOIN segue de pé, agora com a certeza de por quê: **precisa de colunas das duas tabelas? JOIN. Só precisa filtrar? IN ou EXISTS** — com o NOT EXISTS como juiz à prova de NULL e o EXPLAIN (DEPENDENT SUBQUERY no MySQL) como diagnosticador.
+
+---
+
+### Comparativo dos três
+
+| Aspecto | MySQL | SQL Server | PostgreSQL |
+|---------|---------|---------|---------|
+| Scalar / IN / EXISTS / NOT EXISTS | Idêntico | Idêntico | Idêntico |
+| Tabela derivada no FROM | Apelido obrigatório | Apelido obrigatório | Apelido obrigatório |
+| NOT IN + NULL | Envenena | Envenena | Envenena |
+| Correlacionada no EXPLAIN | DEPENDENT SUBQUERY | Nested Loops | SubPlan |
+| CTE (WITH) | **Só 8.0+** | 2005+ | 8.4+ (MATERIALIZED 12+) |
+| Subquery na MESMA tabela no UPDATE | **ERROR 1093** — embrulhar | Direto | Direto |
+| LIMIT dentro da subquery | LIMIT | TOP n | LIMIT |
+| Perigo nº 1 | ERROR 1093 no UPDATE | NOT IN com NULL | NOT IN com NULL |
+
+## Exercícios
+
+<details><summary>SELECT NOMEPROD FROM produto WHERE PRECO > (SELECT AVG(PRECO) FROM produto); devolveu dois produtos. Quais — e o que a subquery devolveu?</summary>
+
+A) Queijo e Salsicha — a subquery devolveu 12.40<br>
+B) Queijo e Pizza — a subquery devolveu UM valor: 12.40 (a média geral)<br>
+C) Todos os 5 — a média é menor que todos os preços<br>
+D) Erro — a subquery devolve mais de um valor<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**B** — a subquery `AVG(PRECO)` é scalar: roda primeiro, devolve UM número (62.00 ÷ 5 = 12.40) e o WHERE vira `PRECO > 12.40`. Sobrevivem Queijo (25.00) e Pizza (15.00) — a Salsicha (12.00) fica fora por 12 < 12.40. A opção D descreveria o erro da espécie scalar mal usada: se a subquery devolvesse 2+ valores, viria ERROR 1242/Msg 512/ERROR 21000.
+</details></details>
+
+<details><summary>Um telefone órfão (ID_CLIENTE = NULL) entrou na tabela. SELECT NOME FROM cliente WHERE IDCLIENTE NOT IN (SELECT ID_CLIENTE FROM telefone); devolveu 0 linhas — nem a Carina. Por quê?</summary>
+
+A) O JOIN implícito do IN quebrou<br>
+B) UM NULL na lista da subquery envenena o NOT IN inteiro: a comparação com NULL é UNKNOWN e uma linha só de UNKNOWN mata o NOT IN<br>
+C) O telefone órfão casou com a Carina<br>
+D) O MySQL 8.0 mudou o comportamento do NOT IN<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**B** — a lista da subquery virou {1, 1, 2, NULL}, e o NOT IN avalia TODAS as comparações em cadeia: basta o NULL fazer 1 = NULL ser UNKNOWN para o NOT IN inteiro devolver UNKNOWN e descartar TODAS as linhas. As correções: `WHERE ID_CLIENTE IS NOT NULL` dentro da subquery, ou trocar pelo NOT EXISTS — que pergunta por existência e não engana com NULL. A armadilha é universal nos três SGBDs.
+</details></details>
+
+<details><summary>Uma tabela derivada no FROM sem apelido deu ERROR 1248 no MySQL. Como está a regra nos três SGBDs?</summary>
+
+A) Só o MySQL exige apelido<br>
+B) Os três exigem apelido — ERROR 1248 (MySQL), Msg 102 (SQL Server), ERROR 9 ("subquery in FROM must have an alias") no PostgreSQL<br>
+C) O PostgreSQL dispensa apelido<br>
+D) O apelido é opcional se a tabela derivada tem uma coluna só<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**B** — a tabela derivada não tem nome próprio: é um rascunho temporário, e sem apelido o motor não sabe referenciar suas colunas. A exigência é universal — variando só a mensagem de erro. Hábito: `) AS t` logo no fechamento, antes mesmo de usar o apelido em qualquer JOIN.
+</details></details>
+
+<details><summary>UPDATE produto SET PRECO = PRECO * 1.1 WHERE IDPROD IN (SELECT IDPROD FROM produto WHERE PRECO > 20); deu ERROR 1093 no MySQL. Qual é a saída?</summary>
+
+A) Trocar UPDATE por DELETE e refazer<br>
+B) Embrulhar a subquery em uma tabela derivada: SELECT id FROM (SELECT IDPROD FROM produto WHERE PRECO > 20) AS x — a camada extra materializa o rascunho<br>
+C) A subquery no UPDATE não é permitida no MySQL<br>
+D) Usar LIMIT 1 no UPDATE<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**B** — o MySQL não deixa o UPDATE e a subquery lendo a MESMA tabela ao mesmo tempo (ERROR 1093). O embrulho em tabela derivada (com apelido!) resolve — o rascunho é materializado antes da escrita. Nos outros dois SGBDs a mesma consulta funciona direto. E a opção C é falsa: subquery em outra tabela funciona de primeira — o problema é só a mesma tabela.
+</details></details>
+
+<details><summary>Em qual versão o MySQL ganhou suporte a CTE (WITH)?</summary>
+
+A) Sempre teve<br>
+B) A partir da 8.0 — antes, a saída era a tabela derivada no FROM<br>
+C) A partir da 5.7<br>
+D) Só no MariaDB<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**B** — o WITH chegou ao MySQL na 8.0 (2018). No SQL Server existe desde 2005 e no PostgreSQL desde muito antes — por isso bases escritas para T-SQL ou PostgreSQL quebram ao migrar para MySQL 5.7: ERROR 1064. O caminho universal para o passado é a tabela derivada do FROM, que os três aceitam desde sempre.
+</details></details>
+
+<details><summary>Como identificar uma subquery CORRELACIONADA — e por que ela é o primeiro suspeito de lentidão?</summary>
+
+A) É a que usa IN<br>
+B) Referencia uma coluna da consulta externa (roda conceitualmente por linha) — no EXPLAIN do MySQL aparece como DEPENDENT SUBQUERY<br>
+C) É a que está no FROM<br>
+D) É a que tem GROUP BY<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**B** — correlacionada é a que cita coluna do lado de fora: `WHERE p2.IDCATEG = p.IDCATEG` usa o p externo. O modelo mental é rodar uma vez por linha externa (os motores otimizam, mas o custo cresce com N). O EXPLAIN do MySQL a marca como DEPENDENT SUBQUERY — o sinal amarelo. O remédio clássico: reescrever como JOIN/IN, ou, quando a pergunta é "agregação por grupo ao lado da linha", migrar para window functions.
+</details></details>
+
+---
+
+&emsp;&emsp;&emsp;Nesta aula a prancheta aprendeu a fazer uma pergunta para responder outra: a **subquery** roda primeiro — como valor, como lista ou como tabela — e entrega a resposta para a consulta externa. Vimos as quatro espécies: a **scalar**, que devolve UM valor e é a única que pode servir de constante no WHERE, no SELECT e no HAVING (explodindo com ERROR 1242 se devolver mais); a **lista**, filtrada pelo IN com duplicatas irrelevantes; a **correlacionada**, que referencia coluna da consulta externa e roda linha a linha — com o EXISTS perguntando por existência e o sinal DEPENDENT SUBQUERY no EXPLAIN do MySQL; e a **tabela derivada**, que mora no FROM e exige apelido nos três SGBDs. As duas armadilhas do **NOT IN** foram mapeadas com os nossos próprios dados: o NULL na coluna externa (o Sabonete que nunca casa, resolvido pelo anti-join) e o NULL dentro da lista (o telefone órfão que envenena o NOT IN inteiro, resolvido pelo IS NOT NULL ou pelo NOT EXISTS, o juiz à prova de NULL). E os temperos de plataforma: o CTE — tabela derivada com nome e encadeamento — só no MySQL 8.0+ (com MATERIALIZED exclusivo do PostgreSQL 12+), e a restrição do ERROR 1093 no UPDATE com subquery da própria tabela, resolvida pelo embrulho em tabela derivada. Quem domina as diferenças domina os três.

@@ -1,0 +1,186 @@
+---
+title: "Introdução a Banco de Dados"
+description: "O que é um banco de dados e um SGBD, os componentes de um sistema, as camadas de uma aplicação, o caminho completo de uma requisição e o conceito de transação com as propriedades ACID"
+tags:
+
+references:
+  - author: "ELMASRI, Ramez; NAVATHE, Shamkant B."
+    title: "Sistemas de Banco de Dados"
+    year: 2019
+    edition: "7. ed."
+    publisher: "Pearson"
+    url: "https://www.pearson.com/us/higher-education/program/Elmasri-Fundamentals-of-Database-Systems-7th-Edition/PGM173075.html"
+  - author: "SILBERSCHATZ, Abraham; KORTH, Henry F.; SUDARSHAN, S."
+    title: "Database System Concepts"
+    year: 2019
+    edition: "7. ed."
+    publisher: "McGraw-Hill Education"
+    url: "https://www.db-book.com/"
+  - author: "DATE, C. J."
+    title: "An Introduction to Database Systems"
+    year: 2003
+    edition: "8. ed."
+    publisher: "Pearson"
+    url: "https://www.pearson.com/en-us/subject-catalog/p/date-introduction-to-database-systems-an/P200000003545"
+---
+
+# Introdução a Banco de Dados
+
+## Introdução
+
+&emsp;&emsp;&emsp;Antes de escrever a primeira linha de SQL, precisamos responder três perguntas: **o que** é um banco de dados, **quem** cuida dele e **como** uma informação viaja do clique do usuário até o disco do servidor. Esta aula é conceitual — sem código ainda — mas é ela que dá sentido a tudo que vem depois: cada comando que você vai digitar nos próximos encontros tem um motivo que nasce aqui. <br><br>
+
+&emsp;&emsp;&emsp;**Analogia:** imagine uma biblioteca gigante. O banco de dados é o acervo — os livros organizados nas estantes. O SGBD é o bibliotecário — quem sabe onde está cada livro, controla quem pode pegar o quê e registra cada retirada. E a transação, que você vai conhecer no final da aula, é a regra da biblioteca de que um empréstimo só se completa quando a ficha é preenchida **e** o livro sai juntos — nunca metade. <br>
+
+## Definição formal
+
+&emsp;&emsp;&emsp;Um **banco de dados** é uma coleção organizada e inter-relacionada de dados, armazenada de forma estruturada, que permite acesso, manipulação e recuperação eficiente dessa informação. De forma complementar, o **SGBD** (Sistema Gerenciador de Banco de Dados) é o *software* responsável por gerenciar esse repositório: ele recebe as requisições das aplicações e do usuário, aplica as regras de integridade, controla o acesso e garante a persistência dos dados. <br><br>
+
+&emsp;&emsp;&emsp;Um exemplo do dia a dia: quando você usa o app do banco, faz um Pix ou consulta seu histórico de compras, **não existe um arquivo solto** com seus dados. Existe um banco de dados em execução em um servidor, recebendo consultas a cada milissegundo. <br><br>
+
+&emsp;&emsp;&emsp;E uma distinção que convém gravar desde já: **banco de dados** é o repositório (a biblioteca); **SGBD** é o programa que o administra (o bibliotecário). No dia a dia, as pessoas dizem "o banco MySQL" — mas MySQL é o SGBD, e os bancos são as coleções de dados que ele guarda. <br>
+
+## Componentes de um sistema de banco de dados
+
+&emsp;&emsp;&emsp;O sistema completo é composto por quatro elementos principais: <br><br>
+
+1. **Dados** — a informação em si, o ativo central do sistema (nomes, transações, pedidos, estoques).
+2. **Hardware** — servidores, discos e memória onde os dados fisicamente residem.
+3. **SGBD** — o software gerenciador (SQL Server, MySQL, Oracle, PostgreSQL), que intermedia tudo.
+4. **Usuários e aplicações** — quem consome os dados: desde o analista que escreve consultas SQL até o aplicativo do celular que conversa com o banco por trás dos panos. <br><br>
+
+&emsp;&emsp;&emsp;Note que o SGBD é o **intermediário** de tudo: os usuários nunca tocam no hardware diretamente, e os dados só são lidos e escritos sob as regras que ele aplica. É essa mediação que transforma um monte de bytes em disco em um sistema confiável. <br><br>
+
+<details>
+  <summary>Ver o Componentes de um sistema de banco de dados</summary>
+<img src="/imagens/prm-02.png" alt="Componentes de um sistema de banco de dados" style="max-width: 100%; height: auto; border-radius: 8px; margin: 1.5rem auto; display: block; box-shadow: 0 4px 12px rgba(0,0,0,0.15);" />
+</details>
+
+## Onde o banco vive: as camadas de um sistema
+
+&emsp;&emsp;&emsp;Todo sistema moderno é dividido em camadas, e o banco de dados é a última delas — a camada de **persistência**: <br><br>
+
+- **Frontend** (HTML, CSS e JavaScript): o que o usuário vê e clica. Roda no navegador.
+- **Backend** (Python, Java, Node.js, C#, etc.): o cérebro da aplicação. Roda no servidor. Valida regras de negócio, decide o que pode ou não ser feito.
+- **Banco de dados** (MySQL, SQL Server, PostgreSQL, Oracle): onde os dados vivem permanentemente. <br><br>
+
+&emsp;&emsp;&emsp;O ponto central desta aula é entender o **caminho** que uma informação percorre entre essas camadas — e como as **transações** garantem que nada se perca ou corrompa pelo caminho. <br><br>
+
+## O caminho de uma requisição, passo a passo
+
+&emsp;&emsp;&emsp;Vamos usar um exemplo concreto: você compra um produto em uma loja online e clica em **"Finalizar compra"**. <br>
+1. **O usuário age no frontend.** O clique dispara um evento no JavaScript. O frontend monta uma **requisição HTTP** (geralmente com os dados em formato JSON: produto, quantidade, endereço) e envia ao servidor. Neste momento, o usuário está vendo uma tela de "processando..." — porque nada foi salvo ainda.
+2. **O backend recebe e valida.** A requisição chega ao backend (Python, Java, Node.js...). Ele verifica se o usuário está autenticado (sessão/token), aplica as regras de negócio (o produto existe? há estoque? o cupom é válido?) e **só depois** decide falar com o banco de dados. O backend nunca deixa o frontend falar direto com o banco — isso seria um furo de segurança imenso.
+3. **O backend conversa com o banco via SQL.** O backend abre uma **conexão** com o SGBD e envia comandos SQL (`SELECT` para conferir o estoque, `INSERT` para criar o pedido, `UPDATE` para baixar o estoque). O SGBD executa, aplica as regras de integridade e devolve o resultado.
+4. **O banco responde ao backend.** O SGBD retorna: "operação concluída" ou "erro — estoque insuficiente". O backend interpreta essa resposta e monta a decisão.
+5. **O backend responde ao frontend.** O backend envia de volta uma **resposta HTTP**: sucesso (com os dados do pedido) ou erro (com uma mensagem amigável).
+6. **O frontend atualiza a tela.** O JavaScript recebe a resposta e renderiza: "Pedido confirmado!" ou "Infelizmente o item acabou". <br><br>
+
+&emsp;&emsp;&emsp;Detalhe importante: o banco de dados **nunca conversa diretamente com o frontend**. O fluxo é sempre `Frontend → Backend → Banco` e a volta `Banco → Backend → Frontend`. O backend é o porteiro e o juiz de tudo. <br><br>
+
+<details>
+  <summary>Ver a Estrutura</summary>
+<img src="/imagens/prm-01.jpg" alt="Ver a Estrutura" style="max-width: 100%; height: auto; border-radius: 8px; margin: 1.5rem auto; display: block; box-shadow: 0 4px 12px rgba(0,0,0,0.15);" />
+</details>
+
+## O coração da aula: o que é uma transação
+
+&emsp;&emsp;&emsp;Agora, a parte que separa um banco de dados comum de um sistema confiável. Uma **transação** é um conjunto de operações que deve ser executado **como uma única unidade indivisível**: ou **tudo** acontece, ou **nada** acontece. **Por que isso importa?** Volte ao exemplo da compra. Finalizar uma venda envolve **múltiplas operações**: <br><br>
+
+1. Inserir o pedido;
+2. Inserir os itens do pedido;
+3. Debitar o estoque de cada produto;
+4. Registrar o pagamento. <br><br>
+
+&emsp;&emsp;&emsp;Agora imagine que o servidor **cai na energia** entre o passo 2 e o passo 3. Sem transação, teríamos um pedido registrado **sem estoque baixado** — ou seja, venderíamos o mesmo produto duas vezes. Com transação, o banco detecta que a operação não terminou e **desfaz tudo automaticamente**: volta ao estado anterior, como se a venda nunca tivesse acontecido. <br><br>
+
+&emsp;&emsp;&emsp;Isso resume as quatro propriedades clássicas, as famosas propriedades **ACID**: <br><br>
+
+| Propriedade | Significado | Pergunta que ela responde |
+|---|---|---|
+| **Atomicidade** | A transação é indivisível: tudo ou nada | "Se falhar no meio, o que fica salvo?" — Nada. |
+| **Consistência** | O banco nunca sai de um estado válido para outro inválido | "O estoque pode ficar negativo?" — Não. |
+| **Isolamento** | Transações simultâneas não interferem entre si | "Dois clientes comprando o último item ao mesmo tempo: quem leva?" — O banco decide, só um ganha. |
+| **Durabilidade** | Depois do commit, os dados sobrevivem a quedas de energia | "E se o servidor desligar logo após a compra?" — A compra está garantida. |
+
+&emsp;&emsp;&emsp;**Os dois comandos que materializam isso:** <br><br>
+
+- `COMMIT` — "confirma tudo": as operações são gravadas permanentemente;
+- `ROLLBACK` — "desfaz tudo": o banco volta ao estado anterior à transação. <br><br>
+
+## Conectando os conceitos
+
+&emsp;&emsp;&emsp;Percebam como tudo se encaixa: o **backend** orquestra, o **banco de dados** executa com garantias. O backend diz "execute estas quatro operações dentro de uma transação", e o SGBD responde com atomicidade, consistência, isolamento e durabilidade — coisas que **nenhum arquivo solto ou planilha conseguiria garantir** com milhares de usuários simultâneos. <br><br>
+
+&emsp;&emsp;&emsp;E note onde os três SGBDs que estudaremos entram nessa história: para o sistema, quase nada muda — o backend continua falando SQL. O que muda é **quem** executa do outro lado da conexão. Os comandos, os erros e as particularidades de cada um são o assunto das próximas aulas, começando pelo primeiro tijolo de qualquer banco: o `CREATE DATABASE`. <br><br>
+
+## Exercícios
+
+<details>
+  <summary>1. O que é um SGBD?</summary>
+  A) O arquivo físico onde os dados ficam guardados  <br>
+  B) A linguagem de programação do frontend  <br>
+  C) O software que gerencia o banco de dados: recebe requisições, aplica regras de integridade e garante persistência  <br>
+  D) O servidor onde o site está hospedado  <br>
+  <details><summary>Resposta Correcta</summary>
+  ***resultado certo: C***
+   </details>
+</details>
+
+<details>
+  <summary>2. Em um sistema em camadas, por que o frontend NÃO fala diretamente com o banco de dados?</summary>
+
+  A) Porque seria um furo de segurança imenso — o backend valida autenticação e regras de negócio antes de qualquer acesso aos dados  <br>
+  B) Porque o banco não entende HTTP  <br>
+  C) Porque o frontend não tem memória suficiente  <br>
+  D) Porque o SQL só funciona no servidor do banco  <br>
+  <details><summary>Resposta Correcta</summary>
+  ***resultado certo: A***
+   </details>
+</details>
+
+<details>
+  <summary>3. Uma transação tem 5 operações e falha na 4ª. O que acontece com as 3 primeiras?</summary>
+  A) Ficam salvas, porque já foram executadas  <br>
+  B) Ficam salvas somente se o erro não for de energia  <br>
+  C) São desfeitas — a transação é indivisível: tudo ou nada  <br>
+  D) Depende da configuração do servidor  <br>
+  <details><summary>Resposta Correcta</summary>
+  ***resultado certo: C***
+   </details>
+</details>
+
+<details>
+  <summary>4. Dois clientes compram o último item ao mesmo tempo. Qual propriedade ACID garante que só um leve o produto?</summary>
+  A) Durabilidade  <br>
+  B) Atomicidade  <br>
+  C) Consistência  <br>
+  D) Isolamento  <br>
+  <details><summary>Resposta Correcta</summary>
+  ***resultado certo: D***
+   </details>
+</details>
+
+<details>
+  <summary>5. Qual comando desfaz todas as operações de uma transação, voltando o banco ao estado anterior?</summary>
+  A) UNDO  <br>
+  B) COMMIT  <br>
+  C) ROLLBACK  <br>
+  D) REVERT  <br>
+  <details><summary>Resposta Correcta</summary>
+  ***resultado certo: C***
+   </details>
+</details>
+
+<details>
+  <summary>6. Depois do COMMIT, o servidor desliga por queda de energia. O que acontece com os dados gravados?</summary>
+  A) Perdem-se, pois não houve tempo de salvar em disco  <br>
+  B) Sobrevivem — essa garantia é a propriedade de durabilidade  <br>
+  B) Perdem-se parcialmente — só o último INSERT sobrevive  <br>
+  D) Voltam ao estado anterior automaticamente  <br>
+  <details><summary>Resposta Correcta</summary>
+  ***resultado certo: C***
+   </details>
+</details>
+
+> Você agora domina o vocabulário de partida do curso: **banco de dados** é o repositório organizado e inter-relacionado de dados, e o **SGBD** é o software que o administra — recebendo requisições, aplicando integridade, controlando acesso e garantindo persistência. O sistema completo vive em quatro componentes (**dados, hardware, SGBD e usuários**) e em três camadas (**frontend → backend → banco**), com o backend como porteiro: o banco nunca fala com o frontend. E o coração de tudo é a **transação** — a unidade indivisível cujas garantias são as propriedades **ACID**, materializadas pelos comandos `COMMIT` (confirma) e `ROLLBACK` (desfaz). Com os conceitos na cabeça, está tudo pronto para a mão na massa: a próxima aula cria seu primeiro banco de dados de verdade com o **CREATE DATABASE**. 🗄️

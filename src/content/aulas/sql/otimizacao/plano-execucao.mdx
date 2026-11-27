@@ -1,0 +1,274 @@
+---
+title: "Plano de Execução — O mapa da rota do coletor"
+subtitle: "O roteiro que o coletor seguiu — e por que a consulta demorou"
+tags: [MySQL, SQL Server, PostgreSQL, SQL, Performance, Plano de Execução]
+refs:
+  - https://dev.mysql.com/doc/refman/8.0/en/explain.html
+  - https://learn.microsoft.com/en-us/sql/relational-databases/performance/execution-plans
+  - https://www.postgresql.org/docs/current/sql-explain.html
+---
+
+# <center>Plano de Execução</center>
+
+&emsp;&emsp;&emsp;Antes de buscar as caixas, o coletor escolhe uma **rota**: ou percorre o corredor inteiro, caixa por caixa (**scan**) — seguro, lento, sempre disponível — ou consulta a **planta do prédio** e vai direto à gaveta (**seek** via índice) — veloz, mas exige que a gaveta exista. O **plano de execução** é esse roteiro impresso: a sequência exata de passos que o motor escolheu.
+
+&emsp;&emsp;&emsp;A consulta lenta quase nunca é o motor ser ruim — é o coletor na **rota longa** sem que ninguém tenha notado. A aula do EXPLAIN é aprender a ler o roteiro antes de trocar os móveis.
+
+| Conceito | O que é | Metáfora |
+|---|---|---|
+| Scan (Seq Scan / Table Scan) | percorre a tabela inteira | varrer o corredor inteiro |
+| Seek / Index Scan | usa o índice para ir direto | consultar a planta e abrir a gaveta |
+| Custo estimado | a aposta do motor no tempo da rota | a previsão antes da viagem |
+| Plano real | o roteiro com o tempo medido | a viagem cronometrada |
+| Estatísticas | o mapa da distribuição dos dados | a planta atualizada do prédio |
+
+&emsp;&emsp;&emsp;A regra de entrada: **o plano é a verdade da consulta** — não o tempo em segundos, que varia com carga e cache. Duas consultas com o mesmo tempo podem ter rotas diferentes; duas com o mesmo plano podem ter tempos diferentes.
+
+***
+
+## MySQL
+
+&emsp;&emsp;&emsp;Na doca MySQL, o plano se pede com o prefixo `***EXPLAIN***` antes do comando — e a coluna `***type***` é o resumo da rota.
+
+### Exemplo 1: a rota longa — type=ALL
+
+```sql
+-- O padrão começa com curinga: o índice não pode ajudar
+***EXPLAIN*** ***SELECT*** * ***FROM*** Livros
+***WHERE*** Nome ***LIKE*** '%Marrom%';
+```
+
+<details>
+<summary>📋 Saída simulada (mysql CLI)</summary>
+
+```text
++----+-------------+--------+------+---------------+------+---------+------+------+-------------+
+| id | select_type | table  | type | possible_keys | key  | key_len | ref  | rows | Extra       |
++----+-------------+--------+------+---------------+------+---------+------+------+-------------+
+|  1 | SIMPLE      | Livros | ALL  | NULL          | NULL | NULL    | NULL | 5000 | Using where |
++----+-------------+--------+------+---------------+------+---------+------+------+-------------+
+1 row in set (0.00 sec)
+
+type = ALL  -> corredor inteiro (varredura completa)
+key  = NULL -> nenhum índice usado
+rows = 5000 -> o coletor esperou percorrer 5000 caixas
+```
+
+</details>
+
+### Exemplo 2: a rota curta — o padrão sargável
+
+```sql
+-- Com índice em Nome e padrão que COMEÇA no texto
+***EXPLAIN*** ***SELECT*** * ***FROM*** Livros
+***WHERE*** Nome ***LIKE*** 'Marrom%';
+
+-- Comparação simples: também rota curta
+***EXPLAIN*** ***SELECT*** * ***FROM*** Livros ***WHERE*** IdLivro = 42;
+```
+
+&emsp;&emsp;&emsp;**O que a aula ensinou para o MySQL:** `***type*** = ALL` é o alerta vermelho; `***ref***`/`***range***` com `***key***` preenchido é a rota curta. E o detalhe do curinga: o padrão `'Marrom%'` usa o índice, `' Marrom%'`... não — o `%` **inicial** é o inimigo, porque o índice ordena pelo **começo** do texto. Desde a 8.0.18, o `***EXPLAIN ANALYZE***` executa e cronometra cada passo.
+
+***
+
+## SQL Server
+
+&emsp;&emsp;&emsp;A doca burocrática exibe o plano como **grafo visual** no SSMS — o atalho Ctrl+M — e distingue o plano **estimado** do plano **real**.
+
+### Exemplo 3: o Ctrl+M — o grafo da rota
+
+```sql
+-- Com Ctrl+M ativado (Include Actual Execution Plan),
+-- o SSMS devolve a aba "Execution Plan" ao lado do resultado
+***SELECT*** * ***FROM*** dbo.Livros
+***WHERE*** Editora = N'Atlas';
+
+-- O grafo: o operador de BAIXO (a origem) e o de CIMA (o retorno)
+```
+
+<details>
+<summary>📋 Saída simulada (SSMS — grafo descrito)</summary>
+
+```text
+  SELECT
+     |
+  Clustered Index Scan (dbo.Livros)   <- operador de cima
+     |  (seta GROSSA: 5000 linhas estimadas)
+  Clustered Index Seek (idx_editora)  <- operador de baixo
+     |  (seta fina: 12 linhas)
+  Key Lookup / Bookmark Lookup
+     |
+  Nested Loops (INNER JOIN interno)
+
+Leitura: de baixo para cima e da direita para a esquerda.
+A seta GROSSA é o gargalo — é a linha que o coletor
+carregou inteira. O Table/Clustered Index Scan na
+base é a rota longa; o Index Seek é a gaveta.
+```
+
+</details>
+
+&emsp;&emsp;&emsp;**O que a aula ensinou para o SQL Server:** o `***Ctrl+L***` mostra o plano **estimado** (não executa); o `***Ctrl+M***` mostra o **real** (executa e cronometra). E a leitura do grafo: operador de baixo = origem das caixas, de cima = entrega; a seta grossa denuncia onde está o peso.
+
+### Exemplo 4: o mapa desatualizado — a planta velha
+
+```sql
+-- O coletor consulta as estatísticas para estimar linhas;
+-- se a prateleira cresceu e ninguém contou, o mapa mente
+***UPDATE STATISTICS*** dbo.Livros;
+
+-- O teste: estimado rápido, real lento = mapa desatualizado
+```
+
+&emsp;&emsp;&emsp;**O que a aula ensinou para o SQL Server:** as **estatísticas** são a planta do prédio — o motor escolhe a rota com base nelas. Plano estimado que promete poucas linhas e plano real que carrega milhões = **mapa desatualizado**; o `***UPDATE STATISTICS***` é a faxina do mapa.
+
+***
+
+## PostgreSQL
+
+&emsp;&emsp;&emsp;A doca elegante tem o plano mais honesto do mercado — e o aviso de segurança que nenhum outro imprime com o mesmo peso.
+
+### Exemplo 5: EXPLAIN vs EXPLAIN ANALYZE — o aviso
+
+```sql
+-- O plano ESTIMADO: o coletor desenha a rota e NÃO sai do lugar
+***EXPLAIN***
+***SELECT*** * ***FROM*** livros ***WHERE*** nome ***LIKE*** 'Marrom%';
+-- Seq Scan on livros (cost=0.00..125.00 rows=12 width=64)
+
+-- O plano REAL: o coletor EXECUTA a consulta e cronometra
+***EXPLAIN ANALYZE***
+***SELECT*** * ***FROM*** livros ***WHERE*** nome ***LIKE*** 'Marrom%';
+-- Seq Scan on livros (actual time=0.015..1.842 rows=12 loops=1)
+```
+
+<details>
+<summary>📋 Saída simulada (psql)</summary>
+
+```text
+                          QUERY PLAN
+---------------------------------------------------------------
+ Index Scan using idx_nome on livros
+   Index Cond: (nome ~~ 'Marrom%'::text)
+   (cost=0.28..8.30 rows=3 width=64)
+   (actual time=0.021..0.035 rows=3 loops=1)
+ Planning Time: 0.120 ms
+ Execution Time: 0.062 ms
+(3 rows)
+
+O cost= é a ESTIMATIVA; o actual time= é a REALIDADE.
+O EXPLAIN ANALYZE EXECUTA o comando — em SELECT é
+seguro; em UPDATE/DELETE ele APLICA a mudança. Para
+plano real sem efeito: BEGIN; EXPLAIN ANALYZE ...; ROLLBACK;
+```
+
+</details>
+
+### Exemplo 6: atualizar a planta — ANALYZE e buffers
+
+```sql
+-- A faxina do mapa: recontar a distribuição dos dados
+***ANALYZE*** livros;
+
+-- O plano com custo de memória: quantas páginas vieram do disco
+***EXPLAIN***(***ANALYZE***, ***BUFFERS***)
+***SELECT*** * ***FROM*** livros ***WHERE*** Editora = 'Atlas';
+```
+
+&emsp;&emsp;&emsp;**O que a aula ensinou para o PostgreSQL:** o `***EXPLAIN ANALYZE***` **executa de verdade** — a diferença dos outros — e o `***ANALYZE***` (sem EXPLAIN) é a faxina da planta. E o tempero: `***BUFFERS***` mostra a economia de leitura — `shared read` = veio do disco; `shared hit` = já estava na mesa do balcão.
+
+***
+
+## Boas práticas do roteiro
+
+1. **Estimado primeiro, real depois** — o estimado é barato e enquadra a rota; o real é a cronometragem. A ordem economiza execuções de teste.
+2. **O curinga inicial mata o índice** — `LIKE '%x'` percorre o corredor inteiro em qualquer doca; `LIKE 'x%'` usa a gaveta. O padrão de busca por trecho pede índice de texto (aula futura).
+3. **Scan não é sempre erro** — para devolver 80% da prateleira, o corredor inteiro é a rota MAIS BARATA: abrir 5000 gavetas custa mais que varrer o corredor. O plano errado não é o scan; é o scan onde o seek devia estar.
+4. **Estatísticas desatualizadas mentem no mapa** — o plano estimado promete 3 linhas e o real carrega 3 milhões: a planta está velha. `ANALYZE`/`UPDATE STATISTICS` antes de culpar o índice.
+5. **EXPLAIN ANALYZE executa** — o aviso do PostgreSQL: em comando de escrita, a cronometragem APLICA a mudança; embrulhe em transação com rollback.
+6. **O índice precisa existir** — o coletor não inventa gaveta: índice na coluna do WHERE/JOIN é o pré-requisito da rota curta; o plano só confirma o que o modelo permitiu.
+
+## Comparativo dos três
+
+| Aspecto | MySQL | SQL Server | PostgreSQL |
+|---------|---------|---------|---------|
+| Como pedir o plano | `***EXPLAIN***` prefixo | `***Ctrl+L***` estimado / `***Ctrl+M***` real (SSMS) | `***EXPLAIN***` / `***EXPLAIN ANALYZE***` |
+| Plano real (cronometrado) | `***EXPLAIN ANALYZE***` (8.0.18+) | `***Ctrl+M***` — aba Execution Plan | `***EXPLAIN ANALYZE***` |
+| Cuidado com o real | executa o comando | executa o comando | **executa** — o mais explícito |
+| Corredor inteiro | `***type = ALL***` | `Table Scan` / `Clustered Index Scan` | `***Seq Scan***` |
+| Rota direta | `***ref***`/`***range***` + `***key***` | `***Index Seek***` | `***Index Scan***` |
+| Faxina do mapa | `***ANALYZE TABLE***` | `***UPDATE STATISTICS***` | `***ANALYZE***` |
+| Tempero exclusivo | coluna `type` resume a rota | o grafo visual com setas | `***BUFFERS***` — a economia de leitura |
+
+&emsp;&emsp;&emsp;A linha que fecha a aula: **o plano é o roteiro do coletor — e ler roteiro vale mais que adivinhar demora**. Os três motores imprimem o mesmo mapa com rótulos diferentes: o `type=ALL` caseiro, o grafo com setas da doca burocrática, o `Seq Scan` com custo real da doca elegante. A prática-mor: **estimado primeiro, real depois; faxina na planta; e scan onde seek devia estar é o bug clássico** — o resto é o coletor fazendo o trabalho certo na rota certa.
+
+## Exercícios
+
+<details><summary>O EXPLAIN do MySQL mostra <code>type = ALL</code> e <code>key = NULL</code>. O que significa?</summary>
+
+A) A consulta usou o índice principal<br>
+B) O coletor percorreu o corredor inteiro — nenhuma gaveta foi usada<br>
+C) A tabela está vazia<br>
+D) Erro na consulta<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**B** — `***type = ALL***` é a varredura completa: o coletor caminhou o corredor inteiro, caixa por caixa. `***key = NULL***` confirma: **nenhum índice** entrou na rota. Em tabela grande, é o alerta vermelho — o primeiro suspeito é o padrão do WHERE (curinga inicial, função sobre coluna) ou a falta do índice.
+</details></details>
+
+<details><summary>Com índice em <code>Nome</code>, qual padrão aproveita a gaveta?</summary>
+
+A) <code>WHERE Nome LIKE '%Souza'</code><br>
+B) <code>WHERE UPPER(Nome) = 'SOUZA'</code><br>
+C) <code>WHERE Nome LIKE 'Souza%'</code><br>
+D) <code>WHERE Nome <> 'Souza'</code><br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**C** — o índice ordena pelo **começo** do texto: o padrão que começa com o literal ('Souza%') desce pela gaveta. A opção A começa no curinga — rota longa; a B é a pegadinha da aula do carimbo — função sobre coluna desliga o índice; a D exclui um valor — não é uma gaveta, é o contrário dela.
+</details></details>
+
+<details><summary>Por que rodar <code>EXPLAIN ANALYZE</code> num UPDATE no PostgreSQL exige cuidado?</summary>
+
+A) Porque o EXPLAIN não aceita UPDATE<br>
+B) Porque o ANALYZE EXECUTA o comando — a alteração é aplicada de verdade<br>
+C) Porque trava a tabela para outros usuários<br>
+D) Porque limpa as estatísticas<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**B** — o `***EXPLAIN ANALYZE***` cronometra **executando**: no UPDATE/DELETE, a mudança é aplicada de verdade. O padrão de segurança: `BEGIN; EXPLAIN ANALYZE UPDATE ...; ROLLBACK;` — o plano sai cronometrado e a prateleira fica como estava. Nas outras docas o cuidado é o mesmo, mas o PostgreSQL é o único que imprime o aviso no manual com esse peso.
+</details></details>
+
+<details><summary>Tabela pequena (500 linhas) COM índice disponível, mas o plano escolhe o corredor inteiro (scan). Erro?</summary>
+
+A) Sim — índice disponível e não usado é bug<br>
+B) Não — para 80% das linhas, o scan é a rota mais barata; abrir gaveta a cada caixa custa mais<br>
+C) Sim — toda consulta deve forçar o índice<br>
+D) Não — é porque o índice está quebrado<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**B** — o scan **não é sempre o erro**: devolver a prateleira quase toda é mais barato no corredor do que abrir 500 gavetas. O bug clássico é o inverso — o **scan onde o seek devia estar** (poucas linhas de retorno, rota longa escolhida). O plano errado se julga pelo PARÂMETRO DE PERCURSO: poucas linhas pedem gaveta, muitas pedem corredor.
+</details></details>
+
+<details><summary>O plano ESTIMADO promete 3 linhas; a execução REAL carrega 3 milhões e a consulta demora. Primeiro suspeito?</summary>
+
+A) O hardware do servidor<br>
+B) As estatísticas desatualizadas — o mapa do prédio está velho<br>
+C) O banco precisa de reinício<br>
+D) A rede entre aplicação e banco<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**B** — a diferença brutal entre estimado e real é a assinatura das **estatísticas desatualizadas**: o motor escolheu a rota com base num mapa que não sabia da prateleira nova. A faxina: `***ANALYZE TABLE***` (MySQL), `***UPDATE STATISTICS***` (SQL Server), `***ANALYZE***` (PostgreSQL) — e o plano reavaliado.
+</details></details>
+
+---
+
+> &emsp;&emsp;&emsp;Nesta aula vimos o roteiro do coletor: o **plano de execução** — a sequência exata de passos que o motor escolhe antes (estimado) e durante (real) a consulta. Aprendemos a distinguir a rota longa (`***Seq Scan***`/`Table Scan`/`type = ALL`) da rota curta (`***Index Seek***`/`ref`), a ler o grafo do SSMS (Ctrl+M) de baixo para cima, o aviso do `***EXPLAIN ANALYZE***` que **executa** o comando, e a faxina das estatísticas — o mapa que mente quando a prateleira cresce. A prática-mor: **estimado primeiro, real depois; curinga inicial e função sobre coluna são as rotas longas clássicas; e scan onde seek devia estar é o bug a caçar**.

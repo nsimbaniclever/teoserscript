@@ -1,0 +1,212 @@
+# <center>Variáveis Aleatórias</center>
+
+## Introdução
+
+&emsp;&emsp;&emsp;Até agora, quando estudámos probabilidade, nós lidámos com **eventos**:
+- Qual a chance de sair **cara** ao jogar uma moeda?
+- Qual a chance de sair um número **par** no dado?
+
+&emsp;&emsp;&emsp;**Essa é a probabilidade "abstrata"** — e é relativamente fácil de calcular.
+
+&emsp;&emsp;&emsp;**O problema da vida real:** Nós não queremos apenas saber se um evento aconteceu. Nós queremos **medir, somar, calcular médias e prever**. Queremos transformar o "acaso" em **números**.
+
+- Qual a **soma** dos dois dados?
+- Quantos **clientes** chegaram na loja?
+- Qual é o **tempo** de espera no call center?
+
+> **Variável Aleatória (V.A.):** É a ferramenta matemática que transforma o resultado de um experimento aleatório em um **número real**. Ela é a ponte entre o caos do acaso e a precisão da matemática.
+
+## Definição
+
+&emsp;&emsp;&emsp;Imagine que você joga um dado. O resultado é abstrato: "saiu o lado com três bolinhas". A Variável Aleatória $X$ é a função que diz: "esse resultado vale **3**".
+
+&emsp;&emsp;&emsp;Em notação matemática:
+
+$$
+X: \Omega \rightarrow \mathbb{R}
+$$
+
+&emsp;&emsp;&emsp;Onde $\Omega$ é o espaço amostral (todos os resultados possíveis) e $\mathbb{R}$ são os números reais. Ou seja, a V.A. pega um resultado do mundo real e o traduz para um número.
+
+## Os Tipos de Variáveis Aleatórias
+
+&emsp;&emsp;&emsp;Existem duas grandes famílias de variáveis aleatórias. Entender a diferença é crucial para saber qual ferramenta matemática usar.
+
+<details>
+<summary>🗺️ Mapa Mental — Tipos de Variáveis Aleatórias</summary>
+
+```mermaid
+graph TD
+    A["Variável Aleatória"] --> B["Discreta"]
+    A --> C["Contínua"]
+    
+    B --> D["Valores Contáveis<br/>(0, 1, 2, 3...)"]
+    B --> E["Probabilidade de um valor exato<br/>PODE ser > 0"]
+    B --> F["Ferramenta: Soma<br/>(Σ P(X=x) = 1)"]
+    B --> G["Exemplo: Nº de caras em 10 moedas"]
+    
+    C --> H["Valores em Intervalo<br/>(qualquer número real)"]
+    C --> I["Probabilidade de um valor exato<br/>É SEMPRE 0"]
+    C --> J["Ferramenta: Integral<br/>(∫ f(x) dx = 1)"]
+    C --> K["Exemplo: Altura de uma pessoa"]
+
+    style A fill:#333,color:#fff,stroke:#333,stroke-width:2px
+    style B fill:#cfe2ff,stroke:#0d6efd,stroke-width:2px
+    style C fill:#d4edda,stroke:#28a745,stroke-width:2px
+```
+</details>
+
+### 🔹 Variáveis Aleatórias Discretas
+
+&emsp;&emsp;&emsp;Elas dão "saltos". Você consegue listar os valores, mesmo que sejam infinitos (como 0, 1, 2, 3...).
+
+- **Exemplos:** Número de filhos, número de e-mails recebidos, a classe prevista por uma IA (A, B, C ou D).
+- **Característica:** A probabilidade de um valor exato pode ser maior que zero (ex: $P(X = 3) = 0.2$).
+- **Ferramenta:** A **Função de Probabilidade** $P(X = x)$. A soma de todas as probabilidades é 1.
+
+### 🔹 Variáveis Aleatórias Contínuas
+
+&emsp;&emsp;&emsp;Elas "fluem". Podem assumir qualquer valor dentro de um intervalo.
+
+- **Exemplos:** Altura, peso, tempo de espera, temperatura.
+- **Característica:** A probabilidade de um valor exato é sempre zero (ex: $P(X = 1.75) = 0$). Calculamos a probabilidade de **intervalos** (ex: $P(1.70 < X < 1.75)$).
+- **Ferramenta:** A **Função Densidade de Probabilidade** $f(x)$. A área total sob a curva é 1.
+
+## Comparação
+
+| Característica |Discreta|Contínua|
+|------|------|------|
+| **Valores** | Contáveis (0, 1, 2, ...) | Qualquer número real (intervalo) |
+| **Probabilidade Exata** | $P(X = x)$ pode ser > 0 | $P(X = x) = 0$ |
+| **Função Principal** | Função de Probabilidade: $P(X = x)$ | Função Densidade: $f(x)$ |
+| **Cálculo de Probabilidade** | Soma: $\sum P(X = x)$ | Integral: $\int f(x) dx$ |
+| **Exemplo Clássico** | Número de caras em 10 moedas | Altura de uma pessoa |
+
+> Se você quer resolver a **Pergunta 1 da prova do MIPT** (Entropia de distribuição de previsões), você precisa dominar esse conceito. Um classificador de IA não "cospe" letras (A, B, C, D). Ele cospe **probabilidades** para cada classe.
+
+| Motivo | Explicação | Exemplo em IA |
+|------|------|------|
+| **Medição** | Quantifica fenômenos incertos. | Medir a "confiança" de um modelo. |
+| **Modelagem** | Base para distribuições (Binomial, Normal, Exponencial). | Modelar ruído em sensores de carros autônomos. |
+| **Previsão** | Permite calcular a esperança (média) e a variância. | Prever o valor esperado de um clique em um anúncio. |
+| **Decisão** | Quantifica riscos para tomada de decisão. | Decidir se um paciente precisa de cirurgia com base em probabilidades. |
+
+
+## EXERCÍCIOS
+
+<details>
+<summary>📗 Exercício 1 — Classificação Rápida</summary>
+
+**Enunciado:** Classifique as seguintes variáveis aleatórias como **discretas** ou **contínuas**:
+
+a) Número de filhos de uma família.
+b) Tempo de espera em uma fila de banco.
+c) Número de peças defeituosas em um lote.
+d) Peso de um caminhão carregado.
+e) Número de e-mails recebidos em um dia.
+
+<details>
+<summary>💡 Ver resolução</summary>
+
+| Item | Classificação | Motivo |
+|------|------|------|
+| a) Número de filhos | **Discreta** | 0, 1, 2, 3, ... (contável). |
+| b) Tempo de espera | **Contínua** | Pode ser 1,5 min; 1,53 min; ... |
+| c) Número de peças defeituosas | **Discreta** | 0, 1, 2, 3, ... (contável). |
+| d) Peso de um caminhão | **Contínua** | 1.000 kg; 1.000,5 kg; ... |
+| e) Número de e-mails | **Discreta** | 0, 1, 2, 3, ... (contável). |
+
+</details>
+</details>
+
+<details>
+<summary>📗 Exercício 2 — Conexão com a IA</summary>
+
+**Enunciado:** Uma rede neural prevê a probabilidade de 3 classes: $P(\text{Classe 1}) = 0.5$, $P(\text{Classe 2}) = 0.3$. Qual deve ser o valor de $P(\text{Classe 3})$ para que a regra de ouro das variáveis aleatórias seja cumprida?
+
+<details>
+<summary>💡 Ver resolução</summary>
+
+**Passo 1 — Regra de Ouro:** A soma de todas as probabilidades de uma V.A. Discreta deve ser 1.
+
+**Passo 2 — Cálculo:** $P(\text{Classe 1}) + P(\text{Classe 2}) + P(\text{Classe 3}) = 1$
+
+**Passo 3 — Substituição:** $0.5 + 0.3 + P(\text{Classe 3}) = 1$
+
+**Passo 4 — Resultado:** $P(\text{Classe 3}) = 1 - 0.8 = 0.2$
+
+**Resposta:** O valor deve ser **0.2** (ou 20%).
+
+</details>
+</details>
+
+<details>
+<summary>📗 Exercício 3 — Aplicação Prática</summary>
+
+**Enunciado:** Você foi contratado para modelar o tempo de espera em um call center. Defina:
+a) A variável aleatória.
+b) Se é discreta ou contínua.
+c) Por que essa escolha faz sentido.
+
+<details>
+<summary>💡 Ver resolução</summary>
+
+**a)** $X$ = tempo de espera de um cliente (em segundos ou minutos).
+
+**b)** **Contínua** — pois o tempo pode assumir qualquer valor real positivo (ex: 10,5 s; 10,53 s; 10,532 s).
+
+**c)** Faz sentido modelar como contínua porque:
+- O tempo de espera é uma grandeza física mensurável com precisão arbitrária.
+- A probabilidade de um tempo exato (ex: $X = 10,000000$ s) é zero, mas a probabilidade de um intervalo (ex: $10 < X < 20$) é relevante.
+
+</details>
+</details>
+
+<details>
+<summary>📗 Exercício 4 — O Desafio Final</summary>
+
+**Enunciado:** Em uma linha de produção, você quer modelar:
+- O número de peças defeituosas em um lote de 100.
+- O tempo entre duas falhas de uma máquina.
+
+Para cada caso:
+a) Defina a variável aleatória.
+b) Classifique como discreta ou contínua.
+c) Dê um exemplo de uma pergunta prática que você responderia com essa variável aleatória.
+
+<details>
+<summary>💡 Ver resolução</summary>
+
+| Caso | Definição | Tipo | Pergunta prática |
+|------|------|------|------|
+| **Peças defeituosas** | $X$ = número de defeitos em 100 peças | **Discreta** (0 a 100) | Qual a probabilidade de encontrar mais de 5 defeitos? |
+| **Tempo entre falhas** | $T$ = tempo (em horas) entre duas falhas | **Contínua** | Qual a probabilidade de a máquina funcionar por mais de 1.000 horas sem falhar? |
+
+</details>
+</details>
+
+<details>
+<summary>🐍 Exemplo Prático — Simulação de V.A. Discreta no Python</summary>
+
+```python
+import numpy as np
+import matplotlib.pyplot as plt
+
+# Simulando uma V.A. Discreta: Lançamento de um dado de 6 faces
+n_lancamentos = 10000
+resultados = np.random.randint(1, 7, size=n_lancamentos)
+
+# Calculando a frequência de cada face
+valores, frequencias = np.unique(resultados, return_counts=True)
+probabilidades = frequencias / n_lancamentos
+
+# Exibindo a distribuição de probabilidade
+for valor, prob in zip(valores, probabilidades):
+    print(f"P(X = {valor}) = {prob:.4f}")
+
+# Verificando a regra de ouro: A soma deve ser 1
+print(f"Soma das probabilidades: {sum(probabilidades):.4f}")
+```
+</details>
+
+> **Em resumo:** Variáveis aleatórias são a base de tudo que vem depois. Se você entender a diferença entre discreta e contínua, e souber que a soma das probabilidades de uma V.A. discreta é 1, você já deu o primeiro passo para resolver a Pergunta 1 da prova do MIPT e entender como a Inteligência Artificial "pensa".

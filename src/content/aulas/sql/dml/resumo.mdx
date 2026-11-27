@@ -1,0 +1,1073 @@
+---
+title: "DML Completo — Resumo: o Armazém em Operação"
+description: "Resumo de todos os comandos DML da série (INSERT, UPDATE, DELETE, SELECT) — cada aula revisitada por plataforma. Esta parte cobre o MySQL; SQL Server e PostgreSQL entram nas próximas seções da mesma aula."
+
+references:
+  - author: "Oracle / MySQL Documentation"
+    title: "MySQL 8.0 Reference Manual — SQL Statements"
+    url: "https://dev.mysql.com/doc/refman/8.0/en/sql-data-manipulation.html"
+  - author: "Microsoft Documentation"
+    title: "DELETE (Transact-SQL) — SQL Server"
+    url: "https://learn.microsoft.com/en-us/sql/t-sql/statements/delete-transact-sql"
+  - author: "PostgreSQL Documentation"
+    title: "PostgreSQL Documentation — SQL Commands"
+    url: "https://www.postgresql.org/docs/current/sql-commands.html"
+---
+
+# <center>DML — RESUMO</center>
+
+&emsp;&emsp;&emsp;Depois de atravessar a frota inteira — o caminhão de entrega (`***INSERT***`), o operário de duas pranchetas (`***UPDATE***`), o caminhão de coleta (`***DELETE***`) — e a prancheta do fiscal (`***SELECT***`), a série pede o inventário: uma aula que reúne **tudo o que cada doca aprendeu**, comando por comando, plataforma por plataforma.
+
+&emsp;&emsp;&emsp;A estrutura desta aula é nova: em vez de **uma aula por comando**, ela é organizada **uma seção por plataforma**. Nesta primeira parte, revisitamos **tudo o que o MySQL fez** — cada aula da série, filtrada pela parte MySQL, com definição, sintaxe e exemplo. As seções de SQL Server e PostgreSQL entram na mesma aula nas próximas adições, seguindo a mesma grade.
+
+&emsp;&emsp;&emsp;O mapa geral, antes de descer às prateleiras:
+
+| Comando | Classe | O que faz | Metáfora |
+|---|---|---|---|
+| `***INSERT***` | DML | adiciona linhas | o caminhão de entrega |
+| `***UPDATE***` | DML | altera valores de linhas existentes | o operário que reabre as caixas |
+| `***DELETE***` | DML | remove linhas | o caminhão de coleta |
+| `***SELECT***` | DQL | lê sem alterar nada | a prancheta do fiscal |
+
+&emsp;&emsp;&emsp;E a regra que atravessa toda a frota: **DML é transacional** — `***START TRANSACTION***`, conferir, `***COMMIT***` ou `***ROLLBACK***`. O que é estrutura (DDL) não volta; o que é dado pode voltar. Nenhum comando DML grande sai de mão sem o protocolo: contar o que vai ser tocado, ver as linhas, fazer backup, embalar em transação.
+
+***
+
+## MySQL
+
+&emsp;&emsp;&emsp;O MySQL é o **doméstico organizado** da frota: aceita `***ORDER BY*** + ***LIMIT***` no INSERT, no UPDATE e no DELETE — lote nativo em qualquer comando; apaga de **duas tabelas num comando só**; e impõe a restrição mais famosa da série, o `ERROR 1093` contra subquery na própria tabela do UPDATE.
+
+### INSERT — Inserindo Dados (aula base)
+
+&emsp;&emsp;&emsp;**Definição:** `***INSERT***` adiciona novas linhas à tabela. A forma profissional especifica as colunas (`***INSERT INTO*** t (colunas) ***VALUES*** (...)`) — auto-documentada e imune a mudanças de estrutura. A forma sem colunas é frágil: quebra se a tabela ganhar colunas. Colunas omitidas recebem o `***DEFAULT***` — e o `***NULL***` explícito sobrescreve o default, gravando NULL de verdade.
+
+&emsp;&emsp;&emsp;**Sintaxe:**
+
+```sql
+***INSERT INTO*** tabela (coluna1, coluna2, ...)
+***VALUES*** (valor1, valor2, ...),
+       (valorA, valorB, ...);   -- múltiplas linhas de uma vez
+```
+
+&emsp;&emsp;&emsp;**Exemplo:**
+
+```sql
+-- A forma recomendada, com três caixas de uma vez
+***INSERT INTO*** Livros (Livro, Autor, Sexo, Paginas, Editora, Valor, Estado, Ano)
+***VALUES***
+    ('Pessoas Efetivas',  'Eduardo Santos', 'M', 390, 'Beta', 78.00, 'RJ', 2018),
+    ('Hábitos Saudáveis', 'Eduardo Santos', 'M', 630, 'Beta', 150.00, 'RJ', 2019),
+    ('A Casa Marrom',     'Hermes Macedo',  'M', 250, 'Bubba', 60.00, 'MG', 2016);
+
+-- Saber o id gerado: a função de sessão
+***SELECT LAST_INSERT_ID***() ***AS*** id_gerado;
+```
+
+&emsp;&emsp;&emsp;**O que a aula base ensinou para o MySQL:** os `***VALUES***` aceitam literal, `***NULL***`, `***DEFAULT***`, expressão (`100 * 0.9`) e função (`***CONCAT***`, `***NOW***`); o id gerado por `AUTO_INCREMENT` se recupera com `***LAST_INSERT_ID***()` — por sessão, sem risco de concorrência; e o `***INSERT***` com FK violada trava com `ERROR 1452` — a integridade referencial protegendo o filho órfão. O remédio é sempre o mesmo: **pai primeiro, filho depois**.
+
+### INSERT com SELECT — Copiando Dados (aula complexa)
+
+&emsp;&emsp;&emsp;**Definição:** o `***INSERT ... SELECT***` transfere caixas entre prateleiras — backup, migração e resumo agregado. E a família da duplicata: quando a caixa já está na prateleira, o MySQL tem **três respostas** — ignorar, atualizar ou trocar tudo.
+
+&emsp;&emsp;&emsp;**Sintaxe:**
+
+```sql
+-- Copiar com filtro
+***INSERT INTO*** tabela_destino (colunas)
+***SELECT*** colunas ***FROM*** tabela_origem ***WHERE*** condicao;
+
+-- Ignorar duplicata (erro vira warning)
+***INSERT IGNORE INTO*** tabela (colunas) ***VALUES*** (...);
+
+-- Upsert: inserir ou atualizar
+***INSERT INTO*** tabela (colunas) ***VALUES*** (...)
+***ON DUPLICATE KEY UPDATE*** coluna = ***VALUES***(coluna);
+
+-- Troca completa: apaga a antiga e insere a nova
+***REPLACE INTO*** tabela (colunas) ***VALUES*** (...);
+```
+
+&emsp;&emsp;&emsp;**Exemplo:**
+
+```sql
+-- O padrão de ETL: copiar com agregação
+***CREATE TABLE*** Resumo_Editoras (
+    Editora     ***VARCHAR***(30),
+    Qtd_Livros  ***INT***,
+    Total_Valor ***DECIMAL***(10,2)
+);
+
+***INSERT INTO*** Resumo_Editoras (Editora, Qtd_Livros, Total_Valor)
+***SELECT*** Editora, ***COUNT***(*) ***AS*** qtd, ***SUM***(Valor) ***AS*** total
+***FROM*** Livros
+***WHERE*** Editora ***IS NOT NULL***
+***GROUP BY*** Editora;
+```
+
+&emsp;&emsp;&emsp;**O que a aula complexa ensinou para o MySQL:** o backup de estrutura é `***CREATE TABLE*** ... ***LIKE***`; o `***INSERT IGNORE***` transforma o `ERROR 1062` em warning; o `***ON DUPLICATE KEY UPDATE***` usa `***VALUES***(coluna)` para somar sobre o valor existente (`saldo = saldo + VALUES(saldo)`); e o `***REPLACE INTO***` é o primo perigoso — **apaga antes de inserir**, perde os campos não especificados e pode arrastar filhos pelo CASCADE. Em produção, REPLACE fica fora.
+
+### UPDATE — SET, WHERE, LIMIT (aula base)
+
+&emsp;&emsp;&emsp;**Definição:** `***UPDATE***` altera valores de linhas existentes. O `***SET***` aceita literal, expressão, função, `***NULL***` e `***DEFAULT***` — tudo que o `***VALUES***` do INSERT aceita. O comando mais perigoso do DML: sem `***WHERE***`, o operário reabre **todas as caixas**, sem reclamar.
+
+&emsp;&emsp;&emsp;**Sintaxe:**
+
+```sql
+***UPDATE*** tabela
+***SET*** coluna = expressao
+[***ORDER BY*** coluna] [***LIMIT*** n]   -- exclusivo do MySQL
+[***WHERE*** condicao];
+```
+
+&emsp;&emsp;&emsp;**Exemplo:**
+
+```sql
+-- O exclusivo do MySQL: lote com ordem
+***UPDATE*** Livros
+***SET*** Valor = Valor * 1.10
+***ORDER BY*** Valor ***ASC***
+***LIMIT*** 2;                       -- os 2 mais baratos recebem o aumento
+
+-- CASE no SET: aumentos diferentes por editora
+***UPDATE*** Livros
+***SET*** Valor = ***CASE***
+    ***WHEN*** Editora = 'Atlas' ***THEN*** Valor * 1.15
+    ***WHEN*** Editora = 'Beta'  ***THEN*** Valor * 1.10
+    ***ELSE*** Valor * 1.02
+***END***
+***WHERE*** Valor < 200;
+```
+
+&emsp;&emsp;&emsp;**O que a aula base ensinou para o MySQL:** o protocolo de segurança em cinco passos (`***COUNT***(*)` → `***SELECT***` → backup → transação → COMMIT/ROLLBACK) é inegociável; o feedback do cliente separa `Rows matched` de `Changed` — linha que "nada mudou" conta no primeiro, não no segundo; e o `ERROR 1093` proíbe subquery na própria tabela do UPDATE — a saída é a tabela derivada com alias.
+
+### UPDATE — FROM...JOIN (aula do JOIN)
+
+&emsp;&emsp;&emsp;**Definição:** atualizar usando dados de outra tabela. A gramática MySQL é única: `***UPDATE*** → ***JOIN*** → ***SET*** → ***WHERE***` — o `***JOIN***` vem logo depois do `***UPDATE***`, e o **alias é obrigatório**. E é o único dos três que atualiza **mais de uma tabela** no mesmo `***SET***`.
+
+&emsp;&emsp;&emsp;**Sintaxe:**
+
+```sql
+***UPDATE*** tabela_a ***AS*** a
+***INNER JOIN*** tabela_b ***AS*** b
+    ***ON*** a.chave = b.chave
+***SET*** a.coluna = expressao        -- e pode: b.coluna2 = ... no mesmo SET
+***WHERE*** filtro;
+```
+
+&emsp;&emsp;&emsp;**Exemplo:**
+
+```sql
+-- Salário baseado no departamento
+***UPDATE*** Funcionarios ***AS*** f
+***INNER JOIN*** Departamentos ***AS*** d
+    ***ON*** f.idDepartamento = d.idDepartamento
+***SET*** f.salario = f.salario * 1.10
+***WHERE*** d.nome = 'TI';
+
+-- Órfãos: localizar pelo LEFT JOIN sem par
+***UPDATE*** produto ***AS*** p
+***LEFT JOIN*** Promocao ***AS*** pr ***ON*** p.idProduto = pr.idProduto
+***SET*** p.status = 'SEM_PROMOCAO'
+***WHERE*** pr.idProduto ***IS NULL***;
+```
+
+&emsp;&emsp;&emsp;**O que a aula do JOIN ensinou para o MySQL:** quando a origem casar mais de uma linha para a mesma alvo, o MySQL **aplica as atualizações em sequência** — sem erro, sem aviso, com ordem que depende do plano de execução. Deduplicar a origem antes é o hábito seguro.
+
+### UPDATE — OPTION e OUTPUT (aula de auditoria)
+
+&emsp;&emsp;&emsp;**Definição:** o MySQL **não tem** `***OUTPUT***` nem `***OPTION***` — mas os dois problemas têm resposta própria. O recibo vem do feedback do cliente; a auditoria, do trio dentro de transação ou da trigger; os locks, do InnoDB que já trava linha a linha por padrão.
+
+&emsp;&emsp;&emsp;**Sintaxe e exemplo:**
+
+```sql
+-- O recibo do MySQL: o feedback do cliente
+***UPDATE*** Livros ***SET*** Valor = Valor * 1.10 ***WHERE*** Editora = 'Atlas';
+-- Query OK, 2 rows affected (0.01 sec)
+-- Rows matched: 2  Changed: 2  Warnings: 0
+-- (novo = antigo? conta em matched, NÃO em Changed)
+
+-- A auditoria manual: o trio dentro de transação
+***START TRANSACTION***;
+***CREATE TEMPORARY TABLE*** snapshot_antes ***AS***
+    ***SELECT*** IdLivro, Valor ***FROM*** Livros ***WHERE*** Editora = 'Atlas';
+***UPDATE*** Livros ***SET*** Valor = Valor * 1.10 ***WHERE*** Editora = 'Atlas';
+***SELECT*** a.IdLivro, a.Valor ***AS*** PrecoAntigo, l.Valor ***AS*** PrecoNovo
+***FROM*** snapshot_antes a ***JOIN*** Livros l ***ON*** l.IdLivro = a.IdLivro;
+***COMMIT***;
+-- Em produção: trigger de auditoria gravando OLD e NEW
+
+-- Travada de tabela, quando precisar
+***LOCK TABLES*** Livros ***WRITE***;
+***UPDATE*** Livros ***SET*** Valor = Valor * 1.10 ***WHERE*** Ativo = 1;
+***UNLOCK TABLES***;
+```
+
+### DELETE — WHERE com Operadores (aula base)
+
+&emsp;&emsp;&emsp;**Definição:** `***DELETE***` remove linhas — e o `***WHERE***` é o endereço da coleta. Sem `***WHERE***`, o caminhão leva o armazém inteiro. O comando é transacional (InnoDB), dispara gatilhos e respeita FK — e o `***TRUNCATE***`, seu primo DDL, não é DELETE disfarçado: sem WHERE, sem gatilho, sem ROLLBACK, com o contador de `AUTO_INCREMENT` zerado.
+
+&emsp;&emsp;&emsp;**Sintaxe:**
+
+```sql
+***DELETE FROM*** tabela ***WHERE*** condicao;
+
+-- O protocolo: contar, ver, backup, transação, apagar, conferir
+***SELECT COUNT***(*) ***FROM*** Livros ***WHERE*** Editora = 'Atlas';
+***CREATE TABLE*** Livros_removidos ***AS*** ***SELECT*** * ***FROM*** Livros ***WHERE*** Editora = 'Atlas';
+***START TRANSACTION***;
+***DELETE FROM*** Livros ***WHERE*** Editora = 'Atlas';
+***COMMIT***;   -- ou ***ROLLBACK***;
+```
+
+&emsp;&emsp;&emsp;**O que a aula base ensinou para o MySQL:** o pai com filhos resiste — `ERROR 1451` ("Cannot delete or update a parent row"); e o `***TRUNCATE TABLE***` com FK apontando para ele **nem roda** — `ERROR 1701`. A FK bloqueia antes de qualquer coleta errada.
+
+### DELETE — IN, BETWEEN, LIKE, IS NULL, NOT (aula da rede fina)
+
+&emsp;&emsp;&emsp;**Definição:** a rede fina do DELETE: `***IN***` (lista), `***BETWEEN***` (intervalo fechado nas duas pontas), `***LIKE***` (padrões com `%` e `_`), `***IS NULL***` (o lote sem etiqueta) e a combinação com `***AND***`/`***OR***` — onde `***AND***` vence `***OR***` sem parênteses.
+
+&emsp;&emsp;&emsp;**Sintaxe e exemplo:**
+
+```sql
+***DELETE FROM*** Livros ***WHERE*** Editora ***IN*** ('Bubba', 'Larson', 'Insignia');
+***DELETE FROM*** Livros ***WHERE*** Ano ***BETWEEN*** 2016 ***AND*** 2018;   -- inclusivo
+***DELETE FROM*** Livros ***WHERE*** Livro ***LIKE*** 'C%';             -- começa com C
+***DELETE FROM*** Livros ***WHERE*** Editora ***IS NULL***;             -- = NULL nunca funciona
+***DELETE FROM*** Livros
+***WHERE*** (Editora = 'Atlas' ***AND*** Valor > 100)
+   ***OR*** (Editora = 'Beta');                             -- parênteses são contrato
+```
+
+&emsp;&emsp;&emsp;**A pegadinha-mor:** um único `***NULL***` na lista do `***NOT IN***` zera a coleta inteira — `Editora ***NOT IN*** ('Atlas', 'Beta', NULL)` equivale a uma cadeia com `Editora <> NULL`, sempre UNKNOWN. A correção: filtrar o NULL da lista (`***WHERE*** Editora ***IS NOT NULL***` na subquery) ou trocar por `***NOT EXISTS***`.
+
+### DELETE — TOP e JOIN (aula de lote e vínculo)
+
+&emsp;&emsp;&emsp;**Definição:** o MySQL é o **único dos três** com lote nativo no DELETE: `***ORDER BY*** + ***LIMIT***` define quais N linhas saem. Sem o `***ORDER BY***`, o `***LIMIT***` é loteria. E é o único com o **multi-table DELETE**: duas tabelas num comando.
+
+&emsp;&emsp;&emsp;**Sintaxe e exemplo:**
+
+```sql
+-- Lote nativo: os 2 livros mais baratos
+***DELETE FROM*** Livros
+***ORDER BY*** Valor ***ASC***
+***LIMIT*** 2;
+
+-- Coleta pelo vínculo: itens de vendas canceladas
+***DELETE*** iv
+***FROM*** item_venda ***AS*** iv
+***INNER JOIN*** venda ***AS*** v ***ON*** iv.idvenda = v.idvenda
+***WHERE*** v.Status = 'CANCELADA';
+
+-- Órfãos: sem par no LEFT JOIN
+***DELETE*** iv
+***FROM*** item_venda ***AS*** iv
+***LEFT JOIN*** venda ***AS*** v ***ON*** iv.idvenda = v.idvenda
+***WHERE*** v.idvenda ***IS NULL***;
+
+-- O exclusivo: duas tabelas num comando
+***DELETE*** v, iv
+***FROM*** venda ***AS*** v
+***INNER JOIN*** item_venda ***AS*** iv ***ON*** iv.idvenda = v.idvenda
+***WHERE*** v.Status = 'CANCELADA';
+-- Poder e perigo: 1:N derruba pai e filhos de uma vez
+```
+
+### O MySQL de bolso
+
+&emsp;&emsp;&emsp;O inventário das exclusividades que só o MySQL tem — e que a próxima seção vai contrastar com as outras duas docas:
+
+| Recurso | Onde apareceu | Grafia |
+|---|---|---|
+| Lote nativo no INSERT/UPDATE/DELETE | as três aulas da frota | `***ORDER BY*** ... ***LIMIT*** n` |
+| Apagar/atualizar duas tabelas num comando | DELETE e UPDATE com JOIN | `***DELETE*** v, iv ***FROM*** ...` / `***SET***` múltiplo |
+| Upsert fragmentado em três comandos | INSERT complexo | `***INSERT IGNORE***` / `***ON DUPLICATE KEY UPDATE***` / `***REPLACE INTO***` |
+| Recibo do id gerado | INSERT e UPDATE base | `***LAST_INSERT_ID***()` (por sessão) |
+| Subquery na própria tabela | UPDATE base e JOIN | proibida — `ERROR 1093`, tabela derivada é a saída |
+| NULL do NOT IN | DELETE rede fina | zera o filtro — `***NOT EXISTS***` é o juiz |
+| Feedback de duas contagens | UPDATE OUTPUT/OPTION | `Rows matched` vs `Changed` |
+| TRUNCATE com FK | DELETE base | nem roda — `ERROR 1701` |
+| IFNULL | UPDATE base | `***IFNULL***(col, valor)` — o padrão SQL é `***COALESCE***` |
+
+---
+
+## SQL Server
+
+&emsp;&emsp;&emsp;O SQL Server é o **burocrático e documentado** da frota: exige o ritual do `***GO***` entre lotes, prefere os documentos de descoberta antes de qualquer comando, e é o único com `***OUTPUT***` e `***OPTION***` — o recibo completo (DELETED + INSERTED) e o plano de voo sob controle do operário. O `***TOP***` existe, mas com a armadilha de sempre: sem `***ORDER BY***`, é loteria.
+
+### INSERT — Inserindo Dados (aula base)
+
+&emsp;&emsp;&emsp;**Definição:** `***INSERT***` adiciona linhas com a mesma gramática dos outros: colunas explícitas (a forma profissional), colunas em ordem diferente, múltiplas tuplas de uma vez. A doca tem o ritual próprio: `***USE***` o banco, `***GO***` entre lotes, e os "três rituais de descoberta" antes de inserir — saber onde você está.
+
+&emsp;&emsp;&emsp;**Sintaxe:**
+
+```sql
+***USE*** livraria;
+***GO***
+
+***INSERT INTO*** dbo.tabela (coluna1, coluna2, ...)
+***VALUES***
+    (valor1, valor2, ...),
+    (valorA, valorB, ...);
+***GO***
+```
+
+&emsp;&emsp;&emsp;**Exemplo:**
+
+```sql
+-- A forma recomendada, com múltiplas linhas
+***INSERT INTO*** dbo.Cliente (Id, Nome, Email)
+***VALUES***
+    (1, 'João Silva', 'joao@email.com'),
+    (2, 'Maria Santos', 'maria@email.com'),
+    (3, 'José Oliveira', 'jose@email.com');
+***GO***
+
+-- O id gerado por IDENTITY: a função de escopo
+***SELECT*** SCOPE_IDENTITY() ***AS*** id_gerado;
+***GO***
+```
+
+&emsp;&emsp;&emsp;**O que a aula base ensinou para o SQL Server:** a coluna `***IDENTITY***(1, 1)` é a resposta do T-SQL ao `AUTO_INCREMENT`; o id gerado se recupera com `***SCOPE_IDENTITY***()` — pelo escopo, não pela sessão inteira; a Forma 2 (sem colunas) é o convite ao `Msg 213` ("number of supplied values does not match table definition") e o texto estourado dispara o `Msg 2628`. E o INSERT é DML: `***BEGIN***`...`***ROLLBACK***` desfaz. Os documentos de descoberta (`***sys.databases***`, `***DB_NAME***()`, `INFORMATION_SCHEMA.COLUMNS`) vêm antes do baú.
+
+### INSERT com SELECT — Copiando Dados (aula complexa)
+
+&emsp;&emsp;&emsp;**Definição:** o `***INSERT ... SELECT***` copia para tabela existente; o `***SELECT ... INTO***` cria a tabela de destino **na hora** — o equivalente prático do `CREATE TABLE LIKE`. Para a duplicata, o T-SQL não tem IGNORE nem REPLACE: tudo passa pelo `***MERGE***`, o juiz dos dois casos.
+
+&emsp;&emsp;&emsp;**Sintaxe:**
+
+```sql
+-- Copiar para tabela existente
+***INSERT INTO*** dbo.destino (colunas)
+***SELECT*** colunas ***FROM*** dbo.origem ***WHERE*** condicao;
+
+-- Criar a tabela e copiar num comando só
+***SELECT*** colunas
+***INTO*** dbo.destino
+***FROM*** dbo.origem ***WHERE*** condicao;
+
+-- Upsert: o MERGE decide os dois casos
+***MERGE INTO*** dbo.destino ***AS*** destino
+***USING*** (***VALUES*** (...)) ***AS*** origem (colunas)
+***ON*** destino.chave = origem.chave
+***WHEN MATCHED THEN***
+    ***UPDATE SET*** destino.coluna = origem.coluna
+***WHEN NOT MATCHED THEN***
+    ***INSERT*** (colunas) ***VALUES*** (origem.colunas);
+```
+
+&emsp;&emsp;&emsp;**Exemplo:**
+
+```sql
+-- O padrão de ETL: copiar com agregação
+***CREATE TABLE*** dbo.Resumo_Editoras (
+    Editora     ***VARCHAR***(30),
+    Qtd_Livros  ***INT***,
+    Total_Valor ***DECIMAL***(10,2)
+);
+
+***INSERT INTO*** dbo.Resumo_Editoras (Editora, Qtd_Livros, Total_Valor)
+***SELECT*** Editora, ***COUNT***(*) ***AS*** qtd, ***SUM***(Valor) ***AS*** total
+***FROM*** dbo.Livros
+***WHERE*** Editora ***IS NOT NULL***
+***GROUP BY*** Editora;
+
+***SELECT*** * ***FROM*** dbo.Resumo_Editoras;
+***GO***
+```
+
+&emsp;&emsp;&emsp;**O que a aula complexa ensinou para o SQL Server:** o `***MERGE***` centraliza o que o MySQL fragmenta em três comandos — `***WHEN MATCHED THEN UPDATE***` e `***WHEN NOT MATCHED THEN INSERT***` no mesmo comando, casando pela cláusula `***ON***`; o recibo do id gerado é `***OUTPUT inserted.id***`; e a FK violada trava com `Msg 547` — o pai precisa existir antes do filho. A tabela de duplicata no T-SQL: `Msg 2627`.
+
+### UPDATE — SET, WHERE, TOP (aula base)
+
+&emsp;&emsp;&emsp;**Definição:** `***UPDATE***` altera valores de linhas existentes — e o detalhe que engana quem vem do MySQL: o `***SET***` vem **antes** do `***FROM***`. Para limitar o lote, o T-SQL não tem LIMIT: usa `***TOP***` — mas só com `***ORDER BY***` numa subquery, senão o corte é aleatório.
+
+&emsp;&emsp;&emsp;**Sintaxe:**
+
+```sql
+***UPDATE*** dbo.tabela
+***SET*** coluna = expressao
+***WHERE*** condicao;
+***GO***
+```
+
+&emsp;&emsp;&emsp;**Exemplo:**
+
+```sql
+-- Lote: os 2 livros mais baratos recebem o aumento
+***UPDATE*** dbo.Livros
+***SET*** Valor = Valor * 1.10
+***WHERE*** id ***IN*** (
+    ***SELECT TOP***(2) id
+    ***FROM*** dbo.Livros
+    ***ORDER BY*** Valor ***ASC***
+);
+***GO***
+
+-- CASE no SET: aumentos diferentes por editora
+***UPDATE*** dbo.Livros
+***SET*** Valor = ***CASE***
+    ***WHEN*** Editora = 'Atlas' ***THEN*** Valor * 1.15
+    ***WHEN*** Editora = 'Beta'  ***THEN*** Valor * 1.10
+    ELSE Valor * 1.02
+***END***
+***WHERE*** Valor < 200;
+***GO***
+
+-- Preenche NULLs (o IFNULL daqui é ISNULL)
+***UPDATE*** dbo.Livros
+***SET*** Editora = ***ISNULL***(Editora, 'Sem editora')
+***WHERE*** Editora ***IS NULL***;
+***GO***
+```
+
+&emsp;&emsp;&emsp;**O que a aula base ensinou para o SQL Server:** o protocolo de segurança é o mesmo ritual (`***SELECT COUNT***` → ver → `***SELECT ... INTO***` como backup → `***BEGIN TRANSACTION***` → COMMIT/ROLLBACK); o `GO` separa os lotes — e dentro da transação, o `GO` pode quebrá-la, cuidado fino; o recibo vem do `***OUTPUT inserted/deleted***`; os erros da doca: `Msg 8152` (texto estourado) e `Msg 547` (FK violada).
+
+### UPDATE — FROM...JOIN (aula do JOIN)
+
+&emsp;&emsp;&emsp;**Definição:** atualizar com dados de outra tabela — com a ordem **invertida** que derruba quem vem do MySQL: `***UPDATE*** → ***SET*** → ***FROM*** → ***JOIN*** → ***WHERE***`. O alias no UPDATE e a coluna no SET, sempre qualificados.
+
+&emsp;&emsp;&emsp;**Sintaxe:**
+
+```sql
+***UPDATE*** alias_alvo
+***SET*** alias_alvo.coluna = expressao
+***FROM*** dbo.tabela_alvo ***AS*** alias_alvo
+***INNER JOIN*** dbo.tabela_ref ***AS*** alias_ref
+    ***ON*** alias_alvo.chave = alias_ref.chave
+***WHERE*** filtro;
+```
+
+&emsp;&emsp;&emsp;**Exemplo:**
+
+```sql
+-- Salário baseado no departamento
+***UPDATE*** f
+***SET*** f.salario = f.salario * 1.10
+***FROM*** dbo.Funcionarios ***AS*** f
+***INNER JOIN*** dbo.Departamentos ***AS*** d
+    ***ON*** f.idDepartamento = d.idDepartamento
+***WHERE*** d.nome = 'TI';
+***GO***
+
+-- Órfãos: o LEFT JOIN sem par marca quem não tem pai
+***UPDATE*** Cliente
+***SET*** Cliente.Status = 'SEM_VENDAS'
+***FROM*** dbo.Cliente
+***LEFT JOIN*** dbo.Venda
+    ***ON*** Cliente.IDCliente = Venda.IDCliente
+***WHERE*** Venda.IDCliente ***IS NULL***;
+***GO***
+```
+
+&emsp;&emsp;&emsp;**O que a aula do JOIN ensinou para o SQL Server:** quando a origem casar mais de uma linha para a mesma alvo, o T-SQL **atualiza com um dos valores sem avisar qual** — o espelho do erro 21000 do PostgreSQL, aqui sem erro nenhum. Deduplicar a origem antes é o hábito seguro. E as dicas de JOIN (`***OPTION (LOOP/MERGE/HASH JOIN)***`) entram aqui como sugestão ao otimizador — nunca como regra.
+
+### UPDATE — OPTION e OUTPUT (aula de auditoria)
+
+&emsp;&emsp;&emsp;**Definição:** aqui a doca é a protagonista: as duas cláusulas são exclusivas do T-SQL. O `***OUTPUT***` é o recibo completo — `***DELETED***` mostra o antes, `***INSERTED***` o depois, e a diferença entre os dois é auditoria instantânea. O `***OPTION***` é o plano de voo — locks e hints de plano, sempre com evidência antes.
+
+&emsp;&emsp;&emsp;**Sintaxe:**
+
+```sql
+-- O recibo: antes e depois na mesma execução
+***UPDATE*** dbo.tabela
+***SET*** coluna = expressao
+***OUTPUT***
+    ***DELETED***.coluna  ***AS*** ValorAntigo,
+    ***INSERTED***.coluna ***AS*** ValorNovo,
+    ***INSERTED***.coluna - ***DELETED***.coluna ***AS*** Diferenca
+***WHERE*** filtro;
+
+-- O recibo em tabela: OUTPUT INTO
+***UPDATE*** dbo.tabela
+***SET*** coluna = expressao
+***OUTPUT***
+    ***DELETED***.Id, ***DELETED***.coluna, ***INSERTED***.coluna
+***INTO*** Log_Tabela (Id, ValorAntigo, ValorNovo)
+***WHERE*** filtro;
+
+-- O plano de voo: locks e hints no fim da instrução
+***UPDATE*** dbo.tabela
+***SET*** coluna = expressao
+***FROM*** dbo.tabela ***WITH*** (***TABLOCK***)
+***WHERE*** filtro;
+
+***UPDATE*** dbo.tabela
+***SET*** coluna = expressao
+***WHERE*** filtro
+***OPTION*** (***ROWLOCK***);
+```
+
+&emsp;&emsp;&emsp;**Exemplo:**
+
+```sql
+-- O recibo cruzando as duas tabelas virtuais
+***UPDATE*** Produto
+***SET*** Preco = Preco * 1.10
+***OUTPUT***
+    ***DELETED***.Preco  ***AS*** PrecoAntigo,
+    ***INSERTED***.Preco ***AS*** PrecoNovo,
+    ***INSERTED***.Preco - ***DELETED***.Preco ***AS*** Diferenca
+***WHERE*** Ativo = 1;
+***GO***
+
+-- O log: DataAlteracao e Usuario ficam nos DEFAULT da tabela de log
+***CREATE TABLE*** ProdutoLog (
+    IdLog         ***INT IDENTITY***(1, 1) PRIMARY ***KEY***,
+    IdProduto     ***INT***,
+    PrecoAntigo   ***DECIMAL***(10, 2),
+    PrecoNovo     ***DECIMAL***(10, 2),
+    DataAlteracao ***DATETIME DEFAULT GETDATE***(),
+    Usuario       ***SYSNAME DEFAULT SUSER_NAME***()
+);
+***GO***
+
+-- MASSA: uma travada só vale acima de metade da tabela
+***UPDATE*** Produto
+***SET*** Preco = Preco * 1.10
+***FROM*** Produto ***WITH*** (***TABLOCK***)
+***WHERE*** Ativo = 1;
+***GO***
+```
+
+&emsp;&emsp;&emsp;**O que a aula de auditoria ensinou para o SQL Server:** no `***OUTPUT***`, o `***UPDATE***` expõe as duas tabelas virtuais ao mesmo tempo (no `***INSERT***` só INSERTED, no `***DELETE***` só DELETED); as colunas `DataAlteracao` e `Usuario` **não passam pelo OUTPUT** — os DEFAULT do log preenchem sozinho; nos locks, `***ROWLOCK***` para pontual, `***TABLOCK***` só acima de metade da tabela, `***PAGLOCK***` o meio-termo; o `***NOLOCK***` é **vetado em produção**; nos hints de plano, `***HASH JOIN***` para grande sem índice, `***MERGE JOIN***` para entradas ordenadas, `***LOOP JOIN***` para externa pequena e interna indexada, `***FORCE ORDER***` quando o otimizador reordena errado, `***FAST n***` para interfaces paginadas. E a cautela da doca: **dica congelada é decisão que envelhece** — só com evidência, e revisão periódica.
+
+### DELETE — WHERE com Operadores (aula base)
+
+&emsp;&emsp;&emsp;**Definição:** `***DELETE***` remove linhas com o `***WHERE***` como endereço da coleta. Sem `***WHERE***`, o caminhão leva o armazém inteiro. O protocolo do T-SQL: descobrir (`***SELECT*** *`), provar (`***SELECT COUNT***`), remover — com o `***SELECT ... INTO***` como backup antes.
+
+&emsp;&emsp;&emsp;**Sintaxe:**
+
+```sql
+-- A. Ver o que vai sair
+***SELECT*** * ***FROM*** dbo.Produto ***WHERE*** Estoque = 0;
+***GO***
+
+-- B. Contar (o DELETE devolve a contagem — compare depois)
+***SELECT COUNT***(*) ***AS*** alvo ***FROM*** dbo.Produto ***WHERE*** Estoque = 0;
+***GO***
+
+-- C. Backup + transação + DELETE
+***SELECT*** * ***INTO*** dbo.Produto_removidos ***FROM*** dbo.Produto ***WHERE*** Estoque = 0;
+***GO***
+***BEGIN TRANSACTION***;
+***DELETE FROM*** dbo.Produto ***WHERE*** Estoque = 0;
+***GO***
+-- Conferiu? COMMIT. Desconfiou? ROLLBACK.
+```
+
+&emsp;&emsp;&emsp;**O que a aula base ensinou para o SQL Server:** o pai com filhos resiste — `Msg 547` no DELETE; e o `***TRUNCATE TABLE***` com FK apontando para ele **falha** — `Msg 4712`. Diferença fina da doca: o TRUNCATE aqui **é transacional** (o ROLLBACK desfaz), mas o comando exige permissão de `***ALTER***` — mais poder, mais risco.
+
+### DELETE — IN, BETWEEN, LIKE, IS NULL, NOT (aula da rede fina)
+
+&emsp;&emsp;&emsp;**Definição:** os quatro operadores funcionam igual às outras docas — com dois acrescentos típicos do T-SQL: os **colchetes** no LIKE (`[ABC]`, `[^A-M]`), exclusivos daqui, e o `***OUTPUT deleted.*` como recibo da coleta.
+
+&emsp;&emsp;&emsp;**Sintaxe e exemplo:**
+
+```sql
+***USE*** Livraria;
+***GO***
+
+***DELETE FROM*** dbo.Livros
+***WHERE*** Editora ***IN*** (N'Bubba', N'Larson', N'Insignia');
+***GO***
+
+***DELETE FROM*** dbo.Livros
+***WHERE*** Ano ***BETWEEN*** 2016 ***AND*** 2018;   -- inclusivo nas 2 pontas
+***GO***
+
+***DELETE FROM*** dbo.Livros
+***WHERE*** Livro ***LIKE*** N'[CAH]%';          -- colchetes: exclusivo do T-SQL
+***GO***
+
+***DELETE FROM*** dbo.Livros
+***WHERE*** Livro ***LIKE*** N'[^A-M]%';         -- FORA da faixa A-M
+***GO***
+
+***DELETE FROM*** dbo.Livros
+***WHERE*** Editora ***IS NULL***;
+***GO***
+
+-- O recibo da coleta
+***DELETE FROM*** dbo.Livros
+***OUTPUT*** deleted.Livro, deleted.Editora, deleted.Valor
+***WHERE*** Editora ***IS NULL***;
+***GO***
+```
+
+&emsp;&emsp;&emsp;**A pegadinha-mor continua viva:** `***NOT IN***` com `***NULL***` na lista apaga **zero linhas**, silenciosamente — e no T-SQL a leitura suja do `***NOLOCK***` é o perigo próprio da doca. O `***NOT EXISTS***` é o juiz NULL-safe nos três.
+
+### DELETE — TOP e JOIN (aula de lote e vínculo)
+
+&emsp;&emsp;&emsp;**Definição:** o `***DELETE TOP (n)***` do T-SQL **compila e executa apagando linhas aleatórias** — a armadilha compilável da série. O padrão de mercado é a CTE: `***SELECT TOP (n) ... ORDER BY ...***` com a chave, e o `***DELETE FROM***` na CTE. Para o vínculo, a mesma sintaxe invertida do UPDATE: `***DELETE*** alias ***FROM*** ... ***JOIN***`.
+
+&emsp;&emsp;&emsp;**Sintaxe e exemplo:**
+
+```sql
+-- A ARMADILHA: compila, executa, apaga 5 linhas aleatórias
+-- ***DELETE TOP*** (5) ***FROM*** dbo.Produto;
+
+-- O padrão correto: CTE com TOP ordenado (precisa da PK!)
+***WITH*** Alvo ***AS*** (
+    ***SELECT TOP*** (5) IDPROD, NOMEPROD
+    ***FROM*** dbo.Produto
+    ***ORDER BY*** PRECO ***ASC***
+)
+***DELETE FROM*** Alvo;
+
+-- Coleta pelo vínculo
+***DELETE*** iv
+***FROM*** dbo.item_venda ***AS*** iv
+***LEFT JOIN*** dbo.venda ***AS*** v
+    ***ON*** iv.IDVENDA = v.IDVENDA
+***WHERE*** v.IDVENDA ***IS NULL***;
+***GO***
+```
+
+&emsp;&emsp;&emsp;**O que a aula de lote ensinou para o SQL Server:** a CTE no DELETE precisa **trazer a PK** — sem chave, o DELETE não sabe o que apagar — e não pode ter DISTINCT nem GROUP BY; o `***OUTPUT***` funciona mesmo com o JOIN na frente; e o lote grande pede transações curtas com COMMIT por bloco — 1 milhão de linhas de uma vez trava o log.
+
+### O SQL Server de bolso
+
+&emsp;&emsp;&emsp;O inventário das exclusividades da doca — e o que a próxima seção vai contrastar com o PostgreSQL:
+
+| Recurso | Onde apareceu | Grafia |
+|---|---|---|
+| Recibo completo do DML | INSERT, UPDATE e DELETE | `***OUTPUT*** inserted.* / deleted.*` (as duas tabelas virtuais no UPDATE) |
+| Gravar o recibo em tabela | UPDATE OUTPUT/OPTION | `***OUTPUT INTO***` |
+| Plano de voo sob comando | UPDATE OUTPUT/OPTION | `***OPTION*** (ROWLOCK/TABLOCK/PAGLOCK, HASH/MERGE/LOOP JOIN, FORCE ORDER, FAST n)` |
+| Lote no DML | UPDATE e DELETE | `***TOP*** (n)` — **sempre** com ORDER BY numa subquery/CTE |
+| Cria tabela e copia | INSERT complexo | `***SELECT ... INTO***` |
+| Upsert centralizado | INSERT complexo | `***MERGE***` (WHEN MATCHED / WHEN NOT MATCHED) |
+| Recibo do id gerado | INSERT base | `***SCOPE_IDENTITY***()` (por escopo) |
+| Colchetes no LIKE | DELETE rede fina | `[ABC]`, `[^A-M]` — exclusivos |
+| Subquery na própria tabela | UPDATE base | **livre** — sem o ERROR 1093 |
+| Origem com múltiplos pares | UPDATE JOIN | valor imprevisível, **sem erro** |
+| TRUNCATE transacional | DELETE base | ROLLBACK desfaz — mas exige permissão ALTER; com FK falha (Msg 4712) |
+| ISNULL | UPDATE base | `***ISNULL***(col, valor)` — o padrão SQL é `***COALESCE***` |
+| Ritual de lote | todas as aulas | `***GO***` entre comandos; `N'...'` para strings |
+| Hierarquia | todas as aulas | Servidor → banco → schema |
+
+---
+
+## PostgreSQL
+
+&emsp;&emsp;&emsp;O PostgreSQL é o **elegante da frota**: o único com o `***RETURNING***` nativo — o recibo embutido em INSERT, UPDATE e DELETE; o único com `***ILIKE***` e regex de verdade no WHERE; e o que resolve locks por arquitetura (MVCC) em vez de dica. A desvantagem é declarada: **não tem TOP nem LIMIT** no UPDATE nem no DELETE — o lote sai por `***ctid***` ou CTE — e o planejador **recusa hints** por decisão filosófica.
+
+### INSERT — Inserindo Dados (aula base)
+
+&emsp;&emsp;&emsp;**Definição:** `***INSERT***` adiciona linhas seguindo o padrão SQL, em `snake_case`. O tempero da doca: o `***RETURNING***` devolve as linhas inseridas **na própria execução** — a nota fiscal junto com a caixa. Colunas omitidas recebem o `***DEFAULT***`; o `***NULL***` explícito sobrescreve o default.
+
+&emsp;&emsp;&emsp;**Sintaxe:**
+
+```sql
+***INSERT INTO*** tabela (coluna1, coluna2, ...)
+***VALUES***
+    (valor1, valor2, ...),
+    (valorA, valorB, ...)
+[***RETURNING*** colunas];
+```
+
+&emsp;&emsp;&emsp;**Exemplo:**
+
+```sql
+-- Múltiplas linhas, com o recibo embutido
+***INSERT INTO*** livros (titulo, autor, valor)
+***VALUES***
+    ('Dom Casmurro', 'Machado de Assis', 39.90),
+    ('O Cortiço', 'Aluísio Azevedo', 29.90)
+***RETURNING*** id, titulo;
+
+-- O id gerado pela sequence: a nota fiscal
+***INSERT INTO*** livros (titulo, autor, valor)
+***VALUES*** ('Iracema', 'José de Alencar', 24.90)
+***RETURNING*** id;
+
+-- NULL explícito e DEFAULT explícito
+***INSERT INTO*** livros (titulo, autor, paginas)
+***VALUES*** ('Livro Misterioso', 'Autor Desconhecido', ***NULL***);
+
+***INSERT INTO*** clientes (nome, email, saldo, ativo)
+***VALUES*** ('Ana', 'ana@email.com', ***DEFAULT***, ***DEFAULT***);
+```
+
+&emsp;&emsp;&emsp;**O que a aula base ensinou para o PostgreSQL:** a coluna `***serial***` (ou `***GENERATED***`) preenche o id sozinha — e o `***RETURNING***` entrega, dispensando um segundo comando; o INSERT é transacional (`***BEGIN***`...`***ROLLBACK***` — "as caixas voltam para o caminhão"); a FK violada dispara `***23503***` (*foreign_key_violation*) — pai primeiro, filho depois; e a verificação da doca usa o `\d` do psql, que mostra estrutura, defaults e índices num comando só.
+
+### INSERT com SELECT — Copiando Dados (aula complexa)
+
+&emsp;&emsp;&emsp;**Definição:** o `***INSERT ... SELECT***` copia entre tabelas, e o `***CREATE TABLE (LIKE ... INCLUDING ALL)***` cria o backup com estrutura completa — defaults, constraints e índices. Para a duplicata, a doca é a mais elegante: **uma única cláusula**, `***ON CONFLICT***`, resolve ignorar e atualizar. E não existe `***REPLACE***` — por decisão filosófica.
+
+&emsp;&emsp;&emsp;**Sintaxe:**
+
+```sql
+-- Backup com estrutura completa
+***CREATE TABLE*** destino (***LIKE*** origem ***INCLUDING ALL***);
+
+-- Copiar com filtro
+***INSERT INTO*** destino (colunas)
+***SELECT*** colunas ***FROM*** origem ***WHERE*** condicao;
+
+-- Ignorar duplicata
+***INSERT INTO*** tabela (colunas) ***VALUES*** (...)
+***ON CONFLICT*** (chave) ***DO NOTHING***;
+
+-- Upsert: inserir ou atualizar
+***INSERT INTO*** tabela (colunas) ***VALUES*** (...)
+***ON CONFLICT*** (chave) ***DO UPDATE SET***
+    coluna = ***EXCLUDED***.coluna,
+    saldo = tabela.saldo + ***EXCLUDED***.saldo;
+```
+
+&emsp;&emsp;&emsp;**Exemplo:**
+
+```sql
+-- O padrão de ETL: copiar com agregação
+***CREATE TABLE*** resumo_editoras (
+    editora     ***VARCHAR***(30),
+    qtd_livros  ***INT***,
+    total_valor ***NUMERIC***(10,2)
+);
+
+***INSERT INTO*** resumo_editoras (editora, qtd_livros, total_valor)
+***SELECT*** editora, ***COUNT***(*) ***AS*** qtd, ***SUM***(valor) ***AS*** total
+***FROM*** livros
+***WHERE*** editora ***IS NOT NULL***
+***GROUP BY*** editora;
+
+***SELECT*** * ***FROM*** resumo_editoras ***ORDER BY*** editora;
+```
+
+&emsp;&emsp;&emsp;**O que a aula complexa ensinou para o PostgreSQL:** o `***ON CONFLICT***` concentra os dois comportamentos que o MySQL fragmenta em três comandos — `***DO NOTHING***` (o INSERT IGNORE daqui) e `***DO UPDATE SET***` (o upsert); o pseudotabela `***EXCLUDED***` contém a linha que o INSERT tentou inserir — o equivalente do `***VALUES***(coluna)` do MySQL, com nome próprio; e o `***REPLACE INTO***` não existe porque apagar e reinserir (perdendo campos e disparando CASCADE) merece ser explícito — um `***DELETE***` + `***INSERT***` claros. O feedback da doca: `INSERT 0 1` quando inseriu, `INSERT 0 0` quando ignorou.
+
+### UPDATE — SET, WHERE, FROM (aula base)
+
+&emsp;&emsp;&emsp;**Definição:** `***UPDATE***` altera valores seguindo o padrão SQL. O JOIN entra na cláusula `***FROM***` — mais próximo do T-SQL que do MySQL. A doca é generosa: subquery na própria tabela é **livre** — nada de erro 1093. E o lote sem LIMIT sai pela chave física, o `***ctid***`.
+
+&emsp;&emsp;&emsp;**Sintaxe:**
+
+```sql
+***UPDATE*** tabela
+***SET*** coluna = expressao
+[***FROM*** outra_tabela]
+[***WHERE*** condicao]
+[***RETURNING*** colunas];
+```
+
+&emsp;&emsp;&emsp;**Exemplo:**
+
+```sql
+-- O aumento, com o recibo
+***UPDATE*** livros
+***SET*** valor = valor * 1.10
+***WHERE*** editora = 'beta'
+***RETURNING*** id, titulo, valor;
+
+-- Lote: os 2 mais baratos, estilo PostgreSQL
+***UPDATE*** livros
+***SET*** valor = valor * 1.10
+***WHERE*** ctid ***IN*** (
+    ***SELECT*** ctid ***FROM*** livros ***ORDER BY*** valor ***ASC*** ***LIMIT*** 2
+);
+
+-- COALESCE (o padrão SQL — aceito nos três) e CASE
+***UPDATE*** livros
+***SET*** editora = ***COALESCE***(editora, 'Sem editora')
+***WHERE*** editora ***IS NULL***;
+
+-- Subquery na própria tabela: LIVRE, sem tabela derivada
+***UPDATE*** funcionarios
+***SET*** salario = (***SELECT AVG***(salario) ***FROM*** funcionarios f2 ***WHERE*** f2.departamento = 'TI')
+***WHERE*** id_funcionario = 1;
+```
+
+&emsp;&emsp;&emsp;**O que a aula base ensinou para o PostgreSQL:** o UPDATE adquire lock `***ROW EXCLUSIVE***` — muito mais leve que o `***ACCESS EXCLUSIVE***` do TRUNCATE: outras sessões seguem lendo e alterando **outras linhas**; e o MVCC marca as linhas como mortas — o espaço só volta com o `***VACUUM***`. Em tabelas com milhões de remoções, o índice "infla" — não é bug, é o mecanismo trabalhando.
+
+### UPDATE — FROM...JOIN (aula do JOIN)
+
+&emsp;&emsp;&emsp;**Definição:** o PostgreSQL **elimina a palavra JOIN** do comando: a tabela de referência entra no `***FROM***` e o casamento, no `***WHERE***`. Pegadinha fina: a coluna alvo no `***SET***` fica **nua** — prefixá-la com o nome da tabela dá erro.
+
+&emsp;&emsp;&emsp;**Sintaxe:**
+
+```sql
+***UPDATE*** tabela
+***SET*** coluna = expressao          -- coluna alvo SEM prefixo!
+***FROM*** tabela_ref alias_ref
+***WHERE*** tabela.chave = alias_ref.chave
+  [***AND*** filtro]
+[***RETURNING*** colunas];
+```
+
+&emsp;&emsp;&emsp;**Exemplo:**
+
+```sql
+-- Preço baseado na promoção
+***UPDATE*** produto
+***SET*** preco = pr.preco_promocional
+***FROM*** promocao pr
+***WHERE*** produto.idProduto = pr.idProduto
+***RETURNING*** produto.idProduto, produto.preco;
+
+-- Órfãos: o FROM não aceita LEFT JOIN — NOT EXISTS é o padrão idiomático
+***UPDATE*** cliente
+***SET*** status = 'SEM_VENDAS'
+***WHERE*** ***NOT EXISTS*** (
+    ***SELECT*** 1 ***FROM*** venda v ***WHERE*** v.id_cliente = cliente.id_cliente
+);
+```
+
+&emsp;&emsp;&emsp;**O que a aula do JOIN ensinou para o PostgreSQL:** quando a origem casar mais de uma linha para a mesma alvo, o PostgreSQL **aborta com `ERROR 21000`** — a única das três docas que recusa o valor ambíguo (o SQL Server aplica um valor imprevisível; o MySQL aplica em sequência). A correção: deduplicar a origem com `***GROUP BY***` ou `***DISTINCT ON***` antes de atualizar. E o recibo do UPDATE JOIN: `***RETURNING***` funciona com FROM.
+
+### UPDATE — OUTPUT e OPTION (aula de auditoria)
+
+&emsp;&emsp;&emsp;**Definição:** o recibo daqui é **nativo e o mais elegante dos três**: o `***RETURNING***` devolve as linhas alteradas no próprio comando. A limitação honesta: ele expõe **só o estado depois** — para o antes, as rotas são SELECT dentro da transação, CTE ou trigger. E o planejador **não aceita hints** — decisão deliberada da comunidade.
+
+&emsp;&emsp;&emsp;**Sintaxe e exemplo:**
+
+```sql
+-- O recibo nativo
+***UPDATE*** livros
+***SET*** valor = valor * 1.10
+***WHERE*** editora = 'atlas'
+***RETURNING*** id, titulo, valor ***AS*** preco_novo;
+
+-- O estado ANTES: a CTE com RETURNING
+***WITH*** antes ***AS*** (
+    ***SELECT*** id, valor ***FROM*** livros ***WHERE*** editora = 'atlas'
+)
+***UPDATE*** livros
+***SET*** valor = valor * 1.10
+***WHERE*** editora = 'atlas'
+***RETURNING*** id, valor;
+
+-- Travada manual, quando precisar (fora do comando)
+***LOCK TABLE*** livros ***IN*** ***SHARE ROW EXCLUSIVE MODE***;
+
+***SELECT*** * ***FROM*** livros ***WHERE*** id = 1 ***FOR UPDATE***;
+```
+
+&emsp;&emsp;&emsp;**O que a aula de auditoria ensinou para o PostgreSQL:** não busque `***OPTION (HASH JOIN)***` — não existe; o ajuste fino se faz em índices, `***ANALYZE***` e configuração, não no comando; e o MVCC dispensa dicas de lock — leitores e escritores convivem sem travar a leitura. Para casos excepcionais, `***LOCK TABLE***` explícito e `***SELECT ... FOR UPDATE***` — mas nunca pendurados no UPDATE.
+
+### DELETE — WHERE com Operadores (aula base)
+
+&emsp;&emsp;&emsp;**Definição:** `***DELETE***` remove linhas com o `***WHERE***` como endereço da coleta. A doca tem o TRUNCATE **mais honesto dos três**: ele assume o risco na cara, com `***RESTART IDENTITY***` (reseta as sequences) e `***CASCADE***` (derruba as tabelas filhas) escritos por extenso. E o detalhe estrutural: apagar **não é apagar** — o MVCC marca a linha como morta e o `***VACUUM***` recolhe depois.
+
+&emsp;&emsp;&emsp;**Sintaxe:**
+
+```sql
+***DELETE FROM*** tabela
+[***USING*** outra_tabela]
+***WHERE*** condicao
+[***RETURNING*** colunas];
+
+-- O TRUNCATE que assume o risco
+***TRUNCATE TABLE*** tabela
+[***RESTART IDENTITY***]
+[***CASCADE***];
+```
+
+&emsp;&emsp;&emsp;**Exemplo:**
+
+```sql
+-- A coleta com recibo nativo
+***DELETE FROM*** livros
+***WHERE*** valor > 100
+***RETURNING*** id, titulo, valor;
+
+-- O esvaziamento honesto: contador reinicia e filhos vão junto
+***TRUNCATE TABLE*** clientes
+***RESTART IDENTITY CASCADE***;
+```
+
+&emsp;&emsp;&emsp;**O que a aula base ensinou para o PostgreSQL:** o pai com filhos resiste — `***23503***`; o TRUNCATE com FK **falha** — a menos que você escreva `***CASCADE***` na cara do comando (o contrário do MySQL, que trava com `ERROR 1701`, e do SQL Server, que falha com `Msg 4712`); e o espaço das linhas mortas só é reaproveitado depois do `***VACUUM***` — em tabelas com milhões de remoções, o VACUUM é rotina, não correção.
+
+### DELETE — IN, BETWEEN, LIKE, IS NULL, NOT (aula da rede fina)
+
+&emsp;&emsp;&emsp;**Definição:** os quatro operadores funcionam igual às outras docas — com dois temperos exclusivos: o `***ILIKE***` (LIKE que ignora a caixa, sem depender de collation) e os **quatro operadores de regex** (`~`, `~*`, `!~`, `!~*`). E o recibo nativo: `***RETURNING***` no DELETE.
+
+&emsp;&emsp;&emsp;**Sintaxe e exemplo:**
+
+```sql
+-- Os quatro operadores
+***DELETE FROM*** livros ***WHERE*** editora ***IN*** ('Bubba', 'Larson', 'Insignia');
+***DELETE FROM*** livros ***WHERE*** ano ***BETWEEN*** 2016 ***AND*** 2018;   -- inclusivo
+***DELETE FROM*** livros ***WHERE*** editora ***IS NULL***;
+
+-- O ILIKE: caixa não importa
+***DELETE FROM*** livros ***WHERE*** livro ***ILIKE*** 'cavaleiro%';
+
+-- Regex: casa sem ligar para a caixa
+***DELETE FROM*** livros ***WHERE*** livro ~* '^(C|P)';
+
+-- Regex com negação: NÃO contém dígitos
+***DELETE FROM*** livros ***WHERE*** livro !~ '[0-9]';
+
+-- O recibo da coleta
+***DELETE FROM*** livros
+***WHERE*** editora ***IS NULL***
+***RETURNING*** livro, editora;
+```
+
+&emsp;&emsp;&emsp;**A pegadinha-mor continua viva:** `***NOT IN***` com `***NULL***` na lista apaga **zero linhas** — e o LIKE daqui é **case-sensitive por padrão** (diferente do MySQL com collation ci). O `***NOT EXISTS***` é o juiz NULL-safe — e a recomendação da comunidade é o regex `~*` em vez do ILIKE, por estabilidade futura.
+
+### DELETE — TOP e JOIN (aula de lote e vínculo)
+
+&emsp;&emsp;&emsp;**Definição:** o PostgreSQL recusa `***TOP***` e `***LIMIT***` no DELETE **por decisão de design** — SQL padrão. O lote sai por `***ctid***` (a posição física da linha) ou por CTE. O vínculo usa a cláusula `***USING***` — a palavra JOIN não existe aqui. E o `***NOT EXISTS***` dá o órfão NULL-safe de graça.
+
+&emsp;&emsp;&emsp;**Sintaxe e exemplo:**
+
+```sql
+-- Lote por ctid: o endereço físico da linha
+***DELETE FROM*** livros
+***WHERE*** ctid ***IN*** (
+    ***SELECT*** ctid ***FROM*** livros
+    ***ORDER BY*** valor ***ASC***
+    ***LIMIT*** 2
+);
+
+-- Coleta pelo vínculo: USING (não JOIN!)
+***DELETE FROM*** item_venda iv
+***USING*** venda v
+***WHERE*** iv.idvenda = v.idvenda
+  ***AND*** v.status = 'CANCELADA';
+
+-- Órfãos: NULL-safe por natureza
+***DELETE FROM*** item_venda iv
+***WHERE*** ***NOT EXISTS*** (
+    ***SELECT*** 1 ***FROM*** venda v ***WHERE*** v.idvenda = iv.idvenda
+);
+
+-- O recibo nativo
+***DELETE FROM*** livros
+***WHERE*** valor > 150
+***RETURNING*** id, livro, valor;
+```
+
+&emsp;&emsp;&emsp;**O que a aula de lote ensinou para o PostgreSQL:** o `***ctid***` é o **mapa do momento, não endereço permanente** — o `***VACUUM FULL***` e rewrites de tabela o invalidam; em produção, prefira apagar por chave primária. Detalhe fino do `***USING***`: a coluna alvo no WHERE aparece qualificada pelo alias (`iv.idvenda = v.idvenda`), mas o alias da tabela-alvo **não se repete** após o `***DELETE FROM***`, e a forma de qualificar é `tabela alias` sem `***AS***`. E para lote de milhões (50 milhões em blocos de 10.000): o ctid (ou a PK) em loop, com **transações curtas** — evita inchar o WAL e travar o log.
+
+### O PostgreSQL de bolso
+
+&emsp;&emsp;&emsp;O inventário das exclusividades da doca — o contraste que fecha as três:
+
+| Recurso | Onde apareceu | Grafia |
+|---|---|---|
+| Recibo nativo no DML | INSERT, UPDATE e DELETE | `***RETURNING***` (só o estado depois) |
+| Upsert unificado | INSERT complexo | `***ON CONFLICT*** (chave) ***DO NOTHING*** / ***DO UPDATE***` |
+| A linha proposta no upsert | INSERT complexo | pseudotabela `***EXCLUDED***` |
+| Backup com estrutura completa | INSERT complexo | `***CREATE TABLE*** t (***LIKE*** o ***INCLUDING ALL***)` |
+| Apagar e reinsere | INSERT complexo | **não existe** — por decisão filosófica |
+| Subquery na própria tabela | UPDATE base | **livre** — sem o ERROR 1093 |
+| Origem com múltiplos pares | UPDATE JOIN | **aborta com ERROR 21000** — a única que recusa |
+| Coluna alvo nua no SET | UPDATE JOIN | `SET coluna = ...` — prefixar dá erro |
+| LEFT JOIN no UPDATE/DELETE | UPDATE e DELETE com JOIN | não existe — `***NOT EXISTS***` é o padrão |
+| Cláusula de vínculo | UPDATE e DELETE | `***FROM***` / `***USING***` — sem JOIN |
+| LIKE ignorando caixa | rede fina | `***ILIKE***` (ou regex `~*`) |
+| Regex | rede fina | `~`, `~*`, `!~`, `!~*` — exclusivos |
+| Lote no DML | UPDATE e DELETE | `***ctid IN*** (subquery)` — ou CTE |
+| TRUNCATE | DELETE base | `***RESTART IDENTITY***` + `***CASCADE***` escritos na cara |
+| Hints de plano | UPDATE OUTPUT/OPTION | **não existem** — decisão filosófica |
+| Locks | UPDATE OUTPUT/OPTION | MVCC por arquitetura; `***LOCK TABLE***` / `***FOR UPDATE***` manuais |
+| Espaço após apagar | DELETE base | MVCC: linha morta até o `***VACUUM***` |
+| Recibo do id gerado | INSERT base | `***RETURNING*** id` — no próprio comando |
+| Erro de duplicata / FK | INSERT complexo | `23505` / `23503` |
+| Hierarquia | todas as aulas | Cluster → banco → schema |
+
+***
+
+## O comparativo por comando
+
+&emsp;&emsp;&emsp;As três seções anteriores leram o armazém **doca por doca**; as tabelas abaixo leem **comando por comando** — cada um cruzando as três plataformas lado a lado. Abra o que precisar na hora da dúvida: cada resumo condensa a aula inteira correspondente.
+
+<details><summary>📋 Resumo de INSERT — MySQL, SQL Server e PostgreSQL</summary>
+
+| Aspecto | MySQL | SQL Server | PostgreSQL |
+|---|---|---|---|
+| Sintaxe base | `***INSERT INTO*** t (c1, c2) ***VALUES*** (...)` | idêntico | idêntico |
+| Múltiplas linhas | `***VALUES*** (...), (...)` | ✅ | ✅ |
+| Colunas em ordem diferente | ✅ o valor casa com a coluna | ✅ | ✅ |
+| Coluna omitida | recebe `***DEFAULT***`; `***NULL***` explícito sobrescreve | idêntico | idêntico |
+| Coluna de auto-incremento | `AUTO_INCREMENT` | `***IDENTITY***(1, 1)` | `***serial***` / `***GENERATED***` |
+| Recibo do id gerado | `***LAST_INSERT_ID***()` depois (por sessão) | `***SCOPE_IDENTITY***()` ou `***OUTPUT inserted.id***` | `***RETURNING*** id` **no próprio INSERT** |
+| Copiar de outra tabela | `***INSERT ... SELECT***` | `***INSERT ... SELECT***` | `***INSERT ... SELECT***` |
+| Clonar estrutura | `***CREATE TABLE*** ... ***LIKE***` | `***SELECT ... INTO***` (cria e copia) | `***CREATE TABLE*** (***LIKE*** o ***INCLUDING ALL***)` |
+| Copiar com agregação | ✅ `***COUNT***/***SUM***` no SELECT interno | ✅ | ✅ |
+| Ignorar duplicata | `***INSERT IGNORE***` (erro vira warning) | `***MERGE***` / `***NOT EXISTS***` | `***ON CONFLICT*** (chave) ***DO NOTHING***` |
+| Upsert | `***ON DUPLICATE KEY UPDATE***` + `***VALUES***(col)` | `***MERGE***` (`***WHEN MATCHED***` / `***WHEN NOT MATCHED***`) | `***ON CONFLICT*** (chave) ***DO UPDATE SET***` + `***EXCLUDED***` |
+| Apagar e reinserir | `***REPLACE INTO***` — apaga antes, perde campos, risco de CASCADE | não existe | não existe — decisão filosófica |
+| Erro de duplicata | `ERROR 1062` | `Msg 2627` | `23505` |
+| Erro de FK | `ERROR 1452` | `Msg 547` | `23503` |
+| NULL em coluna UNIQUE | múltiplos NULLs | **apenas um NULL** | múltiplos NULLs |
+| Transacional | ✅ (InnoDB) | ✅ | ✅ |
+
+&emsp;&emsp;&emsp;A lição do INSERT: o **problema é o mesmo nos três** — colocar as caixas e decidir o que fazer quando a caixa já existe — mas o MySQL fragmenta a decisão em três comandos, o SQL Server centraliza no `***MERGE***` e o PostgreSQL unifica tudo numa única cláusula `***ON CONFLICT***`, com o `***EXCLUDED***` como elegância final.
+
+</details>
+
+<details><summary>📋 Resumo de UPDATE — MySQL, SQL Server e PostgreSQL</summary>
+
+| Aspecto | MySQL | SQL Server | PostgreSQL |
+|---|---|---|---|
+| Sintaxe base | `***UPDATE*** t ***SET*** ... ***WHERE***` | idêntico | idêntico |
+| Ordem com JOIN | `***UPDATE*** → ***JOIN*** → ***SET***` | `***UPDATE*** → ***SET*** → ***FROM***` (invertida!) | `***UPDATE*** → ***SET*** → ***FROM***` |
+| Palavra JOIN explícita | sim | sim (com FROM) | **não** — associação no WHERE |
+| Coluna alvo no SET | `f.salario` (alias) | `p.PRECO` (alias) | `preco` (**nua** — prefixar dá erro) |
+| Limitar N linhas | `***ORDER BY*** ... ***LIMIT*** n` (nativo) | `***TOP*** (n)` — só com ORDER BY em subquery | `ctid ***IN*** (subquery)` — sem LIMIT |
+| Atualizar várias tabelas | **sim** (`***SET***` múltiplo) | não | não |
+| Subquery na própria tabela | proibida — `ERROR 1093` (tabela derivada é a saída) | livre | **livre** |
+| Origem com múltiplos pares | aplica em sequência (ordem imprevisível) | aplica valor imprevisível, **sem erro** | **aborta com ERROR 21000** |
+| Recibo da alteração | feedback do cliente (`Rows matched` / `Changed`) | `***OUTPUT***` (DELETED + INSERTED, o antes e o depois) | `***RETURNING***` (só o depois) |
+| Gravar recibo em log | trigger de auditoria (OLD/NEW) | `***OUTPUT INTO***` | CTE + `***RETURNING***` / trigger |
+| Preencher NULL | `***IFNULL***(col, val)` | `***ISNULL***(col, val)` | `***COALESCE***(col, val)` — padrão SQL |
+| Dicas de plano / locks | não existem; InnoDB trava linha; `***LOCK TABLES***` manual | `***OPTION*** (ROWLOCK/TABLOCK/PAGLOCK)`, hints de JOIN, `***NOLOCK***` vetado | sem hints — decisão filosófica; MVCC dispensa |
+| Transação | `***START TRANSACTION***` | `***BEGIN TRANSACTION***` + `***GO***` | `***BEGIN***` |
+
+&emsp;&emsp;&emsp;A lição do UPDATE: o operário é o mesmo — reabrir as caixas e reescrever etiquetas — mas a gramática diverge em tudo: quem junta (`***UPDATE***, ***JOIN***, ***SET***`), quem inverte (`***SET***` antes do `***FROM***`) e quem dissolve o JOIN no WHERE — e quem recusa a origem ambígua quando os outros dois aplicam um valor que ninguém sabe de onde veio.
+
+</details>
+
+<details><summary>📋 Resumo de DELETE — MySQL, SQL Server e PostgreSQL</summary>
+
+| Aspecto | MySQL | SQL Server | PostgreSQL |
+|---|---|---|---|
+| Sintaxe base | `***DELETE FROM*** t ***WHERE***` | idêntico | idêntico |
+| Operadores do WHERE | `***IN***`, `***BETWEEN***` (inclusivo nas 2 pontas), `***LIKE***`, `***IS NULL***`, `***AND***`/`***OR***` | idêntico + colchetes `[ABC]`, `[^A-M]` | idêntico + `***ILIKE***` + regex `~`, `~*`, `!~`, `!~*` |
+| LIKE ignorando caixa | depende do collation (ci por padrão) | depende do collation | **case-sensitive por padrão** — `***ILIKE***` garante |
+| Lote: N primeiras | `***ORDER BY*** + ***LIMIT***` nativo | `***DELETE TOP*** (n)` — **perigo: sem ORDER BY apaga aleatório**; padrão: CTE | sem TOP/LIMIT — `ctid` ou CTE |
+| Vínculo com outra tabela | `***DELETE*** alias ***FROM*** ... ***JOIN***` | `***DELETE*** alias ***FROM*** ... ***JOIN***` | `***DELETE ... USING***` (sem JOIN) |
+| Órfãos (sem correspondência) | `***LEFT JOIN*** ... ***IS NULL***` | `***LEFT JOIN*** ... ***IS NULL***` | `***NOT EXISTS***` (NULL-safe) |
+| Multi-table num comando | **sim** (`***DELETE*** v, iv FROM ...`) | não | não |
+| NOT IN com NULL na lista | apaga **zero linhas** silenciosamente | idêntico | idêntico — `***NOT EXISTS***` é o juiz |
+| Recibo da coleta | sem (feedback de contagem) | `***OUTPUT deleted.*` | `***RETURNING***` |
+| FK bloqueia o pai | `ERROR 1451` | `Msg 547` | `23503` |
+| TRUNCATE com FK | nem roda — `ERROR 1701` | falha — `Msg 4712` | **`***CASCADE***` opcional, escrito na cara** |
+| TRUNCATE reseta contador | ✅ sempre | ✅ sempre | ✅ com `***RESTART IDENTITY***` |
+| TRUNCATE transacional | ❌ COMMIT implícito | ✅ ROLLBACK desfaz | ✅ |
+| Gatilhos no TRUNCATE | ❌ | ❌ | ❌ (trigger de TRUNCATE à parte) |
+| Espaço após apagar | liberado ao motor | liberado ao motor | MVCC: linha morta até o `***VACUUM***` |
+
+&emsp;&emsp;&emsp;A lição do DELETE: o caminhão é o mesmo — coleta com endereço no WHERE — mas cada doca tem sua burocracia de desmanche: o MySQL corta o lote no meio e apaga de duas prateleiras de uma vez; o SQL Server entrega o inventário no OUTPUT e trava o lote aleatório atrás da CTE; o PostgreSQL devolve o recibo nativo, recusa TOP por design e assume o risco do CASCADE na cara.
+
+</details>
+
+<details><summary>📋 Resumo de SELECT — MySQL, SQL Server e PostgreSQL</summary>
+
+| Aspecto | MySQL | SQL Server | PostgreSQL |
+|---|---|---|---|
+| Colunas e aliases | `***SELECT*** c ***AS*** a` (AS opcional) | idêntico | idêntico |
+| DISTINCT | linha inteira (a combinação é que não repete) | idêntico | idêntico |
+| LIMITAR linhas | `***LIMIT*** n ***OFFSET*** m` | `***TOP*** (n)` / `***OFFSET-FETCH***` | `***LIMIT*** n ***OFFSET*** m` |
+| TOP com empates | não existe | `***WITH TIES***` | não existe |
+| Ordem sem ORDER BY | **não prometida** — nunca | idêntico | idêntico |
+| NULL no ORDER BY ASC | primeiro | primeiro | **por último** (`***NULLS FIRST/LAST***` declara) |
+| LIKE com caixa | depende do collation | depende do collation | case-sensitive — `***ILIKE***` e `~*` |
+| Padrões extras no LIKE | — | colchetes `[ABC]`, `[^A-M]` | regex `~`, `~*`, `!~`, `!~*` |
+| Identificador entre aspas | backticks `` ` `` | colchetes `[]` | aspas duplas `" "` |
+| `= NULL` no WHERE | sempre UNKNOWN — `***IS NULL***` | idêntico | idêntico |
+| NOT IN com NULL | relatório vazio com cara de verdade | idêntico | idêntico — `***NOT EXISTS***` |
+| Agregações ignoram NULL | ✅ `***COUNT***`, `***SUM***`, `***AVG***`, `***MIN***`, `***MAX***` | ✅ | ✅ |
+| GROUP BY + HAVING | filtra grupo **depois** da agregação | idêntico | idêntico |
+| Subconsultas | escalares, IN, EXISTS, correlacionadas — mesma tabela exige tabela derivada | idêntico (sem restrição) | idêntico (sem restrição) |
+| CTE / UNION / INTERSECT / EXCEPT | `***WITH***`, `***UNION***` (deduplica) / `***UNION ALL***` / `***INTERSECT***` / `***EXCEPT***` | idêntico (`***EXCEPT***`) | idêntico (e `***RETURNING***` não é daqui) |
+| Perigo nº 1 | SELECT * pesado | TOP sem ORDER BY | LIKE case-sensitive |
+
+&emsp;&emsp;&emsp;A lição do SELECT: a prancheta é a mesma — ler sem tocar — mas a posição do NULL na ordenação diverge entre as três, o TOP sem ORDER BY é a loteria da leitura, e o NOT IN com NULL entrega o relatório vazio com cara de verdade em qualquer doca. O WHERE mal escrito no SELECT não destrói dados — entrega resposta errada, e resposta errada também custa caro.
+
+</details>
+
+> No armazém da série: **DML é a frota que movimenta as caixas sem tocar nas prateleiras — o caminhão de entrega coloca (`INSERT`), o operário reabre e reetiqueta (`UPDATE`), o caminhão de coleta leva embora (`DELETE`) e a prancheta do fiscal lê sem mexer (`SELECT`) — e, diferente da estrutura (DDL), tudo o que a frota faz pode ser desfeito com um `ROLLBACK`.**

@@ -1,0 +1,922 @@
+---
+title: "SELECT — Aula 3: JOIN (Parte 2)"
+subtitle: "Casar bem, casar rápido e não se enganar no casamento"
+tags: [MySQL, SQL Server, PostgreSQL, SQL, DQL, SELECT, JOIN, HAVING]
+refs:
+  - https://dev.mysql.com/doc/refman/8.0/en/join.html
+  - https://learn.microsoft.com/en-us/sql/t-sql/queries/select-transact-sql
+  - https://www.postgresql.org/docs/current/sql-select.html
+---
+
+# <center>SELECT — JOIN `parte 2`</center>
+
+&emsp;&emsp;&emsp;Na Parte 1, a **prancheta** aprendeu a cruzar cadernos: o INNER casa e manda embora quem não tem par, o LEFT e o RIGHT mandam um dos lados, o FULL não dispensa ninguém, o CROSS combina tudo e o SELF compara a tabela consigo mesma — e vimos que os cinco se comportam igual nos três SGBDs, com a única exceção do FULL, que o MySQL simula com UNION.
+
+&emsp;&emsp;&emsp;Mas casar é a metade do trabalho. A outra metade é **casar bem e casar rápido**: onde entra o filtro sem estragar o casamento, como contar sem duplicar o pai, como tratar os NULL que o LEFT deixou entrar, como escrever o mesmo UPDATE/DELETE nas três grafias e como diagnosticar o JOIN lento. É o que esta parte cobre — e, como na Parte 1, o comportamento é majoritariamente universal: as seções de cada SGBD só existem onde a grafia muda.
+
+---
+
+## ON vs WHERE — a pegadinha clássica
+
+&emsp;&emsp;&emsp;A regra de ouro: **em INNER JOIN, colocar a condição no ON ou no WHERE dá o MESMO resultado. Em LEFT/RIGHT JOIN, o resultado MUDA.** O motivo é a ordem: o **ON** é a condição de JUNÇÃO — define quem casa com quem **antes** do casamento; o **WHERE** é o filtro **após** a junção — descarta linhas já montadas.
+
+```sql
+-- Filtro no ON: só afeta QUEM casa — o LEFT continua inteiro
+SELECT c.NOME, t.NUMERO
+FROM cliente AS c
+LEFT JOIN telefone AS t
+    ON t.ID_CLIENTE = c.IDCLIENTE
+   AND t.TIPO = 'CEL';
+
+-- Filtro no WHERE: descarta os NULL e transforma o LEFT em INNER
+SELECT c.NOME, t.NUMERO
+FROM cliente AS c
+LEFT JOIN telefone AS t
+    ON t.ID_CLIENTE = c.IDCLIENTE
+WHERE t.TIPO = 'CEL';
+```
+
+<details>
+<summary>📋 Saída simulada (mysql CLI) — as duas, lado a lado</summary>
+
+```text
+-- Filtro no ON:
++--------+----------+
+| NOME   | NUMERO   |
++--------+----------+
+| Ana    | 98888777 |
+| Bruno  | NULL     |   <- Bruno ficou! Só não casou com o CEL.
+| Carina | NULL     |   <- Carina ficou! Sem telefone.
++--------+----------+
+3 rows in set (0.00 sec)
+
+-- Filtro no WHERE:
++------+----------+
+| NOME | NUMERO   |
++------+----------+
+| Ana  | 98888777 |
++------+----------+
+1 row in set (0.00 sec)
+
+POR QUÊ MUDOU:
+O WHERE t.TIPO = 'CEL' descarta as linhas onde TIPO é NULL.
+Como o LEFT JOIN trouxe Bruno e Carina com TIPO = NULL
+(não casaram), o WHERE os eliminou. O LEFT virou INNER.
+
+REGRA:
+- Quer filtrar o LADO QUE NÃO CASA? Use ON.
+- Quer filtrar o RESULTADO FINAL? Use WHERE.
+```
+
+</details>
+
+&emsp;&emsp;&emsp;**Este comportamento é idêntico nos três SGBDs** — a precedência do ON sobre o WHERE na montagem das linhas é SQL padrão. Não há variação de plataforma aqui: quem escrever `WHERE t.TIPO = 'CEL'` após um LEFT JOIN perde os órfãos no MySQL, no SQL Server e no PostgreSQL igualmente.
+
+---
+
+## Anti-join — quem NÃO tem par
+
+&emsp;&emsp;&emsp;A pergunta inversa do JOIN: "quem NÃO tem telefone?", "qual produto nunca foi vendido?". O padrão é o LEFT JOIN com o teste de NULL na coluna do outro lado:
+
+```sql
+SELECT c.NOME
+FROM cliente AS c
+LEFT JOIN telefone AS t
+    ON t.ID_CLIENTE = c.IDCLIENTE
+WHERE t.ID_CLIENTE IS NULL;
+```
+
+<details>
+<summary>📋 Saída simulada (mysql CLI)</summary>
+
+```text
++--------+
+| NOME   |
++--------+
+| Carina |
++--------+
+1 row in set (0.00 sec)
+
+O NULL na coluna da direita é a assinatura de "não casou".
+Quem sobrevive com NULL é o órfão — a Carina.
+```
+
+</details>
+
+&emsp;&emsp;&emsp;O padrão vale nos três SGBDs. E existe a alternativa NULL-safe, herança das aulas da frota:
+
+```sql
+-- O anti-join à prova de NULL (idêntico nos três):
+SELECT c.NOME
+FROM cliente c
+WHERE NOT EXISTS (
+    SELECT 1 FROM telefone t
+    WHERE t.ID_CLIENTE = c.IDCLIENTE
+);
+```
+
+&emsp;&emsp;&emsp;O NOT EXISTS responde só sobre a **existência real** do par — se a coluna de ligação tiver NULL dos dois lados, o LEFT + IS NULL pode enganar (NULL nunca casa, então uma linha com ID NULL fica indistinguível de um órfão de verdade). Para produção, o NOT EXISTS é o juiz mais seguro.
+
+---
+
+## NULL no resultado — COALESCE, IFNULL e CASE WHEN
+
+&emsp;&emsp;&emsp;O LEFT JOIN deixou os NULL entrarem — e o relatório não pode exibir "NULL" para o usuário. O tratamento é o COALESCE (primeiro valor não-NULL da lista) e o CASE WHEN para classificar. Aqui as grafias divergem de verdade:
+
+<details>
+<summary>👁 Ver o código no MySQL</summary>
+
+```sql
+-- COALESCE: padrão SQL — e o IFNULL, apelido local de 2 argumentos
+SELECT
+    c.NOME,
+    COALESCE(t.NUMERO, 'sem telefone') AS telefone_tratado
+FROM cliente AS c
+LEFT JOIN telefone AS t
+    ON t.ID_CLIENTE = c.IDCLIENTE;
+
+-- O mesmo com IFNULL (exclusivo do MySQL):
+SELECT
+    c.NOME,
+    IFNULL(t.NUMERO, 'sem telefone') AS telefone_tratado
+FROM cliente AS c
+LEFT JOIN telefone AS t
+    ON t.ID_CLIENTE = c.IDCLIENTE;
+```
+
+Saída simulada (mysql CLI):
+
+```text
++--------+------------------+
+| NOME   | telefone_tratado |
++--------+------------------+
+| Ana    | 22223333         |
+| Ana    | 98888777         |
+| Bruno  | 33334444         |
+| Carina | sem telefone     |
++--------+------------------+
+4 rows in set (0.00 sec)
+```
+
+</details>
+
+<details>
+<summary>👁 Ver o código no SQL Server</summary>
+
+```sql
+-- COALESCE funciona igual. O apelido local do T-SQL é o ISNULL (2 argumentos):
+SELECT
+    c.NOME,
+    ISNULL(t.NUMERO, 'sem telefone') AS telefone_tratado
+FROM dbo.cliente AS c
+LEFT JOIN dbo.telefone AS t
+    ON t.ID_CLIENTE = c.IDCLIENTE;
+```
+
+Saída simulada (SSMS):
+
+```text
+NOME        telefone_tratado
+----------- ----------------
+Ana         22223333
+Ana         98888777
+Bruno       33334444
+Carina      sem telefone
+
+(4 rows affected)
+
+O ISNULL existe APENAS no SQL Server; o COALESCE é o padrão
+SQL e funciona nos três. Prefira o COALESCE: viaja entre
+plataformas e aceita mais de dois argumentos.
+```
+
+</details>
+
+<details>
+<summary>👁 Ver o código no PostgreSQL</summary>
+
+```sql
+-- No PostgreSQL, SÓ o COALESCE existe — IFNULL e ISNULL não existem:
+SELECT
+    c.nome,
+    COALESCE(t.numero, 'sem telefone') AS telefone_tratado
+FROM cliente AS c
+LEFT JOIN telefone AS t
+    ON t.id_cliente = c.idcliente;
+```
+
+Saída simulada (psql):
+
+```text
+  nome  | telefone_tratado
+--------+------------------
+ Ana    | 22223333
+ Ana    | 98888777
+ Bruno  | 33334444
+ Carina | sem telefone
+(4 rows)
+
+O IFNULL do MySQL e o ISNULL do SQL Server são dialetos;
+o COALESCE é a moeda comum dos três.
+```
+
+</details>
+
+&emsp;&emsp;&emsp;E o CASE WHEN, que classifica em vez de substituir:
+
+```sql
+SELECT
+    c.NOME,
+    CASE
+        WHEN t.NUMERO IS NULL THEN 'sem telefone'
+        ELSE 'com telefone'
+    END AS status_telefone
+FROM cliente AS c
+LEFT JOIN telefone AS t
+    ON t.ID_CLIENTE = c.IDCLIENTE;
+```
+
+&emsp;&emsp;&emsp;O CASE WHEN é SQL padrão e idêntico nos três — a regra de ouro do tratamento: **o COALESCE viaja, o IFNULL/ISNULL são dialetos**. Quando em dúvida, escreva COALESCE.
+
+---
+
+## DISTINCT e COUNT(DISTINCT) — o pai repetido engana o relatório
+
+&emsp;&emsp;&emsp;Na relação 1 para N, o pai se repete: a Ana ocupou 2 linhas. Para o relatório, isso muda tudo:
+
+```sql
+SELECT
+    COUNT(*)                    AS total_linhas,
+    COUNT(DISTINCT c.IDCLIENTE) AS total_clientes
+FROM cliente AS c
+INNER JOIN telefone AS t
+    ON t.ID_CLIENTE = c.IDCLIENTE;
+```
+
+<details>
+<summary>📋 Saída simulada (mysql CLI)</summary>
+
+```text
++--------------+---------------+
+| total_linhas | total_clientes|
++--------------+---------------+
+| 3            | 2             |
++--------------+---------------+
+1 row in set (0.00 sec)
+
+total_linhas = 3 (Ana 2x + Bruno 1x) — o COUNT(*) conta LINHAS.
+total_clientes = 2 (Ana e Bruno) — o COUNT(DISTINCT) conta valores ÚNICOS.
+
+O relatório que "conta clientes" com COUNT(*) sobre um JOIN 1:N
+superestima na exata medida dos filhos. E o DISTINCT puro:
+
+SELECT DISTINCT c.NOME
+FROM cliente AS c
+INNER JOIN telefone AS t ON t.ID_CLIENTE = c.IDCLIENTE;
+-- Ana, Bruno — cada nome uma única vez
+```
+
+</details>
+
+&emsp;&emsp;&emsp;**Idêntico nos três SGBDs** — o COUNT(*) conta linhas e o COUNT(DISTINCT coluna) conta valores únicos, em qualquer plataforma. A regra: em JOIN 1:N, antes de confiar em qualquer contagem, pergunte se ela deveria ser DISTINCT.
+
+---
+
+## HAVING — filtrar grupos, não linhas
+
+&emsp;&emsp;&emsp;O **HAVING** filtra APÓS o GROUP BY — é o filtro de GRUPOS, enquanto o WHERE filtra LINHAS antes do agrupamento:
+
+```sql
+-- Clientes com mais de 1 telefone:
+SELECT c.NOME, COUNT(*) AS qtd_telefones
+FROM cliente AS c
+INNER JOIN telefone AS t
+    ON t.ID_CLIENTE = c.IDCLIENTE
+GROUP BY c.NOME
+HAVING COUNT(*) > 1;
+```
+
+<details>
+<summary>📋 Saída simulada (mysql CLI)</summary>
+
+```text
++------+---------------+
+| NOME | qtd_telefones |
++------+---------------+
+| Ana  | 2             |
++------+---------------+
+1 row in set (0.00 sec)
+
+O HAVING COUNT(*) > 1 removeu o Bruno (1 telefone).
+Lembrete da Parte 1: a Carina não aparece — o INNER a
+descartou ANTES do agrupamento. O GROUP BY só agrupa
+o que sobrou da junção.
+```
+
+</details>
+
+&emsp;&emsp;&emsp;**Aqui esconde uma diferença fina de plataforma:** no **MySQL**, o HAVING aceita o apelido — `HAVING qtd_telefones > 1` funciona. No **SQL Server** e no **PostgreSQL**, o HAVING exige a expressão completa — `HAVING COUNT(*) > 1` — porque o apelido ainda não existe na ordem de execução lógica deles. Mesma pergunta, três tolerâncias: mais um caso de declarar a intenção em vez de confiar no hábito.
+
+&emsp;&emsp;&emsp;O exemplo do agregado sobre coluna da outra tabela — a pergunta que o JOIN torna possível:
+
+```sql
+-- Fornecedores com soma de preços acima de 30:
+SELECT f.NOMEFORN, SUM(p.PRECO) AS soma_precos
+FROM fornecedor AS f
+INNER JOIN produto AS p
+    ON p.IDFORN = f.IDFORN
+GROUP BY f.NOMEFORN
+HAVING SUM(p.PRECO) > 30;
+-- Doce Certo: 25 + 6 = 31 -> passa. Frios Bom: 15 + 12 = 27 -> não.
+```
+
+---
+
+## Junção composta e por operadores — o ON tem condições e operadores livres
+
+&emsp;&emsp;&emsp;O ON aceita MAIS de uma condição (unidas por AND) e QUALQUER comparação — não só o `=`:
+
+```sql
+-- Junção composta: mesmo fornecedor E mesma categoria (evita casar categorias diferentes):
+SELECT a.NOMEPROD, b.NOMEPROD
+FROM produto AS a
+INNER JOIN produto AS b
+    ON a.IDFORN = b.IDFORN
+   AND a.IDCATEG = b.IDCATEG
+   AND a.IDPROD < b.IDPROD;
+
+-- Junção por desigualdade: produtos mais caros que outros:
+SELECT
+    a.NOMEPROD AS produto_caro,
+    b.NOMEPROD AS produto_barato,
+    a.PRECO    AS preco_caro,
+    b.PRECO    AS preco_barato
+FROM produto AS a
+INNER JOIN produto AS b
+    ON a.PRECO > b.PRECO;
+```
+
+&emsp;&emsp;&emsp;**Universal nos três** — ON com `>`, `<`, `>=`, `<=`, BETWEEN e LIKE vale igualmente nos três. Mas atenção: a junção por desigualdade gera MUITAS linhas (cada produto contra todos os mais baratos) e não usa índice de igualdade — use com moderação, e saiba que o plano de execução vai soffrer.
+
+---
+
+## USING e NATURAL JOIN — o atalho que nem todo SGBD tem
+
+&emsp;&emsp;&emsp;Aqui a portabilidade quebra de verdade: o **USING** e o **NATURAL JOIN existem no MySQL e no PostgreSQL** — e **NÃO existem no SQL Server**. O T-SQL exige o ON explícito, sempre.
+
+<details>
+<summary>👁 Ver o código no MySQL</summary>
+
+```sql
+-- USING: quando as colunas de ligação têm o MESMO nome
+SELECT NOME, NUMERO
+FROM cliente
+INNER JOIN telefone USING (IDCLIENTE);
+
+-- Com LEFT JOIN:
+SELECT NOME, NUMERO
+FROM cliente
+LEFT JOIN telefone USING (IDCLIENTE);
+
+-- NATURAL JOIN: casa por TODAS as colunas de mesmo nome (evitar em produção)
+SELECT NOME, NUMERO
+FROM cliente
+NATURAL JOIN telefone;
+```
+
+Saída simulada (mysql CLI):
+
+```text
++-------+----------+
+| NOME  | NUMERO   |
++-------+----------+
+| Ana   | 22223333 |
+| Ana   | 98888777 |
+| Bruno | 33334444 |
++-------+----------+
+3 rows in set (0.00 sec)
+
+Vantagens do USING: mais curto; a coluna de ligação aparece
+UMA vez no SELECT * (não duplica).
+```
+
+</details>
+
+<details>
+<summary>👁 Ver o código no SQL Server</summary>
+
+```sql
+-- O SQL Server NÃO tem USING nem NATURAL JOIN.
+-- O ON explícito é a única grafia:
+SELECT c.NOME, t.NUMERO
+FROM dbo.cliente AS c
+INNER JOIN dbo.telefone AS t
+    ON t.ID_CLIENTE = c.IDCLIENTE;
+```
+
+Saída simulada (SSMS):
+
+```text
+Msg 102, Level 15, State 1
+Incorrect syntax near 'IDCLIENTE'.
+
+(Se tentasse USING (IDCLIENTE), o T-SQL rejeitaria a cláusula.)
+Nenhum atalho aqui: o ON explícito, sempre — o que, aliás,
+é o estilo que os outros dois também recomendam em produção.
+```
+
+</details>
+
+<details>
+<summary>👁 Ver o código no PostgreSQL</summary>
+
+```sql
+-- USING funciona — com o detalhe da coluna NUA:
+SELECT NOME, NUMERO, IDCLIENTE
+FROM cliente
+INNER JOIN telefone USING (IDCLIENTE);
+
+-- ERRO se qualificar: SELECT t.IDCLIENTE ...
+-- "column idcliente can only appear in USING clause with no qualifier"
+
+-- NATURAL JOIN funciona igual ao MySQL — e merece o mesmo cuidado.
+```
+
+Saída simulada (psql):
+
+```text
+  nome  |  numero  | idcliente
+--------+----------+-----------
+ Ana    | 22223333 |         1
+ Ana    | 98888777 |         1
+ Bruno  | 33334444 |         2
+(3 rows)
+
+A coluna de ligação entra UMA vez, sem prefixo — escrever
+t.IDCLIENTE no SELECT de um USING gera erro no PostgreSQL.
+```
+
+</details>
+
+&emsp;&emsp;&emsp;Sobre o NATURAL JOIN, a regra vale onde ele existe: **nunca em produção**. Ele casa sozinho por TODAS as colunas de mesmo nome — se amanhã alguém adicionar uma coluna homônima que não seja de ligação (um `DATA_CADASTRO` nas duas tabelas), o resultado muda **silenciosamente**. O ON ou o USING explícito declaram a intenção; o NATURAL adivinha.
+
+---
+
+## UPDATE e DELETE com JOIN — a mesma pergunta, três grafias
+
+&emsp;&emsp;&emsp;O JOIN não vive só no SELECT: ele serve para reabrir caixas (UPDATE) e endereçar coletas (DELETE) — e aqui as três plataformas divergem de sintaxe de verdade. A pergunta: "aumentar 10% nos pedidos da Ana".
+
+<details>
+<summary>👁 Ver o código no MySQL</summary>
+
+```sql
+-- UPDATE com JOIN: o SET vem DEPOIS das tabelas
+UPDATE Pedido AS p
+INNER JOIN Cliente AS c
+    ON p.cliente_id = c.id
+SET p.valor = p.valor * 1.10
+WHERE c.nome = 'Ana';
+
+-- DELETE com JOIN: o alias do alvo vem na frente (DELETE p FROM ...)
+DELETE p
+FROM Pedido AS p
+INNER JOIN Cliente AS c
+    ON p.cliente_id = c.id
+WHERE c.nome = 'Ana';
+```
+
+Saída simulada (mysql CLI):
+
+```text
+Query OK, 3 rows affected (0.01 sec)
+Rows matched: 3  Changed: 3  Warnings: 0
+
+Atenção: DELETE p (com alias) é obrigatório quando há JOIN.
+E DELETE com JOIN sem WHERE apaga TUDO — teste o SELECT
+equivalente antes.
+```
+
+</details>
+
+<details>
+<summary>👁 Ver o código no SQL Server</summary>
+
+```sql
+-- UPDATE com JOIN: o SET vem ANTES do FROM (a ordem visual do T-SQL)
+UPDATE p
+SET p.valor = p.valor * 1.10
+FROM dbo.Pedido AS p
+INNER JOIN dbo.Cliente AS c
+    ON p.cliente_id = c.id
+WHERE c.nome = 'Ana';
+
+-- DELETE com JOIN: igual ao MySQL na essência (alias na frente)
+DELETE p
+FROM dbo.Pedido AS p
+INNER JOIN dbo.Cliente AS c
+    ON p.cliente_id = c.id
+WHERE c.nome = 'Ana';
+```
+
+Saída simulada (SSMS):
+
+```text
+(3 rows affected)
+
+O UPDATE do T-SQL inverte a ordem visual: SET antes do FROM —
+exatamente o que a aula de UPDATE marcou como exclusividade.
+O DELETE mantém a grafia do alias na frente.
+```
+
+</details>
+
+<details>
+<summary>👁 Ver o código no PostgreSQL</summary>
+
+```sql
+-- UPDATE com JOIN: a grafia UPDATE ... FROM (sem a palavra JOIN)
+UPDATE pedido
+SET valor = valor * 1.10
+FROM cliente
+WHERE pedido.cliente_id = cliente.id
+  AND cliente.nome = 'Ana';
+
+-- DELETE com JOIN: a grafia DELETE ... USING (exclusiva do PostgreSQL)
+DELETE FROM pedido
+USING cliente
+WHERE pedido.cliente_id = cliente.id
+  AND cliente.nome = 'Ana';
+```
+
+Saída simulada (psql):
+
+```text
+UPDATE 3
+DELETE 3
+
+No UPDATE ... FROM, a tabela do FROM entra apenas como fonte
+de comparação — o resultado é o mesmo casamento do INNER JOIN.
+No DELETE, o USING é o nome local da ponte: papel do JOIN,
+escrito com outra palavra.
+```
+
+</details>
+
+&emsp;&emsp;&emsp;A tabela das grafias, porque vale guardar de bolso:
+
+| Operação | MySQL | SQL Server | PostgreSQL |
+|---------|---------|---------|---------|
+| UPDATE com JOIN | `UPDATE p JOIN c SET ...` | `UPDATE p SET ... FROM p JOIN c` | `UPDATE p SET ... FROM c WHERE ...` |
+| DELETE com JOIN | `DELETE p FROM p JOIN c` | `DELETE p FROM p JOIN c` | `DELETE FROM p USING c` |
+| Palavra da ponte no DELETE | JOIN | JOIN | USING |
+
+&emsp;&emsp;&emsp;E a regra que atravessa as três grafias: **sem WHERE, o UPDATE/DELETE com JOIN atinge TUDO que casa**. O protocolo da frota vale em dobro — teste o SELECT equivalente antes, conte as linhas, e só então troque o verbo.
+
+---
+
+## IN vs EXISTS vs JOIN — três formas da mesma pergunta
+
+```sql
+-- 1. JOIN: junta colunas (com DISTINCT para não repetir)
+SELECT DISTINCT c.NOME
+FROM cliente AS c
+INNER JOIN telefone AS t ON t.ID_CLIENTE = c.IDCLIENTE;
+
+-- 2. IN: filtra por lista/subquery
+SELECT c.NOME
+FROM cliente AS c
+WHERE c.IDCLIENTE IN (SELECT ID_CLIENTE FROM telefone);
+
+-- 3. EXISTS: filtra por existência (subquery correlacionada)
+SELECT c.NOME
+FROM cliente AS c
+WHERE EXISTS (
+    SELECT 1 FROM telefone AS t
+    WHERE t.ID_CLIENTE = c.IDCLIENTE
+);
+```
+
+<details>
+<summary>📋 Saída simulada (mysql CLI) — as três dão o mesmo resultado</summary>
+
+```text
++-------+
+| NOME  |
++-------+
+| Ana   |
+| Bruno |
++-------+
+2 rows in set (0.00 sec)
+
+QUAL USAR?
+- JOIN:   quando precisa de colunas das DUAS tabelas.
+- IN:     quando a subquery retorna POUCOS valores.
+- EXISTS: quando a subquery retorna MUITOS valores — para no
+          primeiro match, o que costuma ser mais rápido.
+```
+
+</details>
+
+&emsp;&emsp;&emsp;**As três formas são universais** — a lógica e a recomendação valem nos três SGBDs. E o lembrete da aula de WHERE segue de pé: o IN com subquery que pode devolver NULL é uma armadilha no NOT IN — o NOT EXISTS continua sendo o juiz à prova de NULL.
+
+---
+
+## EXPLAIN, índices e FOREIGN KEY — o casamento rápido
+
+&emsp;&emsp;&emsp;O JOIN que não casa rápido é o JOIN que trava o relatório. O diagnóstico começa pelo plano de execução — que cada SGBD mostra do seu jeito:
+
+<details>
+<summary>👁 EXPLAIN no MySQL</summary>
+
+```sql
+EXPLAIN
+SELECT c.NOME, t.NUMERO
+FROM cliente AS c
+LEFT JOIN telefone AS t
+    ON t.ID_CLIENTE = c.IDCLIENTE;
+```
+
+Saída simulada (mysql CLI):
+
+```text
++----+-------------+-------+------+---------------+------+---------+------+------+-------+
+| id | select_type | table | type | possible_keys | key  | key_len | ref  | rows | Extra |
++----+-------------+-------+------+---------------+------+---------+------+------+-------+
+| 1  | SIMPLE      | c     | ALL  | NULL          | NULL | NULL    | NULL | 3    |       |
+| 1  | SIMPLE      | t     | ALL  | NULL          | NULL | NULL    | NULL | 3    |       |
++----+-------------+-------+------+---------------+------+---------+------+------+-------+
+
+O QUE OLHAR:
+- type: ALL = full table scan (RUIM). ref/index = usando índice (BOM).
+- key:  NULL = não usou índice. Nome = usou aquele índice.
+- rows: quantas linhas o MySQL estima varrer.
+
+type = ALL em tabela grande = falta índice na coluna de ligação.
+```
+
+</details>
+
+<details>
+<summary>👁 EXPLAIN no PostgreSQL</summary>
+
+```sql
+EXPLAIN ANALYZE
+SELECT c.nome, t.numero
+FROM cliente AS c
+LEFT JOIN telefone AS t
+    ON t.id_cliente = c.idcliente;
+```
+
+Saída simulada (psql):
+
+```text
+                                    QUERY PLAN
+-----------------------------------------------------------------------------------
+ Hash Left Join  (cost=1.07..2.14 rows=3 width=28)
+                 (actual time=0.018..0.021 rows=3 loops=1)
+   Hash Cond: (c.idcliente = t.id_cliente)
+   ->  Seq Scan on cliente c  (cost=0.00..1.03 rows=3 width=12)
+                             (actual time=0.008..0.008 rows=3 loops=1)
+   ->  Hash  (rows=3)  ...
+ Planning Time: 0.14 ms
+ Execution Time: 0.03 ms
+(6 rows)
+
+Diferença de grafia: no PostgreSQL, o EXPLAIN ANALYZE EXECUTA
+a consulta e mostra tempos reais. Seq Scan em tabela grande
+= falta índice — o análogo do type = ALL do MySQL.
+```
+
+</details>
+
+<details>
+<summary>👁 Plano de execução no SQL Server</summary>
+
+```sql
+SET STATISTICS PROFILE ON;
+
+SELECT c.NOME, t.NUMERO
+FROM dbo.cliente AS c
+LEFT JOIN dbo.telefone AS t
+    ON t.ID_CLIENTE = c.IDCLIENTE;
+```
+
+Saída simulada (SSMS):
+
+```text
+O SQL Server não tem EXPLAIN textual: o plano vem GRÁFICO —
+pressione Ctrl+M (Include Actual Execution Plan) no SSMS e
+procure o Table Scan (ruim) ou o Index Seek (bom).
+SET STATISTICS PROFILE ON adiciona o plano textual ao resultado.
+
+Procure por:
+- Table Scan / Clustered Index Scan em tabela grande = falta índice
+- Nested Loops / Hash Match = o algoritmo do casamento
+```
+
+</details>
+
+&emsp;&emsp;&emsp;E os dois remédios estruturais:
+
+```sql
+-- Remédio 1: índice na coluna de ligação (vale nos três, grafia igual)
+CREATE INDEX idx_telefone_cliente ON telefone (ID_CLIENTE);
+
+-- Remédio 2: FOREIGN KEY — integridade + índice de graça (MySQL)
+ALTER TABLE telefone
+ADD CONSTRAINT fk_telefone_cliente
+FOREIGN KEY (ID_CLIENTE) REFERENCES cliente (IDCLIENTE);
+```
+
+<details>
+<summary>📋 Notas por plataforma — índice e FK</summary>
+
+```text
+MySQL:      CREATE INDEX igual; a FK cria o índice automaticamente
+            e o DESC mostra MUL na coluna. SHOW INDEX FROM telefone
+            lista os índices explícitos.
+
+SQL Server: mesma grafia do CREATE INDEX; FK criada com ALTER TABLE
+            ... ADD CONSTRAINT ... FOREIGN KEY. O SQL Server cria o
+            índice de suporte automaticamente em algumas situações,
+            mas verifique com sp_helpindex 'dbo.telefone'.
+
+PostgreSQL: mesma grafia; FK criada igual. O índice da coluna de
+            ligação NÃO é criado automaticamente pela FK — no
+            PostgreSQL, a coluna referenciada (pai) ganha índice,
+            mas a referenciante (filho) NÃO: crie o índice na FK
+            você mesmo, ou os DELETEs no pai vão escanear tudo.
+```
+
+</details>
+
+---
+
+## Cadeias de 4 e 5 tabelas — o modelo estrela
+
+&emsp;&emsp;&emsp;Em data warehouse, o desenho clássico é a **estrela**: a tabela **FATO** no centro (o evento — venda, item_venda — com as métricas: QTD, VALOR_UNIT) e as **DIMENSÕES** ao redor (produto, venda, categoria, fornecedor — o contexto). A consulta típica de BI caminha pela estrela:
+
+```sql
+-- Cadeia de 5 tabelas (vale nos três SGBDs — grafia idêntica):
+SELECT
+    v.DATAVENDA,
+    cat.NOMECATEG,
+    p.NOMEPROD,
+    f.NOMEFORN,
+    i.QTD,
+    i.VALOR_UNIT
+FROM venda AS v
+INNER JOIN item_venda AS i
+    ON i.IDVENDA = v.IDVENDA          -- filho -> pai
+INNER JOIN produto AS p
+    ON i.IDPROD = p.IDPROD            -- filho -> pai
+INNER JOIN categoria AS cat
+    ON cat.IDCATEG = p.IDCATEG        -- pai -> filho (invertido!)
+INNER JOIN fornecedor AS f
+    ON p.IDFORN = f.IDFORN;           -- filho -> pai
+```
+
+<details>
+<summary>📋 Saída simulada (mysql CLI)</summary>
+
+```text
++------------+------------+----------+-------------+-----+-----------+
+| DATAVENDA  | NOMECATEG  | NOMEPROD | NOMEFORN    | QTD | VALOR_UNIT|
++------------+------------+----------+-------------+-----+-----------+
+| 2025-01-10 | Laticínios | Queijo   | Doce Certo  | 2   | 25.00     |
+| 2025-01-10 | Congelados | Pizza    | Frios Bom   | 1   | 15.00     |
+| 2025-01-11 | Congelados | Salsicha | Frios Bom   | 3   | 12.00     |
+| 2025-01-11 | Laticínios | Iogurte  | Doce Certo  | 1   |  6.00     |
++------------+------------+----------+-------------+-----+-----------+
+4 rows in set (0.00 sec)
+
+5 tabelas, 4 ONs, os dois estilos (filho->pai e pai->filho)
+misturados na MESMA consulta. Tudo funcionando.
+
+A métrica de BI: SUM(i.QTD * i.VALOR_UNIT) agrupado por
+categoria e fornecedor = o faturamento da estrela.
+```
+
+</details>
+
+&emsp;&emsp;&emsp;Cada ON da cadeia segue a MESMA regra local (filho.aponta = pai.principal) — o JOIN em cadeia acontece em etapas, e cada etapa reduz o resultado antes da próxima junção. Uma consulta de 5 tabelas não é "cinco vezes mais difícil": é a mesma pergunta repetida quatro vezes.
+
+---
+
+## Erros comuns — os sete clássicos
+
+&emsp;&emsp;&emsp;Reunidos, os sete erros que o JOIN cobra mais caro — cada um com a sua solução de uma linha:
+
+| # | Erro | Sintoma | Solução |
+|---------|---------|---------|---------|
+| 1 | Coluna ambígua | `Column 'id' is ambiguous` | Qualificar tudo: `c.NOME`, `t.NUMERO` |
+| 2 | Esquecer o ON | Produto cartesiano (3x3 = 9 linhas sem sentido) | Sempre escrever a condição de casamento |
+| 3 | Trocar nomes de coluna | `IDCLIENTE` vs `ID_CLIENTE` | Conferir o DESC antes de escrever |
+| 4 | Casar PK com PK | `ON p.IDPROD = c.IDCATEG` compila, mas não há ponte | Perguntar: qual coluna GUARDA o ID da outra? |
+| 5 | NULL no ON | A linha nunca casa | LEFT JOIN ou COALESCE |
+| 6 | Filtro no WHERE após LEFT | O LEFT vira INNER, órfãos expulsos | Mover a condição para o ON |
+| 7 | COUNT errado em 1:N | Contagem superestimada | COUNT(DISTINCT coluna) |
+
+&emsp;&emsp;&emsp;Todos os sete são universais — nenhum depende de plataforma; todos dependem de disciplina.
+
+---
+
+### Comparativo dos três
+
+| Aspecto | MySQL | SQL Server | PostgreSQL |
+|---------|---------|---------|---------|
+| ON vs WHERE no LEFT | Muda | Muda | Muda |
+| Anti-join | LEFT + IS NULL / NOT EXISTS | LEFT + IS NULL / NOT EXISTS | NOT EXISTS (preferido) |
+| COALESCE | Sim | Sim | Sim |
+| IFNULL / ISNULL | IFNULL (2 args) | ISNULL (2 args) | Não tem |
+| Apelido no HAVING | Aceita | Não — use a expressão | Não — use a expressão |
+| USING | Sim | **Não existe** | Sim (coluna NUA) |
+| NATURAL JOIN | Funciona — evitar | **Não existe** | Funciona — evitar |
+| UPDATE com JOIN | SET depois do JOIN | SET antes do FROM | UPDATE ... FROM |
+| DELETE com JOIN | DELETE p FROM ... | DELETE p FROM ... | DELETE ... USING |
+| EXPLAIN | Textual (EXPLAIN) | Gráfico (Ctrl+M) | Textual + ANALYZE |
+| Índice da FK automático | Sim (MUL) | Em geral, sim | **Não — crie você** |
+
+## Exercícios (Parte 2)
+
+<details><summary>LEFT JOIN cliente + telefone com WHERE t.TIPO = 'CEL'; trouxe só a Ana — Bruno e Carina sumiram. O que aconteceu?</summary>
+
+A) Um bug do LEFT JOIN — o correto é usar RIGHT JOIN<br>
+B) O filtro no WHERE descarta as linhas com TIPO NULL — quem não casou é expulso, e o LEFT vira INNER na prática<br>
+C) O TIPO 'CEL' está com a caixa errada na tabela<br>
+D) Falta o DISTINCT para preservar os órfãos<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**B** — a pegadinha clássica de ON vs WHERE. Quem não casa no LEFT JOIN entra com NULL, e o WHERE t.TIPO = 'CEL' rejeita NULL. Para filtrar o lado que não casa preservando os órfãos, a condição vai no ON (AND t.TIPO = 'CEL'): ela define quem CASA, não quem sobrevive. Filtrar o resultado final é WHERE; filtrar o casamento é ON — e essa regra vale nos três SGBDs.
+</details></details>
+
+<details><summary>Como listar os clientes que NÃO têm telefone — de forma robusta?</summary>
+
+A) WHERE t.NUMERO = NULL<br>
+B) LEFT JOIN + WHERE t.ID_CLIENTE IS NULL (ou NOT EXISTS)<br>
+C) INNER JOIN e procurar NULL<br>
+D) CROSS JOIN e comparar na mão<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**B** — é o padrão anti-join: LEFT JOIN mantém os órfãos, e o IS NULL na coluna do outro lado identifica quem não casou. A opção A é a armadilha eterna: = NULL é sempre UNKNOWN. A opção C é ilógica: o INNER já descarta quem não casou — o sem-telefone nem chega ao resultado. E a opção D gera o produto cartesiano para depois jogar quase tudo fora.
+</details></details>
+
+<details><summary>SELECT COUNT(*) FROM cliente c INNER JOIN telefone t ...; devolveu 3, mas só existem 2 clientes com telefone. Por quê — e como contar certo?</summary>
+
+A) Erro do banco — COUNT não funciona com JOIN<br>
+B) O COUNT(*) conta LINHAS; em 1:N o pai repete. O correto é COUNT(DISTINCT c.IDCLIENTE)<br>
+C) O COUNT só funciona com GROUP BY<br>
+D) Faltou WHERE — sem filtro o COUNT conta errado<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**B** — Ana tem 2 telefones, então ela ocupa 2 linhas: COUNT(*) = 3 (Ana 2x + Bruno 1x). O COUNT(DISTINCT c.IDCLIENTE) conta valores únicos = 2. Em toda junção 1:N, o pai se repete para cada filho — e o relatório de "contagem de clientes" com COUNT(*) superestima na exata medida dos telefones.
+</details></details>
+
+<details><summary>Em qual SGBD a cláusula USING (coluna) NÃO existe?</summary>
+
+A) MySQL<br>
+B) SQL Server<br>
+C) PostgreSQL<br>
+D) Em nenhum — USING é SQL padrão universal<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**B** — o T-SQL não tem USING nem NATURAL JOIN: o ON explícito é a única grafia. No MySQL e no PostgreSQL o USING funciona quando as colunas de ligação têm o mesmo nome — com o detalhe do PostgreSQL de exigir a coluna sem prefixo no SELECT. Curiosamente, o ON explícito recomendado em produção é o estilo que o SQL Server impõe.
+</details></details>
+
+<details><summary>No PostgreSQL, qual é a grafia correta do DELETE com JOIN?</summary>
+
+A) DELETE p FROM Pedido p JOIN Cliente c ON ...<br>
+B) DELETE FROM Pedido USING Cliente WHERE pedido.cliente_id = cliente.id<br>
+C) DELETE FROM Pedido, Cliente WHERE ...<br>
+D) DELETE JOIN Cliente FROM Pedido<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**B** — o PostgreSQL usa DELETE ... USING: a palavra USING faz o papel da ponte do JOIN. A opção A é a grafia do MySQL e do SQL Server (alias do alvo na frente) — não compila no PostgreSQL. A opção C é sintaxe inválida. E a opção D inventa uma ordem que não existe. Mesma pergunta, três grafias — a tabela de bolso da aula.
+</details></details>
+
+<details><summary>No SQL Server, SELECT c.NOME, COUNT(*) AS qtd FROM ... GROUP BY c.NOME HAVING qtd > 1; deu erro. Por quê?</summary>
+
+A) HAVING não pode usar a coluna de agrupamento<br>
+B) No SQL Server (e no PostgreSQL) o HAVING não aceita apelido — use a expressão completa: HAVING COUNT(*) > 1<br>
+C) O COUNT não pode entrar no HAVING<br>
+D) Falta o DISTINCT no COUNT<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**B** — no MySQL, o HAVING aceita o apelido (HAVING qtd > 1 funciona); no SQL Server e no PostgreSQL, o apelido ainda não existe na ordem de execução lógica — o HAVING exige a expressão completa (HAVING COUNT(*) > 1). Mesma pergunta, três tolerâncias: quem viaja entre plataformas escreve a expressão completa e viaja sem medo.
+</details></details>
+
+---
+
+&emsp;&emsp;&emsp;Nesta segunda parte, a prancheta aprendeu a casar bem e casar rápido: vimos a pegadinha do **ON vs WHERE** — que no INNER é indiferente, mas no LEFT expulsa os órfãos quando o filtro entra no WHERE, porque o ON decide quem casa antes e o WHERE filtra o resultado depois —, o padrão **anti-join** (LEFT + IS NULL, com o NOT EXISTS como juiz à prova de NULL), o tratamento dos NULL que o LEFT deixou entrar com o **COALESCE** — a moeda comum dos três, já que IFNULL e ISNULL são dialetos locais —, a contagem honesta com o **COUNT(DISTINCT)** quando o pai repete em 1:N, o **HAVING** como filtro de grupos com a diferença fina de que só o MySQL aceita apelido, as junções **compostas e por operadores**, o **USING** — que não existe no SQL Server — e o NATURAL JOIN banido de produção, as **três grafias do UPDATE/DELETE com JOIN** (SET depois no MySQL, SET antes do FROM no SQL Server, UPDATE FROM e DELETE USING no PostgreSQL), as três formas da mesma pergunta (**JOIN, IN e EXISTS**), o diagnóstico de performance com **EXPLAIN** — textual no MySQL e no PostgreSQL, gráfico no SQL Server —, o índice na coluna de ligação como remédio universal (criado de graça pela FK no MySQL, mas não no PostgreSQL) e a cadeia de tabelas do **modelo estrela**. E os sete erros clássicos, todos universais: nenhum depende de plataforma, todos dependem de disciplina. Quem domina as diferenças domina os três.

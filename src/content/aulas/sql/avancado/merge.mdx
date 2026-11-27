@@ -1,0 +1,267 @@
+---
+title: "MERGE (UPSERT) — A conferência do caminhão"
+subtitle: "O que já está na prateleira, atualiza; o que falta, entra"
+tags: [MySQL, SQL Server, PostgreSQL, SQL, MERGE, UPSERT]
+refs:
+  - https://learn.microsoft.com/en-us/sql/t-sql/statements/merge-transact-sql
+  - https://www.postgresql.org/docs/current/sql-insertonconflict.html
+  - https://dev.mysql.com/doc/refman/8.0/en/insert-on-duplicate.html
+---
+
+# <center>MERGE (UPSERT)</center>
+
+&emsp;&emsp;&emsp;O caminhão chega com a carga do dia: parte das caixas **já tem lugar na prateleira** (o registro existe — atualiza o preço, corrige o endereço), parte é **nova** (não existe — entra pela primeira vez). O despachante apressado faria duas viagens: um UPDATE para os que existem, um INSERT para os novos — com o risco de errar a ordem entre elas. O conferente experiente faz **uma conferência só**: para cada caixa, consulta a prateleira e decide na hora — **atualiza ou insere**.
+
+&emsp;&emsp;&emsp;Esse padrão tem dois nomes: `***MERGE***` (o operador oficial do padrão SQL) e `***UPSERT***` (o apelido de mercado — UPdate + inSERT). E aqui as três docas divergem mais do que em qualquer aula até agora: **a doca burocrática tem o MERGE literal**; a elegante tem o `***ON CONFLICT***` do INSERT; a caseira tem o `***ON DUPLICATE KEY UPDATE***` — e cada sotaque tem a sua pegadinha.
+
+| Docão | Ferramenta | Gramática |
+|---|---|---|
+| SQL Server | `***MERGE***` | o operador completo: MATCHED / NOT MATCHED |
+| PostgreSQL | `***INSERT ... ON CONFLICT***` | o INSERT que sabe o que fazer no conflito |
+| MySQL | `***INSERT ... ON DUPLICATE KEY UPDATE***` | o INSERT que atualiza na colisão |
+
+***
+
+## SQL Server
+
+&emsp;&emsp;&emsp;A doca burocrática tem o operador na forma completa — o caminhão, a conferência e as três rotas (matched, not matched, e até o que sobra no destino).
+
+### Exemplo 1: o MERGE completo
+
+```sql
+***MERGE INTO*** dbo.Clientes ***AS*** destino
+***USING*** dbo.CargaClientes ***AS*** carga
+***ON*** destino.CPF = carga.CPF
+***WHEN MATCHED*** ***AND*** destino.Nome <> carga.Nome ***THEN***
+    ***UPDATE SET*** destino.Nome = carga.Nome,
+                destino.Endereco = carga.Endereco
+***WHEN NOT MATCHED*** ***THEN***
+    ***INSERT*** (CPF, Nome, Endereco)
+    ***VALUES*** (carga.CPF, carga.Nome, carga.Endereco)
+***OUTPUT*** $action, inserted.CPF, deleted.CPF;
+```
+
+<details>
+<summary>📋 Saída simulada (SSMS)</summary>
+
+```text
+$action   CPF_carga     CPF_destino
+--------- ------------- -------------
+UPDATE    111.222.333-4 111.222.333-4
+INSERT    999.888.777-6 NULL
+
+(2 rows affected)
+
+O $action é o recibo da conferência: UPDATE
+para quem já estava, INSERT para quem entrou,
+DELETE para quem saiu (na rota WHEN MATCHED THEN
+DELETE). O OUTPUT do MERGE é o registro de bordo
+do despacho — cada caixa com sua rota.
+```
+
+</details>
+
+&emsp;&emsp;&emsp;**O que a aula ensinou para o SQL Server:** o MERGE precisa terminar em `;` — obrigatório, não opcional. E o aviso de produção: o `***MERGE***` do T-SQL tem bugs documentados de concorrência (a sessão paralela pode duplicar linhas sem a dica `HOLDLOCK`) — por isso boa parte do mercado escreve o MERGE na mão: UPDATE dos que existem + INSERT dos novos, num bloco transacional.
+
+***
+
+## PostgreSQL
+
+&emsp;&emsp;&emsp;A doca elegante resolveu o UPSERT pela porta do INSERT: o `***ON CONFLICT***` — o comando que declara **qual é o conflito possível** (a constraint) e **o que fazer** com ele.
+
+### Exemplo 2: o ON CONFLICT — DO UPDATE e DO NOTHING
+
+```sql
+-- A conferência: existe? Atualiza. Não existe? Entra.
+***INSERT INTO*** clientes (cpf, nome, endereco)
+***VALUES*** ('111.222.333-4', 'João Silva', 'Rua A, 10'),
+           ('999.888.777-6', 'Ana Souza', 'Rua B, 20')
+***ON CONFLICT*** (cpf) ***DO UPDATE SET***
+    nome = ***EXCLUDED***.nome,
+    endereco = ***EXCLUDED***.endereco;
+
+-- A conferência silenciosa: quem já está, fica como está
+***INSERT INTO*** clientes (cpf, nome)
+***VALUES*** ('111.222.333-4', 'João Silva')
+***ON CONFLICT*** (cpf) ***DO NOTHING***;
+```
+
+<details>
+<summary>📋 Saída simulada (psql)</summary>
+
+```text
+INSERT 0 2
+(um UPDATE invisível conta como linha inserida:
+a linha em conflito e atualizada entra na conta)
+
+O EXCLUDED é a caixa nova: a linha que tentou
+entrar e colidiu. destino = EXCLUDED.campo significa
+"o lugar na prateleira recebe o valor do caminhão".
+
+Atenção: ON CONFLICT (cpf) exige constraint
+única REAL na coluna — sem UNIQUE INDEX, o conflito
+não é reconhecível e o INSERT falha com violação.
+```
+
+</details>
+
+### Exemplo 3: o MERGE nativo — a chegada do padrão
+
+```sql
+-- PostgreSQL 15+ ganhou o MERGE do padrão SQL
+***MERGE INTO*** clientes ***AS*** destino
+***USING*** carga_clientes ***AS*** carga
+***ON*** destino.cpf = carga.cpf
+***WHEN MATCHED THEN***
+    ***UPDATE SET*** nome = carga.nome, endereco = carga.endereco
+***WHEN NOT MATCHED THEN***
+    ***INSERT*** (cpf, nome, endereco)
+    ***VALUES*** (carga.cpf, carga.nome, carga.endereco);
+```
+
+&emsp;&emsp;&emsp;**O que a aula ensinou para o PostgreSQL:** antes da 15, o `***ON CONFLICT***` era o caminho idiomático — e segue sendo, na maioria dos casos, mais direto que o MERGE. O tempero da doca: o `ON CONFLICT` aceita **WHERE no DO UPDATE** — a conferência condicional: `DO UPDATE SET ... WHERE excluded.preco > clientes.preco` (só sobrescreve se a carga trouxer valor maior).
+
+***
+
+## MySQL
+
+&emsp;&emsp;&emsp;A doca caseira resolveu pela mesma porta — o INSERT — mas com o operador de colisão embutido: o `***ON DUPLICATE KEY UPDATE***`. E esconde a pegadinha-mor da aula no operador irmão.
+
+### Exemplo 4: o ON DUPLICATE KEY UPDATE
+
+```sql
+***INSERT INTO*** clientes (cpf, nome, endereco)
+***VALUES*** ('111.222.333-4', 'João Silva', 'Rua A, 10'),
+           ('999.888.777-6', 'Ana Souza', 'Rua B, 20')
+***ON DUPLICATE KEY UPDATE***
+    nome = ***VALUES***(nome),
+    endereco = ***VALUES***(endereco);
+```
+
+<details>
+<summary>📋 Saída simulada (mysql CLI)</summary>
+
+```text
+mysql> INSERT INTO clientes (cpf, nome, endereco)
+    -> VALUES ('111.222.333-4','João Silva','Rua A, 10'),
+    ->        ('999.888.777-6','Ana Souza','Rua B, 20')
+    -> ON DUPLICATE KEY UPDATE nome = VALUES(nome),
+    ->                          endereco = VALUES(endereco);
+Query OK, 2 rows affected (0.03 sec)
+Registros: 2  Duplicados: 0  Avisos: 0
+
+A conta é: 1 inserida + 1 atualizada = 2.
+O VALUES(col) dentro do UPDATE é a caixa nova —
+o mesmo EXCLUDED do PostgreSQL com outro nome
+(e deprecado em favor do alias de linha na 8.0.20+:
+AS novo ON DUPLICATE KEY UPDATE nome = novo.nome).
+```
+
+</details>
+
+### Exemplo 5: o REPLACE — o irmão perigoso
+
+```sql
+-- O que REPLACE faz: APAGA e REINSERE
+***REPLACE INTO*** clientes (cpf, nome, endereco)
+***VALUES*** ('111.222.333-4', 'João Silva', 'Rua A, 10');
+-- Internamente: DELETE da linha em conflito + INSERT novo
+```
+
+&emsp;&emsp;&emsp;**O que a aula ensinou para o MySQL:** o `***REPLACE***` **parece** UPSERT, mas **apaga e reinserindo**: a linha antiga morre (com suas FKs dependentes, se ON DELETE CASCADE) e nasce uma nova — com `id` novo no auto_increment e os campos não declarados virando DEFAULT. Para UPSERT, `ON DUPLICATE KEY UPDATE`; o REPLACE é ferramenta de caso raro, não de rotina.
+
+***
+
+## Boas práticas da conferência
+
+1. **O conflito exige constraint única real** — UPSERT sem UNIQUE/PRIMARY KEY é INSERT que falha: o banco precisa poder **reconhecer** o conflito. Declare a chave antes de confiar no MERGE.
+2. **Cuidado com a corrida entre sessões** — duas sessões conferindo a mesma caixa ao mesmo tempo: sem constraint única, a janela entre o SELECT e o INSERT deixa a duplicata entrar. Com `ON CONFLICT`/`ON DUPLICATE KEY`, o banco arbitra na chegada — por isso os operadores nativos vencem o "MERGE na mão".
+3. **Condicione o UPDATE** — atualizar tudo que chega sobrescreve dados melhores com dados piores: `WHERE excluded.preco > clientes.preco` (PG), `AND destino.Nome <> carga.Nome` (T-SQL) ou o filtro no WHEN MATCHED. A conferência não é devassa.
+4. **Na mão, em bloco transacional** — UPDATE + INSERT num BEGIN TRAN com a chave checada: é o padrão quando o MERGE nativo tem bug conhecido ou a lógica é complexa. E as docas são inconsistentes entre si: leia a doca, não o manual.
+5. **Fugir do REPLACE no MySQL** — o DELETE interno mata FKs, reseta auto_increment e perde colunas não declaradas. UPSERT de verdade é `ON DUPLICATE KEY UPDATE`.
+6. **Peça o recibo** — `OUTPUT $action` no T-SQL, a conta de linhas no MySQL (inseridos vs duplicados), o `RETURNING` no PostgreSQL: a conferência que não registra o que fez não pode ser auditada.
+
+## Comparativo dos três
+
+| Aspecto | MySQL | SQL Server | PostgreSQL |
+|---------|---------|---------|---------|
+| Operador nativo | `***ON DUPLICATE KEY UPDATE***` | `***MERGE***` | `***INSERT ... ON CONFLICT***` (e MERGE na 15+) |
+| Referência à caixa nova | `***VALUES***(col)` / alias (8.0.20+) | carga.nome | `***EXCLUDED***.nome` |
+| Atualização condicional | WHERE no fim | `AND` no `***WHEN MATCHED***` | `***WHERE***` no DO UPDATE |
+| Ignorar conflito | `INSERT IGNORE` (com perda silenciosa) | WHEN MATCHED THEN UPDATE sem SET | `***DO NOTHING***` |
+| MERGE do padrão SQL | não | ✅ o operador de origem | ✅ (15+) |
+| Pegadinha exclusiva | `***REPLACE***` apaga e reinserindo | bug de concorrência sem HOLDLOCK; `;` obrigatório | conflito exige constraint única real |
+| Recibo da operação | conta de linhas | `***OUTPUT*** $action` | `***RETURNING***` |
+
+&emsp;&emsp;&emsp;A linha que fecha a aula: **a conferência é uma só — uma passada que atualiza o que existe e insere o que falta — mas cada doca escreveu a sua gramática**. O SQL Server tem o operador completo (com os seus bugs de produção); o PostgreSQL resolve pela porta do INSERT, com o EXCLUDED e o DO NOTHING; o MySQL colide no INSERT — e esconde no REPLACE a ferramenta que parece UPSERT e não é. A prática-mor: **constraint única antes de tudo, UPDATE condicionado, e recibo em mãos** — a conferência sem registro não é conferência.
+
+## Exercícios
+
+<details><summary>Por que o <code>ON CONFLICT (cpf)</code> do PostgreSQL falha se a coluna cpf não tem índice único?</summary>
+
+A) Bug do PostgreSQL<br>
+B) O banco precisa reconhecer o conflito — sem constraint única, qualquer INSERT não é "conflito", é só nova linha<br>
+C) Falta de permissão<br>
+D) Falta de transação<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**B** — UPSERT é conferência contra um **lugar único**: sem `UNIQUE`/`PRIMARY KEY`, o banco não tem como saber que a caixa "já tem lugar" — o INSERT entra e a duplicata nasce. A constraint única é o pré-requisito da conferência: em qualquer doca, sem ela o UPSERT não é UPSERT.
+</details></details>
+
+<details><summary>No MySQL, o que o <code>REPLACE INTO</code> faz quando a linha já existe?</summary>
+
+A) Atualiza os campos declarados<br>
+B) Atualiza a linha inteira<br>
+C) APAGA a linha antiga e insere uma nova — com id novo e FKs dependentes mortas<br>
+D) Ignora a linha<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**C** — o `***REPLACE***` executa DELETE + INSERT internamente: o auto_increment salta, as FKs com ON DELETE CASCADE caem em cascata, e os campos não declarados voltam ao DEFAULT. Para UPSERT, o caminho é `***ON DUPLICATE KEY UPDATE***`. O REPLACE é o irmão que parece bonito e deixa o armazém de luto.
+</details></details>
+
+<details><summary>Uma sincronização diária atualiza 10 mil clientes. Duas execuções rodaram ao mesmo tempo e a tabela ficou com duplicatas — o MERGE foi escrito com SELECT + IF EXISTS + INSERT na mão. Causa mais provável?</summary>
+
+A) Rede lenta<br>
+B) A janela entre o SELECT e o INSERT permite duas sessões conferindo a MESMA caixa ao mesmo tempo — sem constraint única, as duas inserem<br>
+C) O MERGE nativo é lento<br>
+D) Falta de índice na chave<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**B** — a corrida clássica do "MERGE na mão": as duas sessões fazem o SELECT, nenhuma vê a outra (ainda não comitada), e as duas inserem. O remédio em camadas: constraint única (o banco recusa a segunda), ou os operadores nativos (`ON CONFLICT`/`ON DUPLICATE KEY`), que arbitram na chegada — ou lock explícito. A opção D, isolada, não resolve corrida; resolve só a busca.
+</details></details>
+
+<details><summary>No SQL Server, o que o <code>$action</code> no OUTPUT do MERGE devolve?</summary>
+
+A) O nome da procedure<br>
+B) A rota de cada caixa: INSERT, UPDATE ou DELETE<br>
+C) O número de linhas afetadas<br>
+D) O plano de execução<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**B** — o `$action` é o recibo de bordo: para cada linha da carga, diz a rota tomada na conferência (`***UPDATE***`, `***INSERT***` ou `***DELETE***`). Combinado com `inserted.`/`deleted.`, permite logar o despacho completo — quem entrou, quem mudou, quem saiu. Auditar a conferência é exigência de produção, não luxo.
+</details></details>
+
+<details><summary>No PostgreSQL, você quer atualizar o preço do cliente SÓ se a carga trouxer valor MAIOR que o gravado. Qual sintaxe devolve?</summary>
+
+A) <code>ON CONFLICT (cpf) DO UPDATE SET preco = EXCLUDED.preco</code> sem mais nada<br>
+B) <code>ON CONFLICT (cpf) DO UPDATE SET preco = EXCLUDED.preco WHERE EXCLUDED.preco > clientes.preco</code><br>
+C) <code>ON CONFLICT (cpf) DO NOTHING WHERE preco > ...</code><br>
+D) Não é possível com ON CONFLICT — precisa de MERGE<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**B** — o tempero da doca elegante: o `***WHERE***` no `***DO UPDATE***` condiciona a sobrescrita. Sem ele (A), a carga sobrescreve sempre — inclusive com preço menor. A opção C não existe (o DO NOTHING não aceita WHERE). E o MERGE (D) não é necessário: o ON CONFLICT condicional é o caminho idiomático.
+</details></details>
+
+---
+
+> &emsp;&emsp;&emsp;Nesta aula vimos a conferência do caminhão: o `***MERGE***`/UPSERT — atualizar o que existe, inserir o que falta, numa passada. Aprendemos as três gramáticas (o MERGE literal do SQL Server com `$action`, o `ON CONFLICT` do PostgreSQL com `EXCLUDED` e `DO NOTHING`, o `ON DUPLICATE KEY UPDATE` do MySQL), a condição de sobrescrita em cada doca, a corrida entre sessões que duplica o que não devia — e o `***REPLACE***` do MySQL, o irmão que apaga e reinserindo. A prática-mor: **constraint única antes de confiar, UPDATE condicionado, recibo em mãos** — e desconfie de toda ferramenta que promete UPSERT barato demais.

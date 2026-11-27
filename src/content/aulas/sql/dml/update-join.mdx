@@ -1,0 +1,526 @@
+---
+title: "A Prancheta de Duas Etiquetas: UPDATE JOIN no MySQL, SQL Server e PostgreSQL"
+description: "Aula sobre UPDATE com JOIN nos três principais SGBDs: a sintaxe UPDATE→JOIN→SET do MySQL, a ordem invertida SET antes do FROM do T-SQL, o UPDATE ... FROM do PostgreSQL e o erro 21000."
+
+references:
+  - author: "Oracle / MySQL Documentation"
+    title: "UPDATE Statement — MySQL 8.0 Reference Manual"
+    url: "https://dev.mysql.com/doc/refman/8.0/en/update.html"
+  - author: "Microsoft Documentation"
+    title: "UPDATE (Transact-SQL)"
+    url: "https://learn.microsoft.com/en-us/sql/t-sql/queries/update-transact-sql"
+  - author: "PostgreSQL Documentation"
+    title: "UPDATE — PostgreSQL 17 Documentation"
+    url: "https://www.postgresql.org/docs/current/sql-update.html"
+---
+
+# <center>UPDATE JOIN</center>
+
+## O Que É UPDATE JOIN?
+
+&emsp;&emsp;&emsp;Na aula anterior, o `UPDATE` reabria as caixas do armazém e reetiquetava o
+conteúdo — mas com uma limitação: ele só sabia o que estava **dentro da
+própria caixa**. Agora imagine que a etiqueta correta de uma caixa depende
+de uma informação guardada em **outra prateleira**. Para atualizar o preço de
+um produto, você precisa consultar a tabela de promoções. Para aumentar o
+salário, precisa saber em qual departamento o funcionário trabalha.
+
+&emsp;&emsp;&emsp;O **`UPDATE ... JOIN`** é a prancheta de duas etiquetas: o operário segura a
+caixa em uma mão e a legenda de preços na outra, e só escreve depois de
+cruzar as duas informações. Ele atualiza linhas de uma tabela **usando
+dados vindos de outra**, casadas por uma junção.
+
+&emsp;&emsp;&emsp;E aqui entra o tema central da série: **o mesmo conceito, três gramáticas
+diferentes**. O MySQL coloca o `JOIN` logo depois do `UPDATE`. O SQL Server
+tem uma ordem **invertida** — o `SET` vem **antes** do `FROM ... JOIN`. O
+PostgreSQL elimina a palavra `JOIN` do comando: a associação vai no `FROM`
+e no `WHERE`. Quem aprende as três economiza horas de erro de sintaxe ao
+alternar entre SGBDs.
+
+| SGBD | Ordem das cláusulas | Palavra JOIN? | Alias obrigatório? |
+|---|---|---|---|
+| **MySQL** | `UPDATE → JOIN → SET → WHERE` | **Sim** | Sim |
+| **SQL Server** | `UPDATE → SET → FROM → JOIN → WHERE` | Sim (com FROM) | Recomendado |
+| **PostgreSQL** | `UPDATE → SET → FROM → WHERE` | **Não** (associação no WHERE) | Sim |
+
+---
+
+## UPDATE JOIN no MySQL
+
+### Sintaxe
+
+&emsp;&emsp;&emsp;O MySQL é o único dos três com a sintaxe `UPDATE → JOIN → SET` — e o
+**alias é obrigatório** quando há JOIN, porque o servidor precisa saber de
+qual tabela vem cada coluna.
+
+```sql
+-- Sintaxe MySQL: UPDATE → JOIN → SET → WHERE
+***UPDATE*** Funcionarios ***AS*** f
+***INNER JOIN*** Departamentos ***AS*** d
+    ***ON*** f.idDepartamento = d.idDepartamento
+***SET*** f.salario = f.salario * 1.10
+***WHERE*** d.nome = 'TI';
+```
+
+**Decodificando os parâmetros:**
+
+| Parâmetro | O que define |
+|---|---|
+| `tabela_a AS a` | A tabela que **recebe** a atualização |
+| `INNER JOIN tabela_b` | A tabela que **fornece** os dados de referência |
+| `ON` | A condição de casamento entre as duas |
+| `SET a.coluna = ...` | Quem altera — sempre **qualificado com o alias** |
+| `WHERE` | Filtra as linhas pelo lado da tabela de referência |
+
+### Exemplo 1: aumentar salário baseado no departamento
+
+```sql
+-- Funcionários do departamento TI recebem 10% de aumento
+***UPDATE*** Funcionarios ***AS*** f
+***INNER JOIN*** Departamentos ***AS*** d
+    ***ON*** f.idDepartamento = d.idDepartamento
+***SET*** f.salario = f.salario * 1.10
+***WHERE*** d.nome = 'TI';
+```
+
+### Exemplo 2: preço baseado na categoria
+
+```sql
+-- Produtos da categoria Laticínios recebem 5% de aumento
+***UPDATE*** produto ***AS*** p
+***INNER JOIN*** categoria ***AS*** c
+    ***ON*** c.IDCATEG = p.IDCATEG
+***SET*** p.PRECO = p.PRECO * 1.05
+***WHERE*** c.NOMECATEG = 'Laticínios';
+```
+
+### O LEFT JOIN no UPDATE: pescando os órfãos
+
+&emsp;&emsp;&emsp;Com `LEFT JOIN`, as linhas **sem par** chegam com `NULL` no lado da
+referência — e isso vira ferramenta: é assim que se localiza registro
+órfão, sem vínculo com a tabela mestre.
+
+```sql
+-- Marcar produtos que NÃO estão em nenhuma promoção
+***UPDATE*** produto ***AS*** p
+***LEFT JOIN*** Promocao ***AS*** pr
+    ***ON*** p.idProduto = pr.idProduto
+***SET*** p.status = 'SEM_PROMOCAO'
+***WHERE*** pr.idProduto ***IS NULL***;
+```
+
+### O exclusivo MySQL: atualizar várias tabelas em um comando
+
+&emsp;&emsp;&emsp;O MySQL aceita o `SET` atualizando colunas de **mais de uma tabela** no
+mesmo comando — algo impossível no SQL Server e no PostgreSQL:
+
+```sql
+***UPDATE*** Funcionarios f
+***INNER JOIN*** Departamentos d ***ON*** f.idDepartamento = d.idDepartamento
+***SET*** f.salario = f.salario * 1.10,
+    d.ultimo_ajuste = '2026-01-15'
+***WHERE*** d.nome = 'TI';
+```
+
+### Verificação
+
+```sql
+-- Conferir o efeito da atualização
+***SELECT*** f.nome, f.salario, d.nome ***AS*** departamento
+***FROM*** Funcionarios f
+***INNER JOIN*** Departamentos d ***ON*** f.idDepartamento = d.idDepartamento
+***WHERE*** d.nome = 'TI';
+```
+
+<details>
+  <summary>Ver o código</summary>
+
+```text
++------------------+---------+--------------+
+| nome             | salario | departamento |
++------------------+---------+--------------+
+| Eduardo Santos   | 4950.00 | TI           |
+| Marcos Alcantara | 6600.00 | TI           |
++------------------+---------+--------------+
+2 rows in set (0.00 sec)
+```
+</details>
+
+> **Erro clássico (ERROR 1093):** `UPDATE` na mesma tabela consultada na
+> subquery sem tabela derivada — "You can't specify target table for
+> update in FROM clause". A saída é empacotar a subquery em uma tabela
+> derivada com alias: `SELECT ... FROM (SELECT ... FROM mesma_tabela) AS temp`.
+
+---
+
+## UPDATE JOIN no SQL Server
+
+### Sintaxe
+
+&emsp;&emsp;&emsp;Aqui está a pegadinha do T-SQL: a ordem é **invertida** em relação ao
+MySQL. O `SET` vem **antes** do `FROM ... JOIN`. Quem vem do MySQL digita
+`UPDATE a JOIN b SET ...` e recebe erro de sintaxe — a ordem é `UPDATE a
+SET ... FROM b`.
+
+```sql
+-- Sintaxe SQL Server: UPDATE → SET → FROM → JOIN → WHERE
+***UPDATE*** p
+***SET*** p.PRECO = p.PRECO * 1.05
+***FROM*** produto p
+***INNER JOIN*** Promocao pr
+    ***ON*** p.idProduto = pr.idProduto
+***WHERE*** pr.ativa = 1;
+```
+
+**Decodificando os parâmetros:**
+
+| Parâmetro | O que define |
+|---|---|
+| `UPDATE p` | **Alias** da tabela que recebe a atualização |
+| `SET p.coluna = ...` | O que alterar — com o alias obrigatório |
+| `FROM ... INNER JOIN` | As tabelas de origem dos dados de referência |
+| `ON` | A condição de casamento |
+| `WHERE` | Filtra linhas pelo lado da referência |
+
+### Exemplo 1: JOIN básico com preços promocionais
+
+```sql
+-- Aplicar o preço promocional nos produtos em promoção
+***UPDATE*** Produto
+***SET*** Produto.Preco = Promocao.PrecoPromocional
+***FROM*** Produto
+***INNER JOIN*** Promocao
+    ***ON*** Produto.IDProduto = Promocao.IDProduto;
+```
+
+### Exemplo 2: sincronizar dados de referência
+
+&emsp;&emsp;&emsp;Padrão profissional clássico: copiar o nome atual do cliente para a
+tabela de vendas — **somente onde faltou preencher**:
+
+```sql
+***UPDATE*** Venda
+***SET*** Venda.NomeCliente = Cliente.NomeCliente
+***FROM*** Venda
+***INNER JOIN*** Cliente
+    ***ON*** Venda.IDCliente = Cliente.IDCliente
+***WHERE*** Venda.NomeCliente ***IS NULL***;
+```
+
+### Exemplo 3: LEFT JOIN marcando órfãos
+
+&emsp;&emsp;&emsp;Mesma técnica do MySQL, gramática T-SQL — e o mesmo `WHERE ... IS NULL`
+como teste de ausência de par:
+
+```sql
+***UPDATE*** Cliente
+***SET*** Cliente.Status = 'SEM_VENDAS'
+***FROM*** Cliente
+***LEFT JOIN*** Venda
+    ***ON*** Cliente.IDCliente = Venda.IDCliente
+***WHERE*** Venda.IDCliente ***IS NULL***;
+```
+
+### As dicas de JOIN (OPTION)
+
+&emsp;&emsp;&emsp;O SQL Server permite sugerir ao otimizador o algoritmo do JOIN:
+
+```sql
+-- LOOP JOIN: bom quando a tabela externa é pequena
+***UPDATE*** Venda
+***SET*** Venda.NomeCliente = Cliente.NomeCliente
+***FROM*** Venda
+***INNER*** ***JOIN*** Cliente
+    ***ON*** Venda.IDCliente = Cliente.IDCliente
+***OPTION*** (LOOP JOIN);
+***GO***
+
+-- MERGE JOIN: bom quando as duas entradas já vêm ordenadas
+-- (ex: colunas com índice clusterizado nas chaves do JOIN)
+***UPDATE*** Venda
+***SET*** Venda.NomeCliente = Cliente.NomeCliente
+***FROM*** Venda
+***INNER*** ***JOIN*** Cliente
+    ***ON*** Venda.IDCliente = Cliente.IDCliente
+***OPTION*** (MERGE JOIN);
+***GO***
+
+-- HASH JOIN: bom quando o volume é grande e nenhuma entrada está ordenada
+***UPDATE*** Venda
+***SET*** Venda.NomeCliente = Cliente.NomeCliente
+***FROM*** Venda
+***INNER*** ***JOIN*** Cliente
+    ***ON*** Venda.IDCliente = Cliente.IDCliente
+***OPTION*** (HASH JOIN);
+***GO***
+```
+
+> **ATENÇÃO:** a dica `OPTION (HASH/MERGE/LOOP JOIN)` é uma **sugestão ao
+> otimizador**, não regra permanente. Aplique-a apenas quando você mediu
+> que o plano padrão está ruim — o otimizador quase sempre acerta sozinho.
+
+### Verificação
+
+```sql
+-- Conferir as linhas atualizadas
+***SELECT*** Venda.IDVenda, Venda.NomeCliente
+***FROM*** Venda
+***INNER*** ***JOIN*** Cliente
+    ***ON*** Venda.IDCliente = Cliente.IDCliente;
+***GO***
+```
+
+<details>
+  <summary>Ver o código</summary>
+
+```text
+IDVenda     NomeCliente
+----------- ------------------------------
+1           João Silva
+2           Maria Santos
+
+(2 rows affected)
+
+Commands completed successfully.
+```
+</details>
+
+> **Risco silencioso do T-SQL:** se o `JOIN` casar mais de uma linha do
+> lado de referência para a mesma linha alvo, **o SQL Server atualiza com
+> uma delas sem avisar qual** — o valor aplicado é imprevisível. É o
+> espelho do erro 21000 do PostgreSQL.
+
+---
+
+## UPDATE JOIN no PostgreSQL
+
+### Sintaxe
+
+&emsp;&emsp;&emsp;O PostgreSQL elimina a palavra `JOIN` do comando: a tabela de referência
+entra no `FROM` e o casamento é feito no `WHERE`. E uma pegadinha fina
+para quem vem do T-SQL: no `SET`, a coluna alvo fica **nua** — sem o
+prefixo da tabela.
+
+```sql
+-- Sintaxe PostgreSQL: UPDATE → SET → FROM → WHERE
+***UPDATE*** produto
+***SET*** preco = preco * 1.05          -- coluna alvo SEM prefixo!
+***FROM*** Promocao pr
+***WHERE*** produto.idProduto = pr.idProduto
+  ***AND*** pr.ativa = ***TRUE***;
+```
+
+**Decodificando os parâmetros:**
+
+| Parâmetro | O que define |
+|---|---|
+| `UPDATE tabela` | A tabela que recebe a atualização (sem alias obrigatório) |
+| `SET coluna = ...` | Coluna **nua** — prefixá-la com o nome da tabela dá erro |
+| `FROM outra_tabela` | A tabela de referência (equivalente ao `JOIN`) |
+| `WHERE ... = ...` | O casamento entre as duas (a condição `ON` daqui) |
+| `AND ...` | Filtros extras |
+
+### Exemplo 1: preço baseado na promoção
+
+```sql
+***UPDATE*** produto
+***SET*** preco = pr.preco_promocional
+***FROM*** Promocao pr
+***WHERE*** produto.idProduto = pr.idProduto;
+```
+
+### Exemplo 2: sincronizar dados de referência
+
+```sql
+***UPDATE*** venda v
+***SET*** nome_cliente = c.nome_cliente
+***FROM*** cliente c
+***WHERE*** v.id_cliente = c.id_cliente
+  ***AND*** v.nome_cliente ***IS NULL***;
+```
+
+### Exemplo 3: LEFT JOIN exige subquery
+
+&emsp;&emsp;&emsp;O `FROM` do UPDATE não aceita a palavra `LEFT JOIN`. Para marcar órfãos,
+o padrão idiomático é o `NOT EXISTS`:
+
+```sql
+-- Marcar clientes sem nenhuma venda
+***UPDATE*** cliente
+***SET*** status = 'SEM_VENDAS'
+***WHERE*** ***NOT EXISTS*** (
+    ***SELECT*** 1 ***FROM*** venda v ***WHERE*** v.id_cliente = cliente.id_cliente
+);
+```
+
+### RETURNING: o recibo do UPDATE JOIN
+
+&emsp;&emsp;&emsp;Herança da aula de INSERT — e o PostgreSQL continua o único com a nota
+fiscal embutida:
+
+```sql
+***UPDATE*** produto
+***SET*** preco = preco * 1.05
+***FROM*** Promocao pr
+***WHERE*** produto.idProduto = pr.idProduto
+***RETURNING*** produto.idProduto, produto.preco;
+```
+
+<details>
+  <summary>Ver o código</summary>
+
+```text
+ idproduto | preco
+-----------+---------
+         1 | 1048.50
+         3 |  315.00
+(2 rows)
+
+UPDATE 2
+Time: 4.871 ms
+```
+</details>
+
+### O erro 21000: mais de um par na origem
+
+&emsp;&emsp;&emsp;Este é o contraste central da aula. Se o casamento traz **mais de uma
+linha de referência para a mesma linha alvo**, o PostgreSQL **aborta com
+erro** — enquanto o SQL Server atualiza com um valor imprevisível e o
+MySQL aplica as atualizações em sequência:
+
+```sql
+-- UPDATE produto SET preco = pr.preco_promocional
+-- FROM Promocao pr
+-- WHERE produto.idProduto = pr.idProduto;
+-- ERROR 21000: more than one row returned by a subquery
+-- used as an expression
+```
+
+> **Como resolver:** agregue a referência antes (`GROUP BY idProduto`) ou
+> deduplique o lado de origem (`DISTINCT ON`), garantindo que cada linha
+> alvo case com **uma única** linha de referência.
+
+---
+
+## Regras e boas práticas (vale para os três)
+
+- **Conte antes de atualizar:** rode o `SELECT COUNT(*)` com **exatamente
+  o mesmo** `JOIN` e `WHERE` do UPDATE. O protocolo de segurança da aula
+  anterior vale em dobro aqui — JOINs multiplicam o alcance da atualização.
+- **Backup antes de UPDATE com JOIN:** `CREATE TABLE backup AS SELECT` no
+  MySQL, `SELECT ... INTO` no SQL Server, `CREATE TABLE (LIKE ... INCLUDING ALL)` + INSERT no PostgreSQL.
+- **Qualifique toda coluna no JOIN:** coluna ambígua sem alias é erro de
+  sintaxe no MySQL e de execução nos outros dois. Alias sempre.
+- **Cuidado com múltiplos pares na origem:** no PostgreSQL é erro 21000; no
+  SQL Server o valor aplicado é imprevisível; no MySQL a ordem depende do
+  plano de execução. Deduplique a origem antes de atualizar.
+- **LEFT JOIN para pescar órfãos:** `WHERE ... IS NULL` (MySQL e SQL
+  Server) ou `NOT EXISTS` (PostgreSQL) — padrão idiomático nos três.
+- **Transação em volta:** UPDATE com JOIN é DML — desfaça com `ROLLBACK`
+  se o resultado não bater com a contagem esperada.
+- **No PostgreSQL, coluna alvo nua no SET:** `SET produto.preco` dá erro;
+  só a coluna de referência recebe o prefixo.
+- **No SQL Server, memorize a ordem:** `SET` vem **antes** de `FROM` — é a
+  inversão que mais derruba quem alterna entre SGBDs.
+
+## Comparativo final: a mesma prancheta, três formas de segurar
+
+| Aspecto | MySQL | SQL Server | PostgreSQL |
+|---|---|---|---|
+| Ordem das cláusulas | `UPDATE → JOIN → SET` | `UPDATE → SET → FROM` | `UPDATE → SET → FROM` |
+| Palavra JOIN explícita | Sim | Sim (com FROM) | Não — associação no WHERE |
+| Alias obrigatório | Sim (com JOIN) | Recomendado | Recomendado |
+| Coluna alvo no SET | `f.salario` (alias) | `p.PRECO` (alias) | `preco` (**nua** — sem prefixo) |
+| LEFT JOIN no UPDATE | Direto | Direto | Só via subquery / `NOT EXISTS` |
+| Origem com múltiplos pares | Aplica em sequência (ordem imprevisível) | Aplica um valor imprevisível | **ERRO 21000** (aborta) |
+| Atualizar várias tabelas | **Sim** (SET múltiplo) | Não | Não |
+| Subquery na mesma tabela | Tabela derivada obrigatória (ERROR 1093) | Permitida | Permitida |
+| Recibo da atualização | Não (contagem de linhas) | `OUTPUT` | `RETURNING` |
+| Dica de JOIN | Não (usa STRAIGHT_JOIN) | `OPTION (HASH/MERGE/LOOP JOIN)` | Não (depende do planejador) |
+| Hierarquia | Servidor → banco | Servidor → banco → schema | Cluster → banco → schema |
+
+Repare: as três pranchetas escrevem a mesma etiqueta, mas cada operário
+segura de um jeito — o MySQL junta tudo na primeira linha (`UPDATE, JOIN,
+SET`), o SQL Server inverte o trem (`SET` antes do `FROM`), e o PostgreSQL
+ dissolve a palavra `JOIN` no `WHERE`. E quando a origem tem múltiplos
+pares, os três reagem de formas diferentes: erro no PostgreSQL,
+imprevisibilidade no SQL Server, sequência no MySQL. **Quem domina as
+diferenças domina os três.**
+
+## Exercícios
+
+<details><summary>No MySQL, qual comando dá 10% de aumento aos funcionários do departamento 'TI'?</summary>
+
+A) UPDATE Funcionarios SET salario = salario * 1.10 JOIN Departamentos WHERE nome = 'TI';<br>
+B) UPDATE Funcionarios AS f INNER JOIN Departamentos AS d ON f.idDepartamento = d.idDepartamento SET f.salario = f.salario * 1.10 WHERE d.nome = 'TI';<br>
+C) UPDATE Funcionarios SET salario = salario * 1.10 WHERE idDepartamento = (SELECT ... FROM Departamentos) — sem tabela derivada;<br>
+D) UPDATE SET salario = salario * 1.10 FROM Funcionarios f JOIN Departamentos d;<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**B** — UPDATE Funcionarios AS f INNER JOIN Departamentos AS d ON f.idDepartamento = d.idDepartamento SET f.salario = f.salario * 1.10 WHERE d.nome = 'TI'; — no MySQL, a ordem é UPDATE → JOIN → SET, com alias obrigatório. A opção A não é sintaxe válida, a C dispara o erro 1093 e a D é a ordem do T-SQL.
+</details></details>
+
+<details><summary>No SQL Server, qual é a ordem correta das cláusulas em um UPDATE com JOIN?</summary>
+
+A) UPDATE tabela SET coluna = valor FROM outra JOIN tabela ON ...<br>
+B) UPDATE tabela JOIN outra ON ... SET coluna = valor;<br>
+C) UPDATE tabela SET coluna = valor JOIN outra ON ... WHERE ...<br>
+D) UPDATE tabela FROM outra JOIN tabela SET coluna = valor;<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**A** — UPDATE tabela SET coluna = valor FROM outra JOIN tabela ON ...; — no T-SQL, o SET vem ANTES do FROM ... JOIN. A ordem invertida é a pegadinha clássica para quem vem do MySQL, onde o JOIN precede o SET.
+</details></details>
+
+<details><summary>No PostgreSQL, você escreve SET produto.preco = ... em um UPDATE com FROM. O que acontece?</summary>
+
+A) Funciona normalmente — o prefixo é opcional<br>
+B) Erro de sintaxe — a coluna alvo no SET deve ficar nua (sem prefixo)<br>
+C) O comando roda, mas ignora o FROM<br>
+D) Erro 21000 — mais de um par na origem<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**B** — no PostgreSQL, a coluna alvo no SET fica nua (SET preco = ...); prefixá-la com o nome da tabela dá erro de sintaxe. Só as colunas das tabelas de referência do FROM recebem prefixo. O erro 21000 é outra coisa: origem com múltiplos pares.
+</details></details>
+
+<details><summary>No PostgreSQL, o UPDATE com FROM casou duas linhas da tabela de referência para uma linha alvo. Qual é o resultado?</summary>
+
+A) As duas atualizações são aplicadas em sequência<br>
+B) O valor aplicado é imprevisível, sem erro<br>
+C) ERRO 21000 — more than one row returned by a subquery<br>
+D) O PostgreSQL atualiza a primeira linha e ignora a segunda<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**C** — ERRO 21000: o PostgreSQL aborta quando o casamento traz mais de uma linha de referência para a mesma linha alvo. No SQL Server, o valor aplicado seria imprevisível (sem erro), e no MySQL as atualizações seriam aplicadas em sequência — o contraste central desta aula.
+</details></details>
+
+<details><summary>Como marcar, em um único comando, os clientes que NUNCA fizeram venda — no estilo PostgreSQL?</summary>
+
+A) UPDATE cliente SET status = 'SEM_VENDAS' FROM cliente LEFT JOIN venda ON ... WHERE venda IS NULL;<br>
+B) UPDATE cliente SET status = 'SEM_VENDAS' LEFT JOIN venda ON ... WHERE venda.id_cliente IS NULL;<br>
+C) UPDATE cliente SET status = 'SEM_VENDAS' WHERE NOT EXISTS (SELECT 1 FROM venda v WHERE v.id_cliente = cliente.id_cliente);<br>
+D) UPDATE cliente SET status = 'SEM_VENDAS' WHERE id_cliente NOT IN venda;<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**C** — no PostgreSQL, o FROM do UPDATE não aceita LEFT JOIN; o padrão idiomático é o NOT EXISTS. A opção D não é sintaxe válida (NOT IN exige uma subquery) e as A e B tentam usar LEFT JOIN no UPDATE, que não existe na gramática do PostgreSQL.
+</details></details>
+
+---
+
+> "`UPDATE ... JOIN` é a prancheta de duas etiquetas: o operário só escreve
+> depois de cruzar as informações de duas prateleiras. O conceito é o mesmo
+> nos três — mas a gramática diverge: o MySQL une `UPDATE, JOIN e SET` num
+> só fôlego, o SQL Server inverte o trem com o `SET` antes do `FROM`, e o
+> PostgreSQL dissolve o `JOIN` no `WHERE` — e ainda recusa a origem
+> ambígua com o erro 21000, onde os outros dois aplicariam um valor
+> imprevisível. Uma prancheta, três maneiras de segurar — e uma delas
+> confere duas vezes antes de escrever."

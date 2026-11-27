@@ -1,0 +1,482 @@
+# <center>DROP — DEMOLIÇÃO</center>
+
+## Introdução
+
+&emsp;&emsp;&emsp;Se o **CREATE** constrói o armazém e o **ALTER** o reforma, o **DROP** é o comando que **demole**. Ele remove objetos do banco de dados — banco, schema, tabela, índice, view, procedure, função, trigger, usuário — de forma **permanente**. Não há lixeira, não há desfazer, não há recuperação sem backup.
+
+&emsp;&emsp;&emsp;A trilogia DDL em uma frase:
+
+- **CREATE** constrói: ergue o galpão, instala as prateleiras.
+- **ALTER** reforma: acrescenta um cômodo, troca uma etiqueta, muda a estrutura.
+- **DROP** demole: arranca a prateleira, derruba a parede, demolice o galpão.
+
+| Aspecto | ALTER | DROP |
+|---|---|---|
+| O que faz? | Modifica a estrutura existente | Remove o objeto inteiro |
+| Atinge os dados? | Em geral, não (colunas eliminadas somem) | Sim — o objeto e seu conteúdo desaparecem |
+| Pode perder dados? | Sim, se usar DROP COLUMN ou equivalente | Sim, sempre que o objeto tinha dados |
+| Pode ser desfeito? | Não (DDL com commit implícito / sem UNDO) | Não — em nenhum SGBD |
+| O objeto permanece? | Sim, com a nova estrutura | Não, o objeto deixa de existir |
+
+&emsp;&emsp;&emsp;**Atenção à tríade que confunde todo iniciante:** DELETE, TRUNCATE e DROP mexem com dados de formas diferentes:
+
+| Comando | O que faz | Nível | Estrutura sobrevive? |
+|---|---|---|---|
+| `DELETE` | Remove **linhas** (pode filtrar com WHERE) | DML | ✅ A tabela continua |
+| `TRUNCATE` | Esvazia **todas as linhas** de uma vez | DDL | ✅ A estrutura continua |
+| `DROP` | Demole o **objeto inteiro** | DDL | ❌ A estrutura some |
+
+&emsp;&emsp;&emsp;**Analogia:** DELETE esvazia as caixas, TRUNCATE esvazia a prateleira inteira, DROP demole a prateleira. Você não demole a prateleira para organizar o estoque — e não esvazia as caixas para reformar o armazém. Cada comando tem seu momento.
+
+&emsp;&emsp;&emsp;E cada CREATE tem seu DROP correspondente:
+
+| Criou... | Derruba com... |
+|---|---|
+| `CREATE DATABASE` | `DROP DATABASE` |
+| `CREATE SCHEMA` | `DROP SCHEMA` |
+| `CREATE TABLE` | `DROP TABLE` |
+| `CREATE INDEX` | `DROP INDEX` |
+| `CREATE VIEW` | `DROP VIEW` |
+| `CREATE PROCEDURE` | `DROP PROCEDURE` |
+| `CREATE FUNCTION` | `DROP FUNCTION` |
+| `CREATE TRIGGER` | `DROP TRIGGER` |
+
+> **⚠️ DROP não tem UNDO.** Em nenhum SGBD há um "desfazer" nativo do DROP. As únicas saídas após um DROP acidental são: **backup** (restore de um momento anterior), **ferramentas de terceiros** (recuperação a partir de arquivos) ou uma **réplica/standby** que ainda tenha os dados. Por isso a regra de ouro: **backup antes de DROP — sempre.**
+
+---
+
+## PARTE 1 — DROP no MySQL
+
+### DROP DATABASE / DROP SCHEMA — o armazém inteiro
+
+&emsp;&emsp;&emsp;No MySQL, **DATABASE e SCHEMA são sinônimos** — como vimos nas aulas anteriores. Criar um schema é criar um banco de dados; derrubar um schema é derrubar um banco de dados. Os dois comandos abaixo fazem **exatamente a mesma coisa**:
+
+```sql
+***DROP DATABASE*** loja;
+***DROP SCHEMA*** loja;
+```
+
+&emsp;&emsp;&emsp;**O que acontece fisicamente?** Aqui a diferença em relação ao SQL Server fica concreta. Lembre do que aprendemos no CREATE: no MySQL, cada banco corresponde a uma **pasta dentro do datadir** (geralmente `/var/lib/mysql/` no Linux ou `C:\ProgramData\MySQL\MySQL Server 8.0\Data\` no Windows), e cada tabela InnoDB tem seus próprios arquivos **`.ibd`** dentro dessa pasta. O `DROP DATABASE` apaga a **pasta inteira do disco** — estrutura, dados e índices de uma vez. Não há como "meio apagar".
+
+```sql
+-- Sem proteção: erro se o banco não existir
+***DROP DATABASE*** loja;
+
+-- Com proteção: só executa se existir (e gera apenas uma nota, não um erro, se não existir)
+***DROP DATABASE IF EXISTS*** loja;
+```
+
+&emsp;&emsp;&emsp;O `IF EXISTS` é a forma idempotente de escrever scripts de demolição: rodar duas vezes não quebra o script. No MySQL, quando o objeto não existe, o comando gera apenas uma **nota** — consulte com `SHOW WARNINGS` se quiser ver o que aconteceu.
+
+### DROP TABLE — demolir a prateleira
+
+```sql
+-- Sem proteção
+***DROP TABLE*** loja.pedidos;
+
+-- Com proteção
+***DROP TABLE IF EXISTS*** loja.pedidos;
+
+-- Múltiplas tabelas de uma vez
+***DROP TABLE IF EXISTS*** loja.pedidos, loja.itens_pedido, loja.auditoria;
+
+-- Tabela temporária (só derruba temporárias, nunca as permanentes)
+***DROP TEMPORARY TABLE IF EXISTS*** tmp_calculo;
+```
+
+&emsp;&emsp;&emsp;Regras práticas:
+
+- **Nomes qualificados** (`loja.pedidos`) evitam derrubar uma tabela com o mesmo nome no banco errado — um DROP sem qualificação pode demolir o objeto do banco errado.
+- **Bloqueio por FK:** se outra tabela referencia a sua com `FOREIGN KEY`, o MySQL recusa o DROP até você remover ou desativar a constraint.
+- **DROP TEMPORARY TABLE** derruba apenas tabelas temporárias da sessão — uma proteção extra contra apagar tabela permanente por engano.
+
+> **⚠️ No MySQL, todo DDL causa commit implícito.** Ao executar um DROP, a transação atual é confirmada automaticamente e **não pode ser desfeita com ROLLBACK**. Se você errar um `DROP TABLE`, não há ROLLBACK que salve — só o backup.
+
+### DROP INDEX — arrancar o sumário
+
+```sql
+***DROP INDEX*** ix_funcionarios_email ***ON*** funcionarios;
+```
+
+&emsp;&emsp;&emsp;O `DROP INDEX ... ON tabela` remove apenas a estrutura de aceleração: os **dados permanecem intactos**, apenas as consultas que dependiam do índice ficam mais lentas. Detalhe: índices criados por constraints seguem caminho próprio:
+
+```sql
+-- PK sai pela chave, não pelo DROP INDEX
+***ALTER TABLE*** funcionarios ***DROP PRIMARY KEY***;
+
+-- UNIQUE sai como constraint
+***ALTER TABLE*** funcionarios ***DROP CONSTRAINT*** uq_funcionarios_email;
+```
+
+### DROP VIEW, PROCEDURE, FUNCTION, TRIGGER e EVENT
+
+```sql
+***DROP VIEW*** IF EXISTS vw_vendas_mes;
+***DROP PROCEDURE*** IF EXISTS sp_calcular_frete;
+***DROP FUNCTION*** IF EXISTS fn_dias_uteis;
+***DROP TRIGGER*** IF EXISTS trg_auditoria_pedido;
+***DROP EVENT*** IF EXISTS evt_backup_noturno;
+```
+
+&emsp;&emsp;&emsp;Nenhum desses comandos afeta os **dados** das tabelas: o código e a automação somem, as caixas continuam nas prateleiras. Só uma view especial pede cuidado: uma **view com CHECK OPTION** ou views que outras views dependem podem recusar o DROP — verifique as dependências antes.
+
+### DROP USER — recolher as chaves
+
+```sql
+***DROP USER*** 'joao'@'%';
+***DROP USER IF EXISTS*** 'estagiario'@'localhost';
+```
+
+&emsp;&emsp;&emsp;O `DROP USER` remove a conta de acesso (as "chaves"), mas **não demolir o armazém**: os objetos criados por ele continuam lá, e os privilégios concedidos são removidos junto com a conta. Verifique antes em `mysql.user` quem existe e depois confirme a remoção.
+
+### Tabela-resumo dos DROPs no MySQL
+
+| Comando | O que remove | Dados somem? | O que sobrevive |
+|---|---|---|---|
+| `DROP DATABASE/SCHEMA` | O banco (pasta no datadir inteira) | Sim, tudo | Nada |
+| `DROP TABLE` | Tabela + índices + constraints | Sim | Nada (backup) |
+| `DROP INDEX` | O índice | Não | Tabela e dados |
+| `DROP VIEW` | A visão | Não | Tabelas base |
+| `DROP PROCEDURE/FUNCTION` | O código | Não | Tabelas e dados |
+| `DROP TRIGGER` | A automação | Não | Tabelas e dados |
+| `DROP EVENT` | O agendamento | Não | Tabelas e dados |
+| `DROP USER` | A conta de acesso | Não | Objetos criados por ele |
+
+### Boas práticas no MySQL
+
+- **Backup antes — é a única rede.** Com o commit implícito, não existe ROLLBACK para DDL: se o DROP errar, o backup é a única recuperação.
+- **IF EXISTS em todos os scripts** de demolição — idempotência evita erro na segunda execução.
+- **Qualifique sempre o nome** (`loja.pedidos`) — DROP sem qualificação é um tiro no escuro.
+- **USE em banco READ ONLY como trava** — um banco em modo somente leitura não deixa ninguém demolar nada.
+- **Confira as dependências** (FKs, views) antes de derrubar tabelas.
+
+---
+
+## PARTE 2 — DROP no SQL Server
+
+&emsp;&emsp;&emsp;No SQL Server a gramática muda: agora existem **schemas dentro do banco** (a gaveta dentro da gaveta), **logins separados de usuários** e o banco composto por arquivos físicos **`.mdf`** e **`.ldf`** que o DROP DATABASE remove do disco.
+
+### DROP TABLE — demolir a prateleira
+
+```sql
+-- Sem proteção
+***DROP TABLE*** Vendas.Pedidos;
+
+-- Com proteção
+***DROP TABLE IF EXISTS*** Vendas.Pedidos;
+
+-- Múltiplas tabelas de uma vez, em schemas diferentes
+***DROP TABLE IF EXISTS*** Vendas.Pedidos, Vendas.Clientes, RH.Funcionarios;
+```
+
+&emsp;&emsp;&emsp;Regras práticas:
+
+- **Bloqueio por FK:** se outra tabela referencia a sua com `FOREIGN KEY` (mesmo sem linhas), o SQL Server recusa o DROP — derrube primeiro as tabelas filhas ou remova a constraint.
+- **Views dependentes:** views que consultam a tabela **não bloqueiam** o DROP (diferente do MySQL) — elas ficam órfãs e passam a dar erro quando executadas. Verifique `sys.sql_expression_dependencies` antes.
+
+### DROP SCHEMA — só sai se a gaveta estiver vazia
+
+```sql
+***DROP SCHEMA*** RH;
+```
+
+&emsp;&emsp;&emsp;O SQL Server **só derruba o schema se ele estiver completamente vazio**. Se houver qualquer tabela, view ou procedure dentro, o comando falha. Não existe CASCADE aqui: você demole os objetos um por um, depois demole a gaveta.
+
+```sql
+-- Ordem correta: esvaziar antes de demolir
+***DROP TABLE IF EXISTS*** RH.Funcionarios;
+***DROP TABLE IF EXISTS*** RH.Cargos;
+***DROP SCHEMA*** RH;  -- agora sim
+```
+
+### DROP INDEX — arrancar o sumário
+
+```sql
+***DROP INDEX*** IX_Clientes_Email ***ON*** Vendas.Clientes;
+```
+
+&emsp;&emsp;&emsp;Mesma lógica do MySQL: remove apenas a estrutura de aceleração, os **dados permanecem intactos**. A PK sai pelo caminho da constraint:
+
+```sql
+***ALTER TABLE*** Vendas.Clientes ***DROP CONSTRAINT*** PK_Clientes;
+```
+
+### DROP PROCEDURE e DROP FUNCTION — o código some, os dados ficam
+
+```sql
+***DROP PROCEDURE*** IF EXISTS dbo.sp_calcular_frete;
+***DROP FUNCTION*** IF EXISTS dbo.fn_dias_uteis;
+```
+
+### DROP USER, LOGIN e ROLE — as chaves do armazém
+
+&emsp;&emsp;&emsp;No SQL Server a segurança tem duas camadas: o **LOGIN** (a chave da porta do servidor, guardada no banco `master`) e o **USER** (a permissão dentro de um banco específico). Cada um tem seu DROP:
+
+```sql
+***DROP USER*** IF EXISTS joao;          -- dentro do banco (USE Vendas primeiro)
+***DROP LOGIN*** IF EXISTS joao_login;  -- na instância (nível de servidor)
+***DROP ROLE*** IF EXISTS analista;     -- papel/perfil dentro do banco
+```
+
+&emsp;&emsp;&emsp;Recolher as chaves **não demolir o armazém**: os objetos criados pelo usuário continuam no banco. Se o usuário é dono de um schema, remova ou transfira o schema primeiro (lembra do `ALTER SCHEMA ... TRANSFER` da aula anterior?).
+
+### DROP DATABASE — demolir o armazém
+
+```sql
+***DROP DATABASE*** IF EXISTS Vendas;
+```
+
+&emsp;&emsp;&emsp;O que acontece fisicamente: o SQL Server remove os arquivos **`.mdf`** (dados), **`.ldf`** (log) e os eventuais **`.ndf`** (secundários) do disco. Tudo de uma vez, sem recuperação nativa.
+
+> **⚠️ Bancos de sistema:** `DROP DATABASE master`, `msdb` e `model` é bloqueado nas versões modernas do SQL Server — e ainda assim há formas de corrompê-los. Lembre da aula de bancos de sistema: sem o `master`, a instância nem sobe.
+
+&emsp;&emsp;&emsp;Detalhe operacional: o banco precisa **sem conexões ativas** para ser derrubado — se algum usuário ou aplicação estiver conectado, o comando falha (ou o banco entra em modo de transição). Evacue as conexões antes.
+
+### Método gráfico do SSMS
+
+&emsp;&emsp;&emsp;Tudo o que fizemos por código pode ser feito pelo **Object Explorer** do SSMS:
+
+- **Banco:** clique direito no banco → **Delete**. A janela pede confirmação e mostra opções (fechar conexões, histórico).
+- **Tabela:** expanda Tables → clique direito na tabela → **Delete**.
+- **Coluna:** abra o designer da tabela (Right-click → Design), selecione a coluna → tecla Delete → Save.
+
+> **Atenção:** o método gráfico do SSMS **não oferece o `IF EXISTS`** — ele executa o DROP direto. Por isso, em produção, prefira sempre o script: você pode conferir o comando antes de rodar.
+
+### Tabela-resumo dos DROPs no SQL Server
+
+| Comando | O que remove | Dados somem? | O que sobrevive |
+|---|---|---|---|
+| `DROP DATABASE` | Banco + arquivos .mdf/.ldf/.ndf | Sim, tudo | Nada (backup) |
+| `DROP SCHEMA` | A gaveta (só se vazia) | Não | O banco continua |
+| `DROP TABLE` | Tabela + índices + constraints | Sim | Backup |
+| `DROP INDEX` | O índice | Não | Tabela e dados |
+| `DROP VIEW` | A visão | Não | Tabelas base |
+| `DROP PROCEDURE/FUNCTION` | O código | Não | Tabelas e dados |
+| `DROP USER/LOGIN/ROLE` | As chaves/permissões | Não | Objetos criados |
+
+### Checklist antes de demolir (do material)
+
+- **Verifique duas vezes o nome** — um DROP errado demole o objeto errado.
+- **Backup antes** — sempre.
+- **Teste em ambiente dev** antes de rodar em produção.
+- **IF EXISTS** nos scripts — idempotência evita falha na reexecução.
+- **Documente** o que foi removido e quando.
+
+&emsp;&emsp;&emsp;**Não existe Ctrl+Z no banco de dados.** O único Ctrl+Z real é o backup.
+
+---
+
+## PARTE 3 — DROP no PostgreSQL
+
+&emsp;&emsp;&emsp;O PostgreSQL segue o padrão SQL e traz um conceito que muda a demolição de vez: **RESTRICT vs CASCADE**. Por padrão, o PostgreSQL **recusa** derrubar objetos que têm dependências — você precisa pedir explicitamente a demolição em cadeia.
+
+### DROP TABLE — RESTRICT vs CASCADE
+
+```sql
+-- Comportamento padrão: recusa se houver dependências (RESTRICT implícito)
+***DROP TABLE*** pedidos;
+-- ERROR: cannot drop table pedidos because other objects depend on it
+-- DETAIL: view vw_pedidos_abertos depends on table pedidos
+
+-- Demolição em cadeia: derruba a tabela E as dependências
+***DROP TABLE*** pedidos ***CASCADE***;
+-- NOTICE: drop cascades to view vw_pedidos_abertos
+```
+
+&emsp;&emsp;&emsp;**Analogia:** no SQL Server, a FK trava o DROP e as views ficam órfãs. No PostgreSQL, o banco **conta exatamente o que cai junto** — o `DETAIL` lista cada dependência. O `CASCADE` é o efeito dominó: uma pedra derruba a fila inteira. Use com consciência e com o NOTICE ao lado.
+
+```sql
+-- Múltiplas tabelas e IF EXISTS, como nos outros
+***DROP TABLE IF EXISTS*** vendas.pedidos, vendas.itens_pedido ***CASCADE***;
+```
+
+### DROP SCHEMA — a gaveta com o conteúdo
+
+&emsp;&emsp;&emsp;Aqui está o contraste máximo com o SQL Server. Lá, o schema só sai vazio. Aqui, você decide:
+
+```sql
+-- Só derruba se estiver vazio (padrão)
+***DROP SCHEMA*** rh;
+
+-- Derruba o schema E TODO o conteúdo dentro dele
+***DROP SCHEMA*** rh ***CASCADE***;
+```
+
+&emsp;&emsp;&emsp;O `DROP SCHEMA ... CASCADE` demole a gaveta **com tudo dentro** — tabelas, views, procedures. É o atalho mais perigoso e mais útil do DROP no PostgreSQL: poderoso em reestruturação, devastador em produção sem backup.
+
+### DROP INDEX CONCURRENTLY — demolição sem parar a fila
+
+```sql
+***DROP INDEX CONCURRENTLY*** ix_clientes_email;
+```
+
+&emsp;&emsp;&emsp;O `CONCURRENTLY` remove o índice **sem bloquear leituras e escritas** — a mesma filosofia do `CREATE INDEX CONCURRENTLY` que vimos na aula de índices. O índice da PK segue o caminho da constraint:
+
+```sql
+***ALTER TABLE*** clientes ***DROP CONSTRAINT*** clientes_pkey;
+```
+
+### DROP DATABASE — evacue antes de demolir
+
+&emsp;&emsp;&emsp;Regra de ouro do PostgreSQL: **o banco só é derrubado sem conexões ativas**. Se houver qualquer sessão aberta, o comando falha. Evacue as conexões (ou force-as a fechar) e depois demole:
+
+```sql
+-- Recusa se houver conexões
+***DROP DATABASE*** vendas;
+
+-- Força o encerramento das conexões antes
+***DROP DATABASE*** vendas ***WITH (FORCE)***;
+```
+
+### DROP VIEW, MATERIALIZED VIEW, FUNCTION, PROCEDURE e ROLE
+
+```sql
+***DROP VIEW*** IF EXISTS vw_vendas_mes;
+
+-- Materialized view: a visão que guarda dados físicos
+***DROP MATERIALIZED VIEW*** IF EXISTS mv_relatorio_mensal;
+
+-- A assinatura é obrigatória (por causa da sobrecarga de funções)
+***DROP FUNCTION*** IF EXISTS fn_dias_uteis(INTEGER, INTEGER);
+***DROP PROCEDURE*** IF EXISTS sp_calcular_frete(INTEGER);
+
+-- Papel (usuário ou grupo)
+***DROP ROLE*** IF EXISTS analista;
+```
+
+&emsp;&emsp;&emsp;Detalhes únicos do PostgreSQL:
+
+- **Assinatura obrigatória:** como funções podem ser sobrecarregadas (mesmo nome, parâmetros diferentes), o `DROP FUNCTION` exige os tipos dos parâmetros para saber qual derrubar.
+- **DROP OWNED:** remove todos os objetos e privilégios que pertencem a um papel — a faxina completa antes de demitir o funcionário:
+
+```sql
+***REVOKE*** ALL PRIVILEGES ***ON*** DATABASE vendas ***FROM*** analista;
+***DROP OWNED BY*** analista;
+***DROP ROLE*** analista;
+```
+
+### Tabela-resumo dos DROPs no PostgreSQL
+
+| Comando | O que remove | Dados somem? | O que sobrevive |
+|---|---|---|---|
+| `DROP DATABASE` | Banco inteiro (exige sem conexões) | Sim, tudo | Nada (backup) |
+| `DROP SCHEMA` | Gaveta (RESTRICT) ou gaveta + conteúdo (CASCADE) | Depende do CASCADE | O banco continua |
+| `DROP TABLE` | Tabela (+ dependências com CASCADE) | Sim | Backup |
+| `DROP INDEX` | O índice (CONCURRENTLY opcional) | Não | Tabela e dados |
+| `DROP VIEW` | A visão (somente com CASCADE, se dependente) | Não | Tabelas base |
+| `DROP MATERIALIZED VIEW` | A visão + dados físicos | Não | Tabelas base |
+| `DROP FUNCTION/PROCEDURE` | O código (assinatura obrigatória) | Não | Tabelas e dados |
+| `DROP ROLE` | O papel (+ DROP OWNED para o legado) | Não | Objetos transferidos |
+
+---
+
+## Regras e boas práticas (vale para os três)
+
+- **Backup antes de DROP — sempre.** É a única recuperação real em qualquer SGBD.
+- **IF EXISTS em todo script de demolição** — idempotência evita falha na segunda execução (e no MySQL gera apenas nota; no SQL Server e PostgreSQL, silêncio).
+- **Qualifique nomes** (`banco.tabela`, `schema.tabela`) — derrubar o objeto errado do banco errado é o erro clássico.
+- **Confira dependências antes:** FKs, views, procedures. No MySQL e SQL Server você investiga antes; no PostgreSQL o banco mostra o DETAIL e só derruba em cadeia se você pedir CASCADE.
+- **Teste em dev** antes de rodar em produção — e documente o que foi removido.
+- **CASCADE não é atalho, é dominó** — use quando souber exatamente o que cai junto.
+- **Papéis e usuários:** recolher as chaves não demolir o armazém — os objetos continuam; transfira a propriedade antes de remover o dono.
+
+## Comparativo final: a mesma demolição, três gramáticas
+
+| Aspecto | MySQL (InnoDB) | SQL Server | PostgreSQL |
+|---|---|---|---|
+| Proteção padrão | Erro se não existir (`IF EXISTS` resolve) | Erro se não existir (`IF EXISTS` resolve) | Erro se não existir ou se houver dependências |
+| DROP SCHEMA | = DROP DATABASE (sinônimos) | Só derruba schema **vazio** | `RESTRICT` (padrão) ou `CASCADE` (derruba tudo) |
+| DROP TABLE com dependências | Bloqueado por FK | Bloqueado por FK; views ficam órfãs | Recusado por padrão; `CASCADE` derruba em cadeia (com DETAIL do que cai) |
+| DROP INDEX | `DROP INDEX ix ON tabela` | `DROP INDEX ix ON schema.tabela` | `DROP INDEX [CONCURRENTLY] ix` |
+| PK sai por | `ALTER TABLE ... DROP PRIMARY KEY` | `ALTER TABLE ... DROP CONSTRAINT` | `ALTER TABLE ... DROP CONSTRAINT` |
+| DROP DATABASE | Apaga a pasta do datadir | Apaga .mdf/.ldf/.ndf do disco | Exige **sem conexões ativas** (`WITH (FORCE)` força) |
+| Funções | DROP FUNCTION direto | DROP FUNCTION direto | **Assinatura obrigatória** (sobrecarga) |
+| Papéis | `DROP USER 'nome'@'host'` | `DROP LOGIN` + `DROP USER` + `DROP ROLE` | `DROP ROLE` (+ `DROP OWNED BY` para o legado) |
+| Sem UNDO | Commit implícito — só o backup | Sem UNDO — só o backup | Sem UNDO — só o backup |
+| Método gráfico | MySQL Workbench (Create/Drop Schema) | SSMS (não oferece IF EXISTS) | pgAdmin |
+
+&emsp;&emsp;&emsp;Repare no padrão que atravessa as três gramáticas: o **conceito é o mesmo** — demolição permanente, sem UNDO, dependências existindo em todos — mas **cada SGBD reage de um jeito**: o MySQL apaga a pasta do datadir e confirma o commit implícito sem aviso; o SQL Server trava na FK e nos schemas vazios, mas deixa as views órfãs; o PostgreSQL recusa por padrão, mostra o DETAIL do que cai junto e só domina em cadeia quando você grita CASCADE. Quem entende essa diferença demole com precisão; quem não entende, demola o armazém errado.
+
+## Exercícios
+
+<details><summary>No MySQL, o que acontece ao executar <b>DROP DATABASE IF EXISTS</b> em um banco que não existe?</summary>
+
+A) O comando falha com um erro grave<br>
+B) O MySQL cria um banco vazio com esse nome<br>
+C) O MySQL gera apenas uma nota (consultável via SHOW WARNINGS) e não derruba nada<br>
+D) O MySQL derruba o banco com nome mais próximo<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**C** — com `IF EXISTS`, o MySQL gera apenas uma **nota** quando o objeto não existe (visível com `SHOW WARNINGS`), e o script segue sem falhar — idempotência essencial para scripts de demolição.
+</details></details>
+
+<details><summary>Você executou um <b>DROP TABLE</b> por engano no MySQL dentro de uma transação aberta. Qual é a saída real?</summary>
+
+A) ROLLBACK restaura a tabela<br>
+B) COMMIT confirma o DROP e a tabela volta<br>
+C) O commit implícito confirmou tudo — só o backup recupera<br>
+D) O MySQL espera o COMMIT para aplicar o DROP<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**C** — todo DDL no MySQL causa **commit implícito**: a transação foi confirmada junto com o DROP e ROLLBACK não tem mais o que desfazer. A única recuperação real é o backup.
+</details></details>
+
+<details><summary>No SQL Server, o comando <b>DROP SCHEMA RH</b> falhou. Qual é a causa mais provável?</summary>
+
+A) O schema RH tem tabelas dentro (só derruba vazio)<br>
+B) O schema RH é o dbo<br>
+C) Faltou IF EXISTS<br>
+D) Schemas não podem ser derrubados no SQL Server<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**A** — o SQL Server só derruba o schema se ele estiver **completamente vazio**. A ordem correta: derrube os objetos um por um (`DROP TABLE RH.Funcionarios` etc.) e depois o schema.
+</details></details>
+
+<details><summary>No PostgreSQL, você precisa derrubar uma tabela que tem FKs apontando para ela e uma view dependente, <b>em uma só execução</b>. Qual comando?</summary>
+
+A) DROP TABLE pedidos RESTRICT<br>
+B) DROP TABLE pedidos CASCADE<br>
+C) DROP TABLE pedidos FORCE<br>
+D) DROP TABLE pedidos; ALTER TABLE ... DROP CONSTRAINT (três comandos separados)<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**B** — o `CASCADE` demole a tabela **e** as dependências em cadeia (o NOTICE/DETAIL lista exatamente o que caiu). RESTRICT é o padrão que recusa; FORCE pertence ao DROP DATABASE.
+</details></details>
+
+<details><summary>No PostgreSQL, o comando <b>DROP DATABASE vendas</b> falhou. Qual é a razão mais provável?</summary>
+
+A) O banco está em modo READ ONLY<br>
+B) Há conexões ativas no banco<br>
+C) O banco é um banco de sistema<br>
+D) Faltou IF EXISTS<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**B** — o PostgreSQL recusa o DROP DATABASE com conexões ativas. Evacue as sessões ou use `WITH (FORCE)` para encerrá-las antes de demolir.
+</details></details>
+
+<details><summary>No SQL Server, qual caminho correto para remover a <b>PRIMARY KEY</b> de uma tabela?</summary>
+
+A) DROP INDEX PK_Clientes ON Vendas.Clientes<br>
+B) ALTER TABLE Vendas.Clientes DROP CONSTRAINT PK_Clientes<br>
+C) DROP KEY PK_Clientes<br>
+D) ALTER TABLE Vendas.Clientes REMOVE PRIMARY KEY<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**B** — a PK sai pelo caminho da constraint (`DROP CONSTRAINT`), não pelo `DROP INDEX`. O mesmo vale no PostgreSQL e no MySQL (DROP PRIMARY KEY).
+</details></details>
+
+---
+
+> "`DROP` é o martelo do DDL: o CREATE ergueu o armazém, o ALTER o reformou, e o DROP demole — sem lixeira, sem desfazer, sem choro. O conceito é o mesmo nos três SGBDs, mas a gramática muda: o MySQL apaga a pasta do datadir e confirma o commit implícito em silêncio; o SQL Server exige a gaveta vazia e deixa as views órfãs; o PostgreSQL recusa por padrão, mostra o DETAIL de cada pedra do dominó e só derruba em cadeia quando você grita CASCADE. Em todos, porém, a regra é uma só: **backup antes de demolir — sempre.**"

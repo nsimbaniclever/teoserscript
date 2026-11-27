@@ -1,0 +1,366 @@
+---
+title: "DELETE — Aula 3: TOP/LIMIT e JOIN"
+subtitle: "Coleta em lote e coleta pelo vínculo"
+tags: [MySQL, SQL Server, PostgreSQL, SQL, DML, DELETE]
+refs:
+  - https://dev.mysql.com/doc/refman/8.0/en/delete.html
+  - https://learn.microsoft.com/en-us/sql/t-sql/statements/delete-transact-sql
+  - https://www.postgresql.org/docs/current/sql-delete.html
+---
+
+# <center>DELETE — LOTE E VÍNCULO</center>
+
+&emsp;O **caminhão de coleta** já sabe respeitar o endereço (WHERE) e usar a rede fina (IN, BETWEEN, LIKE, IS NULL). Hoje ele aprende dois refinamentos: **coletar em lote** — só os primeiros pacotes, não o armazém inteiro — e **coletar pelo vínculo** — o critério não está na etiqueta da caixa, mas no registro do armazém vizinho.
+
+&emsp;E aqui as três plataformas divergem de forma nítida: o MySQL tem `ORDER BY + LIMIT` nativo no DELETE; o SQL Server tem `TOP (n)` — que é uma **armadilha compilável** — e resolve o lote com CTE; o PostgreSQL recusa TOP e LIMIT por design e oferece `ctid`, `USING` e `RETURNING`.
+
+| Necessidade | MySQL | SQL Server | PostgreSQL |
+|-------|-------|-------|-------|
+| Apagar em lote (N primeiras) | `ORDER BY + LIMIT` nativo | `DELETE TOP (n)` (perigo!) → CTE | Não tem — `ctid` ou CTE |
+| Apagar por vínculo com outra tabela | `DELETE alias FROM ... JOIN` | `DELETE alias FROM ... JOIN` | `DELETE ... USING` |
+| Apagar órfãos (sem correspondência) | `LEFT JOIN ... IS NULL` | `LEFT JOIN ... IS NULL` | `NOT EXISTS` (NULL-safe) |
+| Recibo da coleta | Rows affected | `OUTPUT deleted.*` | `RETURNING` |
+
+&emsp;A regra de ouro desta aula: **lote sem ORDER BY é loteria**. E a segunda: quando o critério mora na tabela vizinha, o NULL do LEFT JOIN decide quem é órfão — e o NOT EXISTS é o juiz à prova de NULL.
+
+*** 
+
+## MySQL
+
+&emsp;O MySQL é o único dos três que aceita `ORDER BY` e `LIMIT` diretamente no DELETE — herança exclusiva, a mesma que ele tem no UPDATE.
+
+### Exemplo 1: lote nativo — ORDER BY + LIMIT
+
+```sql
+-- Apagar os 2 livros mais baratos
+***DELETE*** ***FROM*** Livros
+***ORDER BY*** Valor ***ASC***
+***LIMIT*** 2;
+
+***SELECT*** Livro, Valor ***FROM*** Livros ***ORDER BY*** Valor ***ASC*** ***LIMIT*** 5;
+```
+
+<details>
+<summary>📋 Saída simulada (mysql CLI)</summary>
+
+```text
+mysql> DELETE FROM Livros
+    -> ORDER BY Valor ASC
+    -> LIMIT 2;
+Query OK, 2 rows affected (0.01 sec)
+
+mysql> SELECT Livro, Valor FROM Livros ORDER BY Valor ASC LIMIT 5;
++---------------------+--------+
+| Livro               | Valor  |
++---------------------+--------+
+| O Poder da Mente    | 61.60  |
+| A Casa Marrom       | 60.00  |
+| Cavaleiro           | 55.00  |
+| Receitas Caseiras   | 45.00  |
+| SQL para Leigos     | 98.00  |
++---------------------+--------+
+
+Os 2 livros mais baratos saíram em primeiro lugar — o ORDER BY
+definiu QUAIS 2 linhas; sem ele, o LIMIT pegaria 2 aleatórias.
+```
+
+</details>
+
+&emsp;**Sem o ORDER BY, o LIMIT é loteria**: o MySQL escolhe quais 2 linhas sair — e a escolha pode mudar entre execuções. O par ORDER BY + LIMIT é o que transforma o lote em decisão determinística.
+
+### Exemplo 2: DELETE com JOIN — a coleta pelo vínculo
+
+```sql
+-- Sintaxe: DELETE alias FROM tabela1 alias JOIN tabela2 ON ...
+-- Apagar itens de vendas cuja venda-mãe foi cancelada
+***DELETE*** iv
+***FROM*** item_venda ***AS*** iv
+***INNER JOIN*** venda ***AS*** v
+    ***ON*** iv.idvenda = v.idvenda
+***WHERE*** v.Status = 'CANCELADA';
+
+-- Órfãos: itens cuja venda-mãe NÃO existe mais
+***DELETE*** iv
+***FROM*** item_venda ***AS*** iv
+***LEFT JOIN*** venda ***AS*** v
+    ***ON*** iv.idvenda = v.idvenda
+***WHERE*** v.idvenda ***IS NULL***;
+```
+
+&emsp;Duas notas de sintaxe exclusivas: o DELETE vem **antes** do FROM (`DELETE iv FROM ...` — o SQL Server inverte: SET... quer dizer, FROM depois) e o **multi-table DELETE** abaixo não existe em nenhuma outra plataforma:
+
+### Exemplo 3: multi-table DELETE — duas tabelas, um comando
+
+```sql
+-- Apaga as vendas canceladas E seus itens num único comando
+***DELETE*** v, iv
+***FROM*** venda ***AS*** v
+***INNER JOIN*** item_venda ***AS*** iv
+    ***ON*** iv.idvenda = v.idvenda
+***WHERE*** v.Status = 'CANCELADA';
+```
+
+&emsp;O `DELETE v, iv` apaga as duas tabelas de uma vez. **Poder e perigo**: num relacionamento 1:N, uma única venda cancelada com 10 itens remove 11 linhas — e o número no "rows affected" inclui todas. Em produção, prefira apagar primeiro os filhos, depois o pai — ou deixe a FK com `ON DELETE CASCADE` fazer o trabalho documentado.
+
+***
+
+## SQL Server
+
+&emsp;O T-SQL traz o `TOP (n)` — que **compila e executa apagando linhas aleatórias** — e a forma correta via CTE. E mantém a ordem visual invertida do UPDATE: `FROM` depois do `DELETE`.
+
+### Exemplo 4: a armadilha do DELETE TOP sem ORDER BY
+
+```sql
+-- COMPILA. EXECUTA. E apaga 5 linhas ALEATÓRIAS:
+***DELETE*** ***TOP*** (5) ***FROM*** Produto;
+```
+
+<details>
+<summary>📋 Saída simulada (SSMS)</summary>
+
+```text
+(5 rows affected)
+
+Quais 5 produtos saíram? NINGUÉM SABE. O TOP sem ORDER BY
+não tem compromisso com nenhuma ordem — o plano de execução
+decide. Na segunda execução, outras 5 sairiam.
+
+Sair do "rows affected" sem saber o que saiu é o sonho
+do acidente de produção.
+```
+
+</details>
+
+### Exemplo 5: lote correto — CTE com TOP ordenado
+
+```sql
+-- O padrão de mercado: CTE com TOP + ORDER BY, depois DELETE na CTE
+***WITH*** Alvo ***AS*** (
+    ***SELECT TOP*** (5) IDPROD, NOMEPROD
+    ***FROM*** dbo.Produto
+    ***ORDER BY*** PRECO ***ASC***
+)
+***DELETE*** ***FROM*** Alvo;
+
+-- Verificação
+***SELECT TOP*** (5) IDPROD, NOMEPROD, PRECO
+***FROM*** dbo.Produto ***ORDER BY*** PRECO ***ASC***;
+```
+
+<details>
+<summary>📋 Saída simulada (SSMS)</summary>
+
+```text
+(5 rows affected)
+
+A CTE seleciona as 5 linhas POR CRITÉRIO (as 5 mais baratas),
+e o DELETE da CTE apaga exatamente essas. Duas condições:
+a CTE precisa trazer a PK (IDPROD), e não pode ter DISTINCT
+ou GROUP BY — sem chave, o DELETE não sabe o que apagar.
+```
+
+</details>
+
+### Exemplo 6: DELETE com FROM + JOIN e OUTPUT
+
+```sql
+-- Órfãos: itens sem produto correspondente
+***DELETE*** iv
+***OUTPUT*** deleted.IDITEM, deleted.IDVENDA, deleted.QTD
+***FROM*** dbo.item_venda ***AS*** iv
+***LEFT JOIN*** dbo.venda ***AS*** v
+    ***ON*** iv.IDVENDA = v.IDVENDA
+***WHERE*** v.IDVENDA ***IS NULL***;
+```
+
+<details>
+<summary>📋 Saída simulada (SSMS)</summary>
+
+```text
+IDITEM      IDVENDA     QTD
+----------- ----------- -----------
+41          118         2
+55          NULL        1
+
+(2 rows affected)
+
+O OUTPUT devolve o recibo da coleta cruzada — mesmo com o
+LEFT JOIN na frente, o OUTPUT deleted.* mostra exatamente
+o que saiu. E repare: a linha 55 tem IDVENDA NULL — órfã
+total, nem vínculo quebrado tem.
+```
+
+</details>
+
+***
+
+## PostgreSQL
+
+&emsp;O PostgreSQL recusa TOP e LIMIT no DELETE por decisão de design — SQL padrão — e oferece três caminhos: `ctid`, CTE e subquery com LIMIT.
+
+### Exemplo 7: lote por ctid
+
+```sql
+-- ctid é o endereço físico da linha (não é SQL padrão — é do PostgreSQL)
+***DELETE*** ***FROM*** livros
+***WHERE*** ctid ***IN*** (
+    ***SELECT*** ctid
+    ***FROM*** livros
+    ***ORDER BY*** valor ***ASC***
+    ***LIMIT*** 2
+);
+
+***RETURNING***? Sempre: acrescente no final para ver o que saiu.
+```
+
+<details>
+<summary>📋 Saída simulada (psql)</summary>
+
+```text
+postgres=# DELETE FROM livros
+postgres-# WHERE ctid IN (
+postgres(#     SELECT ctid FROM livros ORDER BY valor ASC LIMIT 2
+postgres(# );
+DELETE 2
+
+Em produção, prefira apagar por chave primária — o ctid muda
+com VACUUM FULL e rewrites de tabela. Ele é o mapa do momento,
+não um endereço permanente.
+```
+
+</details>
+
+### Exemplo 8: DELETE ... USING e o NOT EXISTS NULL-safe
+
+```sql
+-- A cláusula de vínculo do PostgreSQL: USING (não JOIN!)
+***DELETE*** ***FROM*** item_venda iv
+***USING*** venda v
+***WHERE*** iv.idvenda = v.idvenda
+  ***AND*** v.status = 'CANCELADA';
+
+-- Órfãos: NOT EXISTS é NULL-safe por natureza
+***DELETE*** ***FROM*** item_venda iv
+***WHERE*** ***NOT EXISTS*** (
+    ***SELECT*** 1 ***FROM*** venda v ***WHERE*** v.idvenda = iv.idvenda
+);
+
+-- O recibo nativo
+***DELETE*** ***FROM*** livros ***WHERE*** valor > 150 ***RETURNING*** id, livro, valor;
+```
+
+&emsp;Duas pegadinhas finas do USING: a coluna alvo no WHERE é **nua** (`iv.idvenda = v.idvenda` — o alias da tabela-alvo não se repete no DELETE, diferente do MySQL) e a forma de qualificar é `tabela alias` sem AS. Já o NOT EXISTS dispensa o filtro `IS NOT NULL` — a semicorreção da pegadinha do NOT IN vem de graça.
+
+***
+
+## Fechamento
+
+### Boas práticas da coleta em lote e pelo vínculo
+
+1. **Lote sem ORDER BY é loteria** — `DELETE TOP (n)` no SQL Server apaga linhas aleatórias; use CTE com TOP + ORDER BY.
+2. **CTE precisa trazer a PK** — sem chave, o DELETE da CTE não sabe o que apagar.
+3. **Lote grande? Transação antes, COMMIT por bloco** — 1 milhão de linhas numa transação só trava o log.
+4. **Multi-table DELETE do MySQL é exclusivo e perigoso** — em 1:N, uma linha do pai derruba todas as filhas no mesmo comando.
+5. **Órfãos: prefira NOT EXISTS** — NULL-safe por natureza, funciona igual nos três SGBDs.
+6. **FK resiste à coleta dos pais** — MySQL `ERROR 1451`, SQL Server `Msg 547`, PostgreSQL `23503`. Apague os filhos primeiro ou configure o CASCADE conscientemente.
+7. **Recibo sempre**: OUTPUT no SQL Server, RETURNING no PostgreSQL; no MySQL, o SELECT-do-antes é o documento da coleta.
+8. **ctid é mapa do momento, não endereço permanente** — VACUUM FULL o invalida; produção usa a PK.
+
+### Comparativo dos três
+
+| Aspecto | MySQL | SQL Server | PostgreSQL |
+|-------|-------|-------|-------|
+| Lote nativo | `ORDER BY + LIMIT` | `DELETE TOP (n)` (aleatório!) | Não tem |
+| Lote seguro | ORDER BY + LIMIT | CTE com TOP + ORDER BY | ctid ou CTE |
+| Vínculo | `DELETE alias FROM ... JOIN` | `DELETE alias FROM ... JOIN` | `DELETE ... USING` |
+| Órfãos | LEFT JOIN + IS NULL | LEFT JOIN + IS NULL | NOT EXISTS |
+| Multi-table num comando | Sim (`DELETE a, b`) | Não | Não |
+| Recibo | Rows affected | `OUTPUT deleted.*` | `RETURNING` |
+| FK bloqueia pai | `ERROR 1451` | `Msg 547` | `23503` |
+| CTE no DELETE | Não (só SELECT) | Sim | Sim |
+| ctid | Não existe | Não existe | Existe |
+| Perigo nº 1 | Multi-table em 1:N | TOP sem ORDER BY | ctid após VACUUM |
+
+## Exercícios
+
+<details><summary>No MySQL, você quer apagar **apenas os 3 livros mais caros**. Qual comando é o nativo?</summary>
+
+A) DELETE FROM Livros LIMIT 3;<br>
+B) DELETE FROM Livros ORDER BY Valor DESC LIMIT 3;<br>
+C) DELETE TOP(3) FROM Livros;<br>
+D) DELETE FROM Livros WHERE Valor IN (SELECT MAX(Valor) FROM Livros);<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**B** — o MySQL é o único dos três que aceita ORDER BY e LIMIT diretamente no DELETE, e o ORDER BY Valor DESC define QUAIS 3 linhas saem (as mais caras). A opção A compila, mas apaga 3 linhas ALEATÓRIAS — loteria. A opção C é sintaxe do SQL Server, não do MySQL. E a opção D só casaria com UM livro — o de valor máximo.
+</details></details>
+
+<details><summary>No SQL Server, DELETE TOP (5) FROM Produto; executa sem erro. Qual é o problema?</summary>
+
+A) Nenhum — TOP (5) sempre apaga as 5 primeiras por ID<br>
+B) O TOP sem ORDER BY apaga 5 linhas aleatórias — o plano de execução decide<br>
+C) Falta um WHERE — sem ele o comando falha<br>
+D) O TOP só funciona em SELECT, não em DELETE<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**B** — o TOP sem ORDER BY não tem compromisso com nenhuma ordem: o plano escolhe. Compila, executa e apaga 5 linhas que ninguém sabe quais são. A forma correta é a CTE: WITH Alvo AS (SELECT TOP (5) ... ORDER BY ...) DELETE FROM Alvo — desde que a CTE traga a PK.
+</details></details>
+
+<details><summary>No PostgreSQL, como apagar os itens de venda cuja venda-mãe está CANCELADA, usando o vínculo entre as tabelas?</summary>
+
+A) DELETE FROM item_venda JOIN venda ON item_venda.idvenda = venda.idvenda WHERE venda.status = 'CANCELADA';<br>
+B) DELETE FROM item_venda USING venda WHERE item_venda.idvenda = venda.idvenda AND venda.status = 'CANCELADA';<br>
+C) DELETE item_venda FROM item_venda INNER JOIN venda ...;<br>
+D) DELETE FROM item_venda WHERE EXISTS venda;<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**B** — no PostgreSQL, o vínculo no DELETE usa a cláusula USING, não JOIN. A opção A é sintaxe inválida (JOIN não existe no DELETE do PG). A opção C é do MySQL (e do SQL Server, com FROM). E a opção D é inválida — o EXISTS exige uma subquery.
+</details></details>
+
+<details><summary>Qual SGBD permite apagar linhas de DUAS tabelas num único comando DELETE?</summary>
+
+A) O MySQL — multi-table DELETE: DELETE v, iv FROM venda v JOIN item_venda iv ...<br>
+B) O SQL Server — OUTPUT deleted.* nas duas tabelas<br>
+C) O PostgreSQL — USING com duas tabelas<br>
+D) Nenhum — DELETE sempre ataca uma tabela só<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**A** — o multi-table DELETE do MySQL (`DELETE v, iv FROM ...`) é exclusivo dele: apaga da venda E do item num comando. O SQL Server e o PostgreSQL recusam essa sintaxe. E o perigo está no 1:N: uma venda com 10 itens remove 11 linhas de uma vez — o "rows affected" inclui todas.
+</details></details>
+
+<details><summary>No PostgreSQL, Editoras_Suspensas tem 'Atlas', 'Beta' e uma linha com Editora NULL. Você precisa apagar os livros CUJAS editoras NÃO estão suspensas. Qual é a forma mais robusta?</summary>
+
+A) DELETE FROM livros WHERE editora NOT IN (SELECT editora FROM editoras_suspensas);<br>
+B) DELETE FROM livros WHERE editora NOT IN (SELECT editora FROM editoras_suspensas WHERE editora IS NOT NULL);<br>
+C) DELETE FROM livros l WHERE NOT EXISTS (SELECT 1 FROM editoras_suspensas s WHERE s.editora = l.editora);<br>
+D) B e C — ambas funcionam corretamente<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**D** — as duas formas funcionam. A opção B elimina o NULL da lista antes do NOT IN; a opção C usa NOT EXISTS, que é NULL-safe por natureza — não há NULL no caminho da comparação. A opção A apaga ZERO linhas: o NULL da subquery torna toda comparação UNKNOWN, e UNKNOWN nunca passa no WHERE. Em produção, a C é a preferida — imune à qualidade dos dados da tabela vizinha.
+</details></details>
+
+<details><summary>Você precisa apagar, em LOTES de 10.000, uma tabela de 50 milhões de linhas no PostgreSQL. Qual abordagem é a mais sólida?</summary>
+
+A) DELETE ... LIMIT 10000, repetido até apagar tudo<br>
+B) DELETE WHERE ctid IN (SELECT ctid ... LIMIT 10000), em loop, por chave, dentro de transações curtas<br>
+C) TRUNCATE — apaga tudo de uma vez<br>
+D) DELETE sem WHERE, com COMMIT a cada 10.000<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**B** — o PostgreSQL não tem LIMIT no DELETE; o lote por ctid (ou, preferencialmente, por chave primária) em loop com transações curtas é o padrão para tabelas grandes — evita inchar o WAL e travar o log. A opção A não compila (LIMIT não existe no DELETE do PG). A opção C apaga TUDO — não é lote. E a opção D é o acidente de produção definitivo: sem WHERE, apaga as 50 milhões de uma vez.
+</details></details>
+
+---
+
+> Quando o caminhão vai buscar só alguns pacotes, precisa saber qual pacote primeiro — senão leva qualquer um; e quando usa o caderno do armazém vizinho para decidir o que levar, precisa conferir as etiquetas, senão leva a caixa errada.

@@ -1,0 +1,617 @@
+---
+title: "Colocando as Caixas nas Prateleiras: INSERT no MySQL, SQL Server e PostgreSQL"
+description: "Primeira aula sobre INSERT nos três principais SGBDs: colunas explícitas, ordem de valores, NULL vs DEFAULT, expressões e funções nos VALUES, AUTO_INCREMENT/IDENTITY/RETURNING e o INSERT com FOREIGN KEY."
+
+references:
+  - author: "Oracle / MySQL Documentation"
+    title: "INSERT Statement — MySQL 8.0 Reference Manual"
+    url: "https://dev.mysql.com/doc/refman/8.0/en/insert.html"
+  - author: "Microsoft Documentation"
+    title: "INSERT (Transact-SQL) — SQL Server"
+    url: "https://learn.microsoft.com/en-us/sql/t-sql/statements/insert-transact-sql"
+  - author: "PostgreSQL Documentation"
+    title: "INSERT — PostgreSQL 17 Documentation"
+    url: "https://www.postgresql.org/docs/current/sql-insert.html"
+---
+
+# <center>INSERT</center>
+
+## O Que É INSERT?
+
+&emsp;&emsp;&emsp;`INSERT` é o primeiro comando **DML** (*Data Manipulation Language*) da
+série: ele **adiciona novas linhas a uma tabela**, transferindo dados do mundo real para dentro da estrutura que construímos nas aulas anteriores — clientes, produtos, pedidos, tudo que a aplicação precisa guardar. Se as aulas de DDL construíram o armazém — o terreno (`CREATE DATABASE`), as divisórias (`CREATE SCHEMA`), as prateleiras (`CREATE TABLE`), as etiquetas (`COMMENT`) — agora é a vez das caixas
+chegarem. Pense na tabela como **prateleiras etiquetadas**: o `INSERT` é o **caminhão de entrega** que chega no cais de carga e coloca cada caixa no lugar certo. Errar o endereço da prateleira? A caixa vai para o lugar errado. Errar o tipo de produto? O caminhão nem descarrega.
+
+&emsp;&emsp;&emsp;E note a mudança de classe: `INSERT` é **DML**, não DDL. Diferente do
+`TRUNCATE` da aula passada, o `INSERT` **é transacional nos três SGBDs** —
+pode ser desfeito com `ROLLBACK` dentro de uma transação explícita. A
+camada de dados é mais gentil que a camada de estrutura. Sem INSERT, seu banco é só um belo esboço. Tabela sem dado é igual ***prateleira sem produto — não vende nada.***
+
+## As formas de inserir
+
+| Forma | Como funciona | Recomendação |
+|---|---|---|
+| **1. Especificando as colunas** | `INSERT INTO t (colunas) VALUES (...)` | ✅ A forma profissional |
+| **2. Sem especificar as colunas** | `INSERT INTO t VALUES (...)` | ❌ Frágil — só scripts descartáveis |
+| **3. Colunas em ordem diferente** | `INSERT INTO t (c3, c1) VALUES (...)` | ✅ Válida — o valor casa com a coluna |
+| **4. Múltiplas linhas de uma vez** | `VALUES (l1), (l2), (l3)` | ✅ Ideal para lotes |
+
+&emsp;&emsp;&emsp;A quinta forma — **`INSERT ... SELECT`**, copiando dados de outra
+tabela — merece uma aula própria: ela abre a **Parte 2** desta série, junto
+com a família do upsert (`INSERT IGNORE`, `ON DUPLICATE KEY UPDATE`,
+`MERGE`, `ON CONFLICT`). Nesta aula, dominamos o caminhão descarregando as
+caixas.
+
+---
+
+## INSERT no MySQL
+
+### Sintaxe
+
+```sql
+-- Forma 1: especificando as colunas (a recomendada)
+***INSERT INTO*** Livros (Livro, Autor, Sexo, Paginas, Editora, Valor, Estado, Ano)
+***VALUES*** ('SQL para Leigos', 'João Nunes', 'M', 450, 'Adilson', 98.00, 'SP', 2018);
+
+-- Forma 2: sem especificar as colunas (funciona, mas é frágil)
+***INSERT INTO*** Livros
+***VALUES*** ('Cavaleiro', 'Ana Claudia', 'F', 456, 'Atlas', 49.90, 'RJ', 2009);
+
+-- Forma 3: colunas em ORDEM DIFERENTE da tabela — o valor casa com a coluna
+***INSERT INTO*** Livros (Ano, Estado, Valor, Editora, Paginas, Sexo, Autor, Livro)
+***VALUES*** (2008, 'SP', 45.00, 'Atlas', 210, 'F', 'Celia Tavares', 'Receitas Caseiras');
+
+-- Forma 4: múltiplas linhas de uma vez
+***INSERT INTO*** Livros (Livro, Autor, Sexo, Paginas, Editora, Valor, Estado, Ano) ***VALUES***
+('Pessoas Efetivas', 'Eduardo Santos', 'M', 390, 'Beta', 78.00, 'RJ', 2018),
+('Hábitos Saudáveis', 'Eduardo Santos', 'M', 630, 'Beta', 150.00, 'RJ', 2019),
+('A Casa Marrom', 'Hermes Macedo', 'M', 250, 'Bubba', 60.00, 'MG', 2016);
+```
+
+&emsp;&emsp;&emsp;A **ordem dos valores segue a ordem das colunas declaradas no
+INSERT** — não a ordem física da tabela. No Exemplo 3, `Ano = 2008`,
+`Estado = 'SP'`, `Valor = 45.00`: o MySQL não se importa com a ordem, desde
+que colunas e valores casem. E a Forma 2, sem colunas, funciona — mas é
+frágil: se a tabela ganhar uma coluna nova, o INSERT quebra. Hábito
+profissional: **sempre especifique as colunas**.
+
+### Colunas omitidas: DEFAULT ou NULL
+
+&emsp;&emsp;&emsp;Toda coluna que você não lista no INSERT recebe o **DEFAULT** definido
+nela — ou `NULL`, se não houver default:
+
+```sql
+-- Omitir colunas: recebem NULL (não há DEFAULT na tabela Livros)
+***INSERT INTO*** Livros (Livro, Autor, Sexo)
+***VALUES*** ('Livro Misterioso', 'Autor Desconhecido', 'M');
+
+-- NULL explícito: valor desconhecido declarado
+***INSERT INTO*** Livros (Livro, Autor, Sexo, Paginas, Editora, Valor, Estado, Ano)
+***VALUES*** ('Livro sem Editora', 'Autor X', 'M', ***NULL***, ***NULL***, 30.00, 'SP', 2020);
+
+-- DEFAULT explícito: pede o valor padrão da coluna
+***INSERT INTO*** Clientes (nome, email, sexo, saldo, ativo)
+***VALUES*** ('Ana', 'ana@email.com', 'F', ***DEFAULT***, ***DEFAULT***);
+```
+
+&emsp;&emsp;&emsp;**Diferença sutil, mas testável:** omitir a coluna e passar `NULL`
+explícito têm o mesmo efeito *quando não há DEFAULT* — mas não quando
+há. O omitido sempre recebe o DEFAULT; o `NULL` explícito **sobrescreve** o
+DEFAULT e grava NULL de verdade.
+
+### Expressões e funções nos VALUES
+
+&emsp;&emsp;&emsp;Os `VALUES` não aceitam só literais — aceitam **expressões** e **funções**:
+
+```sql
+-- Expressão: o valor entra calculado
+***INSERT INTO*** Livros (Livro, Autor, Sexo, Paginas, Editora, Valor, Estado, Ano)
+***VALUES*** ('Livro com Desconto', 'Autor Y', 'F', 300, 'Editora Z', 100.00 * 0.9, 'SP', 2021);
+
+-- Funções: CONCAT junta textos, LOWER converte para minúsculas
+***INSERT INTO*** Clientes (nome, email, sexo, data_nasc)
+***VALUES*** (
+    CONCAT('Cliente', ' ', 'Teste'),
+    LOWER('TESTE@EMAIL.COM'),
+    'M',
+    '1990-05-15'
+);
+```
+
+&emsp;&emsp;&emsp;O que pode ir nos VALUES, de uma vez:
+
+| Tipo | Exemplo |
+|---|---|
+| Valor literal | `'texto'`, `123`, `45.90`, `'2025-01-15'` |
+| NULL | `NULL` (valor desconhecido) |
+| DEFAULT | `DEFAULT` (valor padrão da coluna) |
+| Expressão | `100 * 0.9`, `10 + 5` |
+| Função | `NOW()`, `CONCAT('a','b')`, `LOWER('X')` |
+
+### O AUTO_INCREMENT e o LAST_INSERT_ID()
+
+&emsp;&emsp;&emsp;A coluna `AUTO_INCREMENT` que conhecemos na aula de `CREATE TABLE`
+recebe o valor sozinha — e você não a lista nem no INSERT mais completo.
+Para descobrir o id gerado, a função **`LAST_INSERT_ID()`** devolve o
+último id da **sua sessão**:
+
+```sql
+***INSERT INTO*** Clientes (nome, email, sexo)
+***VALUES*** ('Novo Cliente', 'novo@email.com', 'M');
+
+***SELECT*** LAST_INSERT_ID() ***AS*** id_gerado;
+```
+
+<details>
+  <summary>Ver o resultado</summary>
+
+```text
++-----------+
+| id_gerado |
++-----------+
+|         2 |
++-----------+
+1 row in set (0.00 sec)
+```
+</details>
+
+### INSERT com FOREIGN KEY
+
+&emsp;&emsp;&emsp;Em tabela filha, o valor da FK **precisa existir na tabela pai** — a
+integridade referencial que criamos com `FOREIGN KEY` agora trabalha:
+
+```sql
+-- FK válida: id_cliente 1 existe em Clientes
+***INSERT INTO*** Pedidos (id_cliente, valor, data_pedido)
+***VALUES*** (1, 500.00, '2025-01-15');
+
+-- FK inválida: id_cliente 999 não existe — o MySQL REJEITA
+-- ***INSERT INTO*** Pedidos (id_cliente, valor) ***VALUES*** (999, 100.00);
+-- ERROR 1452 (23000): Cannot add or update a child row:
+-- a foreign key constraint fails
+```
+
+<details>
+  <summary>Ver o resultado</summary>
+
+```text
+mysql> INSERT INTO Pedidos (id_cliente, valor) VALUES (999, 100.00);
+ERROR 1452 (23000): Cannot add or update a child row:
+a foreign key constraint fails (`livraria`.`Pedidos`,
+CONSTRAINT `fk_pedido_cliente` FOREIGN KEY (id_cliente) REFERENCES Clientes (id))
+```
+</details>
+
+&emsp;&emsp;&emsp;O erro é bom: a FK está fazendo o trabalho dela. O caminho correto é
+**inserir o pai primeiro**, depois o filho.
+
+### Erros comuns no INSERT (MySQL)
+
+| Erro | Causa | Solução |
+|---|---|---|
+| `ERROR 1136` | Número de colunas ≠ número de valores | Conferir cada coluna com seu valor |
+| `ERROR 1054` | Nome de coluna errado | `DESC tabela` para conferir os nomes |
+| `ERROR 1364` | Coluna NOT NULL sem DEFAULT e sem valor | Informar o valor ou dar um DEFAULT |
+| `ERROR 1062` | Valor repetido em UNIQUE/PK | Parte 2 desta série |
+| `ERROR 1452` | Valor da FK não existe na tabela pai | Inserir o pai primeiro |
+| `ERROR 1406` | Valor maior que o tamanho da coluna | Aumentar o tamanho ou truncar |
+| `ERROR 1264` | Valor fora do range do tipo | Conferir o range (`TINYINT` com 300) |
+| `ERROR 1292` | Data inválida | Formato `'YYYY-MM-DD'` |
+
+### Exemplo completo e verificação
+
+```sql
+***USE*** livraria;
+
+***SELECT COUNT***(*) ***AS*** total ***FROM*** Livros;
+***SELECT*** Livro, Autor, Valor ***FROM*** Livros;
+***DESC*** Livros;
+```
+
+<details>
+  <summary>Ver o resultado</summary>
+
+```text
++-------+
+| total |
++-------+
+|    10 |
++-------+
+1 row in set (0.00 sec)
+
++-------------------+-------------------+--------+
+| Livro             | Autor             | Valor  |
++-------------------+-------------------+--------+
+| Cavaleiro         | Ana Claudia       |  49.90 |
+| SQL para Leigos   | João Nunes        |  98.00 |
+| Receitas Caseiras | Celia Tavares     |  45.00 |
+| Livro Misterioso  | Autor Desconhecido|   NULL |
++-------------------+-------------------+--------+
+4 rows in set (0.00 sec)
+```
+</details>
+
+> **Atenção:** strings e datas vão entre aspas simples (`'João Nunes'`,
+> `'2025-01-15'`); números vão **sem** aspas (`456`, `49.90`). O MySQL até
+> converte `'456'` em número — mas é conversão implícita, e conversão
+> implícita é onde moram os bugs silenciosos.
+
+---
+
+## INSERT no SQL Server
+
+### Sintaxe
+
+&emsp;&emsp;&emsp;As quatro formas do T-SQL — a mesma estrutura, com o ritual do `GO`
+entre lotes:
+
+```sql
+-- Forma 1: especificando as colunas (sempre esta!)
+***INSERT INTO*** dbo.Cliente (Id, Nome, Email, DataCadastro)
+***VALUES*** (1, 'João Silva', 'joao@email.com', '2025-05-26');
+
+-- Forma 2: sem colunas (NUNCA em produção)
+***INSERT INTO*** dbo.Cliente
+***VALUES*** (1, 'João Silva', 'joao@email.com', '2025-05-26');
+
+-- Forma 4: múltiplas linhas de uma vez
+***INSERT INTO*** dbo.Cliente (Id, Nome, Email)
+***VALUES***
+    (1, 'João Silva', 'joao@email.com'),
+    (2, 'Maria Santos', 'maria@email.com'),
+    (3, 'José Oliveira', 'jose@email.com');
+***GO***
+```
+
+&emsp;&emsp;&emsp;**Forma 1:** você controla exatamente qual valor vai para qual coluna,
+a ordem física da tabela não importa, se a tabela ganhar colunas novas o
+INSERT continua funcionando, e o comando é auto-documentado. **Forma 2:**
+você precisa saber a ordem EXATA das colunas; se alguém inserir uma coluna
+no meio da tabela, o INSERT quebra; numa tabela de 50 colunas, são 50
+valores obrigatórios. Só para scripts descartáveis.
+
+### Os três rituais antes de inserir
+
+&emsp;&emsp;&emsp;O padrão profissional do SQL Server: **descobrir onde você está antes de
+inserir**.
+
+```sql
+-- A. Descobrir os bancos existentes
+***SELECT*** database_id, name ***FROM*** sys.databases;
+***GO***
+
+-- Descobrir o banco ativo neste momento
+***SELECT*** DB_NAME() ***AS*** BancoAtual;
+***GO***
+
+-- B. Listar as tabelas do banco
+***SELECT*** name ***FROM*** sys.tables;
+***GO***
+
+-- C. Descrever as colunas: tipo, tamanho e nulidade
+***SELECT***
+    COLUMN_NAME,
+    DATA_TYPE,
+    CHARACTER_MAXIMUM_LENGTH,
+    IS_NULLABLE
+***FROM*** INFORMATION_SCHEMA.COLUMNS
+***WHERE*** TABLE_NAME = 'Cliente';
+***GO***
+```
+
+### O IDENTITY e o SCOPE_IDENTITY()
+
+&emsp;&emsp;&emsp;Com a coluna `IDENTITY(1,1)` — a resposta do SQL Server ao
+`AUTO_INCREMENT` — o valor também fica de fora do INSERT. Para saber o id
+gerado, use **`SCOPE_IDENTITY()`**:
+
+```sql
+***INSERT INTO*** dbo.Cliente (Nome, Email, DataCadastro)
+***VALUES*** ('Maria Santos', 'maria@email.com', '2025-05-26');
+
+***SELECT*** SCOPE_IDENTITY() ***AS*** id_gerado;
+***GO***
+```
+
+<details>
+  <summary>Ver o resultado</summary>
+
+```text
+(1 row affected)
+
+id_gerado
+--------------------------
+2
+
+(1 row affected)
+```
+</details>
+
+### O INSERT transacional
+
+&emsp;&emsp;&emsp;Diferente do `TRUNCATE` da aula anterior, o `INSERT` é DML — **pode ser
+desfeito**:
+
+```sql
+***BEGIN***;
+
+***INSERT INTO*** dbo.Cliente (Nome, Email)
+***VALUES*** ('Teste', 'teste@email.com');
+
+***ROLLBACK***;  -- a linha some: o caminhão recolhe a entrega
+```
+
+> **Erro clássico (Msg 213):** esquecer uma coluna sem default na Forma 2
+> ("Column name or number of supplied values does not match table
+> definition"). E o **Msg 2628** quando o texto passa do tamanho da coluna.
+> Ambos desaparecem com a Forma 1 — mais um motivo para nunca largar ela.
+
+### Exemplo completo e verificação
+
+```sql
+***USE*** livraria;
+***GO***
+
+***INSERT INTO*** dbo.Livros (titulo, autor, valor)
+***VALUES***
+    ('Dom Casmurro', 'Machado de Assis', 39.90),
+    ('O Cortiço', 'Aluísio Azevedo', 29.90);
+***GO***
+
+***SELECT COUNT***(*) ***AS*** total ***FROM*** dbo.Livros;
+***GO***
+```
+
+<details>
+  <summary>Ver o resultado</summary>
+
+```text
+(2 rows affected)
+
+total
+-----------
+2
+
+(1 row affected)
+```
+</details>
+
+---
+
+## INSERT no PostgreSQL
+
+### Sintaxe
+
+&emsp;&emsp;&emsp;O PostgreSQL segue o padrão SQL — em `snake_case`, como vimos nas
+aulas anteriores — e adiciona um recurso que os outros dois não têm: o
+**`RETURNING`**, que devolve as linhas inseridas na própria execução.
+
+```sql
+-- Forma 1: especificando as colunas
+***INSERT INTO*** livros (titulo, autor, valor)
+***VALUES*** ('Dom Casmurro', 'Machado de Assis', 39.90);
+
+-- Forma 3: colunas em ordem diferente
+***INSERT INTO*** livros (valor, titulo)
+***VALUES*** (45.00, 'Receitas Caseiras');
+
+-- Forma 4: múltiplas linhas de uma vez
+***INSERT INTO*** livros (titulo, autor, valor)
+***VALUES***
+    ('Iracema', 'José de Alencar', 24.90),
+    ('Vidas Secas', 'Graciliano Ramos', 34.90);
+```
+
+### O NULL e o DEFAULT no PostgreSQL
+
+&emsp;&emsp;&emsp;Mesma gramática dos outros dois — omitida recebe DEFAULT, `NULL`
+explícito sobrescreve o default:
+
+```sql
+-- NULL explícito em colunas sem valor
+***INSERT INTO*** livros (titulo, autor, paginas)
+***VALUES*** ('Livro Misterioso', 'Autor Desconhecido', ***NULL***);
+
+-- DEFAULT explícito
+***INSERT INTO*** clientes (nome, email, saldo, ativo)
+***VALUES*** ('Ana', 'ana@email.com', ***DEFAULT***, ***DEFAULT***);
+```
+
+### RETURNING: a nota fiscal da entrega
+
+&emsp;&emsp;&emsp;Lembra que no MySQL e no SQL Server você precisa de um segundo comando
+(`LAST_INSERT_ID()`, `SCOPE_IDENTITY()`) para saber o id gerado? No
+PostgreSQL, o `INSERT` **devolve o resultado ele mesmo** — a coluna
+`serial` (ou `GENERATED`) preenche o id e o `RETURNING` entrega:
+
+```sql
+***INSERT INTO*** livros (titulo, autor, valor)
+***VALUES*** ('O Cortiço', 'Aluísio Azevedo', 29.90)
+***RETURNING*** id, titulo;
+```
+
+<details>
+  <summary>Ver o resultado</summary>
+
+```text
+ id |  titulo
+----+------------
+  1 | O Cortiço
+(1 row)
+
+INSERT 0 1
+Time: 3.241 ms
+```
+</details>
+
+&emsp;&emsp;&emsp;O `RETURNING` aceita qualquer expressão sobre as colunas — é como se
+cada INSERT devolvesse a nota fiscal do que acabou de entrar na prateleira.
+
+### INSERT com FOREIGN KEY
+
+&emsp;&emsp;&emsp;A mesma regra dos outros dois, com outro vocabulário: o valor da FK
+precisa existir no pai, senão o erro é **`23503`** (*foreign_key_violation*):
+
+```sql
+-- FK válida
+***INSERT INTO*** pedidos (id_cliente, valor)
+***VALUES*** (1, 500.00);
+
+-- FK inválida: id_cliente 999 não existe
+-- ***INSERT INTO*** pedidos (id_cliente, valor) ***VALUES*** (999, 100.00);
+-- ERROR:  insert or update on table "pedidos" violates foreign key
+-- constraint "pedidos_id_cliente_fkey"
+-- DETAIL:  Key (id_cliente)=(999) is not present in table "clientes".
+```
+
+### Exemplo completo e verificação
+
+```sql
+-- Criação idempotente do banco (o \gexec das aulas anteriores)
+***SELECT*** 'CREATE DATABASE livraria_db'
+***WHERE NOT EXISTS*** (***SELECT FROM*** pg_database ***WHERE*** datname = 'livraria_db')***\gexec***
+
+\c livraria_db
+
+***INSERT INTO*** livros (titulo, autor, valor)
+***VALUES***
+    ('Dom Casmurro', 'Machado de Assis', 39.90),
+    ('O Cortiço', 'Aluísio Azevedo', 29.90);
+
+-- Verificar: contagem e estrutura em um comando psql
+***SELECT COUNT***(*) ***AS*** total ***FROM*** livros;
+\d livros
+```
+
+<details>
+  <summary>Ver o resultado</summary>
+
+```text
+ count
+-------
+     2
+(1 row)
+
+                              Table "public.livros"
+ Column  |         Type          | Nullable |             Default
+---------+-----------------------+----------+---------------------------------
+ id      | integer               | not null | nextval('livros_id_seq'::regclass)
+ titulo  | character varying(100)| not null |
+ autor   | character varying(100)| not null |
+ valor   | numeric(10,2)         | not null |
+Indexes:
+    "livros_pkey" PRIMARY KEY, btree (id)
+```
+</details>
+
+### Transacional de verdade
+
+```sql
+***BEGIN***;
+
+***INSERT INTO*** livros (titulo, autor, valor)
+***VALUES*** ('Iracema', 'José de Alencar', 24.90);
+
+***ROLLBACK***;  -- as caixas voltam para o caminhão
+```
+
+## Comparativo final: o mesmo caminhão, três docas
+
+| Aspecto | MySQL | SQL Server | PostgreSQL |
+|---|---|---|---|
+| Colunas explícitas | `INSERT INTO t (c1, c2) VALUES (...)` | Idêntico | Idêntico |
+| Múltiplas linhas num comando | ✅ `VALUES (...), (...)` | ✅ | ✅ |
+| Auto-incremento | `AUTO_INCREMENT` (fora do INSERT) | `IDENTITY(1,1)` (fora do INSERT) | `serial` / `GENERATED` (fora do INSERT) |
+| Saber o id gerado | `LAST_INSERT_ID()` depois | `SCOPE_IDENTITY()` depois | **`RETURNING id` no próprio INSERT** |
+| NULL na coluna UNIQUE | Múltiplos NULLs | **Apenas um NULL** | Múltiplos NULLs |
+| FK violada (erro) | `ERROR 1452` | `Msg 547` | `23503` (foreign_key_violation) |
+| Colunas em ordem diferente | ✅ o valor casa com a coluna | ✅ | ✅ |
+| Dentro de transação? | ✅ (DML) | ✅ (DML) | ✅ (DML) |
+| `DEFAULT` no VALUES | ✅ | ✅ | ✅ |
+
+&emsp;&emsp;&emsp;Repare: o **conceito é o mesmo nos três** — o caminhão chega e coloca as caixas nas prateleiras — mas **cada SGBD tem sua própria gramática de entrega**: o MySQL confirma cada entrega com seu `Query OK` e entrega o id pela função de sessão; o SQL Server exige os documentos de descoberta
+(`sys.databases`, `DB_NAME()`, `GO`) antes de abrir o baú; e o PostgreSQL entrega a nota fiscal junto com a caixa — o `RETURNING` devolve o que entrou, num comando só. Saber mapear um conceito entre os três é o que distingue quem decora comandos de quem opera o armazém de verdade.
+
+## Exercícios
+
+<details><summary>No MySQL, qual comando insere **três livros de uma só vez** na forma
+profissional?</summary>
+
+A) INSERT INTO livros VALUES ('A', 10), ('B', 20), ('C', 30);<br>
+B) INSERT INTO livros (titulo, valor) VALUES ('A', 10), ('B', 20), ('C', 30);<br>
+C) INSERT INTO livros VALUES ('A', 10); INSERT INTO livros VALUES ('B', 20); INSERT INTO livros VALUES ('C', 30);<br>
+D) INSERT INTO livros (titulo, valor) VALUES ('A', 10); VALUES ('B', 20);<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**B** — INSERT INTO livros (titulo, valor) VALUES ('A', 10), ('B', 20), ('C', 30); — colunas explícitas (Forma 1) combinadas com múltiplas tuplas (Forma 4): a combinação profissional. A opção A quebra se a tabela tiver colunas além de duas, e a D não é sintaxe válida.
+</details></details>
+
+<details><summary>No MySQL, ao **omitir uma coluna** que tem DEFAULT no INSERT, o que
+acontece com ela? E se você passar **NULL explícito**?</summary>
+
+A) Em ambos os casos, recebe NULL<br>
+B) Omitida: recebe o DEFAULT. NULL explícito: sobrescreve o default e grava NULL<br>
+C) Em ambos os casos, recebe o DEFAULT<br>
+D) Ambos causam ERROR 1364<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**B** — a coluna omitida sempre recebe o DEFAULT definido nela; o NULL explícito sobrescreve o default e grava NULL de verdade. Diferença sutil, mas muda o dado que entra na prateleira.
+</details></details>
+
+<details><summary>No SQL Server, antes de inserir, você quer descobrir **em qual banco
+está conectado agora**. Qual comando faz isso?</summary>
+
+A) SELECT DATABASE();<br>
+B) SELECT DB_NAME() AS BancoAtual;<br>
+C) SHOW DATABASES;<br>
+D) SELECT name FROM sys.databases WHERE active = 1;<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**B** — SELECT DB_NAME() AS BancoAtual; — no SQL Server, a função `DB_NAME()` sem argumento devolve o banco corrente. A opção A é o equivalente do MySQL, e a C não existe no T-SQL.
+</details></details>
+
+<details><summary>No MySQL, a tabela `Clientes` tem coluna `id AUTO_INCREMENT`. Você
+executa o INSERT e quer **o id gerado**. Qual função devolve esse valor na
+sua sessão?</summary>
+
+A) SCOPE_IDENTITY()<br>
+B) LAST_INSERT_ID()<br>
+C) RETURNING id<br>
+D) SELECT MAX(id) FROM Clientes;<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**B** — no MySQL, `LAST_INSERT_ID()` devolve o último id gerado por AUTO_INCREMENT **na sua sessão** (cada conexão tem o seu). A opção A é do SQL Server, a C é do PostgreSQL, e a D (`MAX(id)`) não é segura em ambiente concorrente — outra sessão pode ter inserido um id maior entre seus comandos.
+</details></details>
+
+<details><summary>No MySQL, a tabela `Pedidos` tem FK para `Clientes`. Você insere um
+pedido com `id_cliente = 999`, que não existe. O que acontece?</summary>
+
+A) O pedido é inserido e o valor é corrigido depois<br>
+B) O INSERT falha com ERROR 1452 — a FK bloqueia o filho órfão<br>
+C) O pedido é inserido com id_cliente NULL<br>
+D) O Cliente 999 é criado automaticamente<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**B** — ERROR 1452 (23000): Cannot add or update a child row — a FK recusa o INSERT porque o valor não existe na tabela pai. Isso é a integridade referencial trabalhando: o caminho correto é inserir o pai primeiro, depois o filho.
+</details></details>
+
+---
+
+> "`INSERT` é o caminhão de entrega que finalmente enche as prateleiras: o
+> armazém existia, agora o estoque existe. O caminhão é o mesmo nos três
+> SGBDs — colunas explícitas na nota, caixas alinhadas no descarregamento —
+> mas cada doca tem sua burocracia: o MySQL confirma cada entrega com seu
+> `Query OK` e guarda o id na função de sessão, o SQL Server exige os
+> documentos de descoberta antes de abrir o baú, e o PostgreSQL entrega a
+> nota fiscal junto com a caixa. Um banco sem dados é um armazém sem
+> produto — e agora as caixas estão chegando."

@@ -1,0 +1,314 @@
+---
+title: "CTE vs Subconsulta — O quadro de avisos contra o recado de mão em mão"
+subtitle: "Escrever a nota uma vez com nome — ou repetir o recado dentro de cada comando"
+tags: [MySQL, SQL Server, PostgreSQL, SQL, CTE, Subqueries]
+refs:
+  - https://dev.mysql.com/doc/refman/8.0/en/with.html
+  - https://learn.microsoft.com/en-us/sql/t-sql/queries/with-common-table-expression-transact-sql
+  - https://www.postgresql.org/docs/current/queries-with.html
+---
+
+# <center>CTE vs Subconsulta</center>
+
+&emsp;&emsp;&emsp;O balcão recebe um pedido que depende de um cálculo intermediário. O fiscal tem dois jeitos de anotá-lo: o **recado de mão em mão** (a subquery — o resultado fica embutido dentro do comando, anotado na hora em que é preciso, invisível para qualquer outro trecho do comando) ou o **quadro de avisos** (a CTE — a nota é escrita uma vez, ganha um nome e fica pendurada; qualquer parte do comando consulta pelo nome).
+
+&emsp;&emsp;&emsp;A CTE (`***WITH***`) não é tabela temporária: é **nomeação**, não armazenamento. Ela vive do `***WITH***` até o ponto-e-vírgula — e desaparece junto com o comando.
+
+| Forma | Grafia | Metáfora |
+|---|---|---|
+| Subquery derivada | `***FROM***(***SELECT***...) ***AS*** x` | o recado embutido na leitura da prateleira |
+| Subquery correlacionada | `***WHERE*** x = (***SELECT***... t1.col)` | o recado que depende de quem pergunta |
+| CTE simples | `***WITH*** nome ***AS***(...)` | a nota com nome no quadro de avisos |
+| CTE encadeada | `***WITH*** a ***AS***(...), b ***AS***(... a ...)` | notas que citam umas às outras |
+
+&emsp;&emsp;&emsp;A regra de entrada do capítulo: **a lógica usada uma vez cabe na subquery; a usada duas vezes ou mais — ou que se encadeia — pede a CTE**. O critério é leitura e manutenção, não só performance.
+
+***
+
+## MySQL
+
+&emsp;&emsp;&emsp;A doca MySQL ganhou a CTE **na versão 8.0** — antes, o quadro de avisos não existia e o recado era a única forma.
+
+### Exemplo 1: o mesmo problema nos dois formatos
+
+```sql
+-- CAMINHO A — o recado: subquery correlacionada
+***SELECT*** Livro, Valor
+***FROM*** Livros t1
+***WHERE*** Valor > (
+    ***SELECT AVG***(Valor)
+    ***FROM*** Livros t2
+    ***WHERE*** t2.Editora = t1.Editora
+);
+
+-- CAMINHO B — o quadro de avisos: a mesma lógica com nome
+***WITH*** MediaPorEditora ***AS*** (
+    ***SELECT*** Editora, ***AVG***(Valor) ***AS*** media_editora
+    ***FROM*** Livros
+    ***GROUP BY*** Editora
+)
+***SELECT*** t1.Livro, t1.Valor
+***FROM*** Livros t1
+***JOIN*** MediaPorEditora m ***ON*** m.Editora = t1.Editora
+***WHERE*** t1.Valor > m.media_editora;
+```
+
+<details>
+<summary>📋 Saída simulada (mysql CLI)</summary>
+
+```text
+-- Os dois caminhos devolvem o MESMO resultado:
+
++-------------------+--------+
+| Livro             | Valor  |
++-------------------+--------+
+| Pessoas Efetivas  | 150.00 |
++-------------------+--------+
+1 row in set (0.00 sec)
+
+A diferença está na leitura: o CAMINHO A esconde a
+lógica dentro do WHERE e volta ao armazém por linha
+(a aula do duelo). O CAMINHO B se lê de cima para
+baixo: primeiro calculo a média, depois comparo.
+```
+
+</details>
+
+### Exemplo 2: a nota consultada duas vezes — o motivo de existir da CTE
+
+```sql
+-- A mesma CTE usada DUAS vezes: os clientes de maior e menor gasto
+***WITH*** Vendas2025 ***AS*** (
+    ***SELECT*** cliente_id, ***SUM***(Valor) ***AS*** total
+    ***FROM*** Vendas
+    ***WHERE*** ***YEAR***(DataVenda) = 2025
+    ***GROUP BY*** cliente_id
+)
+***SELECT*** a.cliente_id, a.total ***AS*** maior_gasto, b.total ***AS*** menor_gasto
+***FROM*** Vendas2025 a
+***JOIN*** (***SELECT MAX***(total) ***AS*** t ***FROM*** Vendas2025) mx
+     ***ON*** a.total = mx.t
+***JOIN*** (***SELECT MIN***(total) ***AS*** t ***FROM*** Vendas2025) mn
+     ***ON*** b.total = mn.t;
+```
+
+&emsp;&emsp;&emsp;**O que a aula ensinou para o MySQL:** a subquery teria que ser **copiada inteira duas vezes** — a CTE escreve uma e referencia duas. E o aviso: `***ERROR 1064***` na 5.7 — sem a 8.0, não há `***WITH***`.
+
+***
+
+## SQL Server
+
+&emsp;&emsp;&emsp;A doca burocrática usa a CTE com dois temperos próprios: o **encadeamento** formal e a CTE **atualizável**.
+
+### Exemplo 3: notas encadeadas — cada uma citando a anterior
+
+```sql
+***WITH*** VendasPorCliente ***AS*** (
+    ***SELECT*** cliente_id, ***SUM***(Valor) ***AS*** total
+    ***FROM*** dbo.Vendas
+    ***GROUP BY*** cliente_id
+),
+AltoValor ***AS*** (
+    ***SELECT*** * ***FROM*** VendasPorCliente
+    ***WHERE*** total > 1000
+)
+***SELECT*** c.Nome, a.total
+***FROM*** dbo.Clientes c
+***JOIN*** AltoValor a ***ON*** a.cliente_id = c.IdCliente;
+```
+
+<details>
+<summary>📋 Saída simulada (SSMS)</summary>
+
+```text
+Nome            total
+--------------- -----------
+Maria Souza     1850.00
+
+(1 row affected)
+
+A segunda CTE cita a primeira; a consulta final cita
+a segunda. A lógica foi dividida em etapas nomeadas —
+cada etapa uma frase, o comando inteiro um parágrafo.
+```
+
+</details>
+
+### Exemplo 4: a nota que aceita caneta — a CTE atualizável
+
+```sql
+-- A CTE numerada (aula da fila) e o DELETE direto nela
+***WITH*** Numeradas ***AS*** (
+    ***SELECT*** *,
+           ***ROW_NUMBER***() ***OVER***(
+               ***PARTITION BY*** Livro, Autor
+               ***ORDER BY*** IdLivro ***ASC***
+           ) ***AS*** rn
+    ***FROM*** dbo.Livros
+)
+***DELETE FROM*** Numerados
+***WHERE*** rn > 1;
+```
+
+&emsp;&emsp;&emsp;**O que a aula ensinou para o SQL Server:** sem JOIN nem DISTINCT, apagar na CTE é apagar na linha — a nota tem caneta. E a recursão aqui tem grafia própria: **não** se escreve `***RECURSIVE***` — é `***UNION ALL***` com a CTE citando a si mesma (tema de aula própria).
+
+***
+
+## PostgreSQL
+
+&emsp;&emsp;&emsp;A doca elegante tem o controle mais fino da remessa: o `***MATERIALIZED***` decide se a nota é copiada uma vez ou fundida no comando.
+
+### Exemplo 5: o controle da materialização
+
+```sql
+-- Referenciada UMA vez: a CTE é fundida (inlined) — nem aparece no plano
+***WITH*** MediaPorEditora ***AS*** (
+    ***SELECT*** Editora, ***AVG***(valor) ***AS*** media_editora
+    ***FROM*** livros ***GROUP BY*** Editora
+)
+***SELECT*** t1.livro, t1.valor
+***FROM*** livros t1
+***JOIN*** MediaPorEditora m ***ON*** m.Editora = t1.Editora
+***WHERE*** t1.valor > m.media_editora;
+
+-- Referenciada DUAS vezes, com cópia garantida:
+***WITH*** Base ***AS MATERIALIZED*** (
+    ***SELECT*** * ***FROM*** livros
+)
+***SELECT*** * ***FROM*** Base ***UNION ALL*** ***SELECT*** * ***FROM*** Base;
+```
+
+<details>
+<summary>📋 Saída simulada (psql)</summary>
+
+```text
+                  QUERY PLAN
+-------------------------------------------------
+ Nested Loop
+   -> GroupAggregate (média calculada uma vez)
+   -> Seq Scan on livros t1
+(3 rows)
+
+Sem MATERIALIZED e com uma única referência, a CTE
+desaparece do plano — o planner funde a nota no
+comando. Com MATERIALIZED, aparece o nó CTEScan:
+a nota foi copiada para um pano temporário e lida
+dali. PostgreSQL 12+ controla; versões antigas
+materializavam TODAS as CTEs.
+```
+
+</details>
+
+### Exemplo 6: a nota que se cita — WITH RECURSIVE
+
+```sql
+***WITH RECURSIVE*** hierarquia ***AS*** (
+    -- âncora: a raiz da árvore (o caso base)
+    ***SELECT*** id, nome, ***NULL***::***int*** ***AS*** pai, 1 ***AS*** nivel
+    ***FROM*** categoria ***WHERE*** pai ***IS NULL***
+    ***UNION ALL***
+    -- o passo recursivo: cita a própria CTE
+    ***SELECT*** c.id, c.nome, c.pai, h.nivel + 1
+    ***FROM*** categoria c
+    ***JOIN*** hierarquia h ***ON*** c.pai = h.id
+)
+***SELECT*** nome, nivel ***FROM*** hierarquia ***ORDER BY*** nivel;
+```
+
+&emsp;&emsp;&emsp;**O que a aula ensinou para o PostgreSQL:** a recursão exige a **âncora** (o caso base) e o **passo** (a autoreferência) — sem âncora, o loop é infinito e o comando precisa de cancelamento manual.
+
+***
+
+## Boas práticas do quadro de avisos
+
+1. **Uma vez → subquery; duas ou mais → CTE** — o critério de escolha é o número de leituras e o encadeamento; trocar de lado por gosto deixa o comando mais longo ou mais opaco.
+2. **A CTE não é cache** — referenciar duas vezes pode **executar duas vezes** (MySQL e SQL Server); a doca PostgreSQL 12+ tem o `***MATERIALIZED***` para decidir com consciência. Para trabalho pesado com leituras repetidas, tabela temporária é o utensílio certo (aula própria).
+3. **Nome descritivo, não genérico** — `***WITH*** vendas_atuais ***AS***` se lê; `***WITH*** t1 ***AS***` esconde. O quadro de avisos existe para ser lido.
+4. **CTE não atravessa comandos** — vive até o ponto-e-vírgula; quem precisa da nota no próximo comando precisa reescrever ou guardar em tabela.
+5. **A CTE atualizável é exclusividade da doca burocrática** — DELETE/UPDATE direto na CTE funciona no SQL Server; nas outras, o comando atua na tabela com a CTE como filtro (`***DELETE USING***` no PostgreSQL).
+6. **Recursão sem âncora é loop infinito** — o caso base vem sempre primeiro; teste com um limite pequeno antes de rodar na produção.
+
+## Comparativo dos três
+
+| Aspecto | MySQL | SQL Server | PostgreSQL |
+|---------|---------|---------|---------|
+| `***WITH***` — CTE | 8.0+ (`***ERROR 1064***` antes) | sim | sim |
+| Múltiplas referências à mesma CTE | re-executa (sem garantia) | re-executa (sem garantia) | 12+: `***MATERIALIZED***` controla |
+| Encadeamento (`a AS, b AS`) | ✅ | ✅ | ✅ |
+| Recursão | `***WITH RECURSIVE***` | `***WITH***` + `***UNION ALL***` (sem keyword) | `***WITH RECURSIVE***` |
+| CTE atualizável (DELETE/UPDATE direto) | **não** | **sim** — o tempero da doca | **não** — `***DELETE USING***` externo |
+| Escopo da nota | comando único | comando único | comando único |
+| Tempero exclusivo | a versão decide | CTE com caneta | `***MATERIALIZED***` |
+
+&emsp;&emsp;&emsp;A linha que fecha a aula: **a subquery é o recado — rápido, embutido, sem endereço; a CTE é a nota com nome — legível, reutilizável, encadeável**. O que cada doca discorda é a burocracia: quando a nota vira cópia (a materialização) e quando a nota aceita caneta (a CTE atualizável). O quadro de avisos é ferramenta de **legibilidade primeiro** — a performance vem quando a nota evita a repetição do recado.
+
+## Exercícios
+
+<details><summary>Um comando precisa do MESMO cálculo em três trechos diferentes (SELECT, JOIN e WHERE). Qual estrutura é a mais adequada?</summary>
+
+A) Três subqueries idênticas, uma em cada trecho<br>
+B) Uma CTE — escreve-se uma vez e referencia-se três<br>
+C) Uma VIEW gravada no banco<br>
+D) Uma variável de sessão com o resultado<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**B** — o cálculo de múltiplas leituras é o território do quadro de avisos. A opção A mantém três recados que precisam ser alterados juntos (o pesadelo da manutenção); a C resolve, mas grava estrutura no banco — decisão que a tarefa não pede; a D depende da doca e vira estado escondido. A CTE nomeia o cálculo uma vez e todas as leituras o citam.
+</details></details>
+
+<details><summary>Na doca MySQL 5.7, o comando com <code>WITH nome AS (...)</code> falha. O que aconteceu?</summary>
+
+A) Erro de sintaxe — a CTE só existe a partir da versão 8.0<br>
+B) A CTE precisa de vírgula no final<br>
+C) Falta o ponto-e-vírgula antes do WITH<br>
+D) A CTE precisa de materialização<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**A** — a doca MySQL só ganhou o quadro de avisos na **8.0**; na 5.7 o parser recusa o `***WITH***` com `***ERROR 1064***` (erro de sintaxe). O caminho na doca antiga: subquery derivada (a opção do recado), ou a doca atualizada.
+</details></details>
+
+<details><summary>Uma CTE pesada é referenciada DUAS vezes no comando e a consulta está lenta. O mito mais comum é:</summary>
+
+A) A CTE é materializada automaticamente e executada uma vez<br>
+B) A CTE tem cache permanente entre comandos<br>
+C) A CTE precisa de índice próprio<br>
+D) A CTE não aceita mais de uma referência<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**A** — o mito é acreditar que a CTE é uma tabela materializada: ela é **nomeação** — nos MySQL e SQL Server, cada referência pode **re-executar** a consulta inteira. O remédio: no PostgreSQL 12+, `***AS MATERIALIZED***` garante a cópia única; nas outras docas, tabela temporária (ou revisar o plano antes de apontar o dedo).
+</details></details>
+
+<details><summary>A subquery derivada roda, mas o comando falha com erro de sintaxe logo depois. Falta o quê?</summary>
+
+A) O alias da subquery — <code>FROM (SELECT...) AS x</code><br>
+B) O ORDER BY dentro da subquery<br>
+C) O DISTINCT na subquery<br>
+D) Nada — subquery no FROM não precisa de nada<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**A** — nos **três** motores, a subquery derivada no `***FROM***` **exige alias**: ela é uma tabela temporária anônima e precisa de nome para as outras partes do comando citarem suas colunas. A opção B não muda o resultado (a ordem final é da consulta externa).
+</details></details>
+
+<details><summary>A hierarquia de categorias tem profundidade desconhecida e o comando recursivo ficou em loop infinito. A causa mais provável:</summary>
+
+A) Falta do <code>UNION ALL</code><br>
+B) Falta da âncora — o caso base que para o loop<br>
+C) A CTE não pode citar a si mesma<br>
+D) Falta do ORDER BY no final<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**B** — a recursão tem duas peças: a **âncora** (o caso base — a raiz da árvore) e o **passo** (a autoreferência). Sem âncora, o passo nunca encontra o fim e o loop gira até o limite da sessão. A opção A muda o resultado (duplicatas em vez de acumular), não o loop; a opção C é falsa — autoreferência é a própria definição de recursão.
+</details></details>
+
+---
+
+> &emsp;&emsp;&emsp;Nesta aula vimos o quadro de avisos contra o recado de mão em mão: a **CTE** (`***WITH***`) escreve a lógica intermediária uma vez, com nome, e qualquer trecho do comando a consulta; a **subquery** embute o recado na hora — ágil para uso único, opaca para reuso. Aprendemos que a CTE é **nomeação, não armazenamento** — referências repetidas podem re-executar (com o `***MATERIALIZED***` do PostgreSQL 12+ como controle fino); que as notas se **encadeiam** por vírgula, cada uma citando a anterior; e que a recursão precisa da âncora. A prática-mor: **uma leitura → recado; duas ou mais → nota com nome** — e o nome do quadro de avisos é o documento que a manutenção agradece.

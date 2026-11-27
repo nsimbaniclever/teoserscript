@@ -1,0 +1,418 @@
+# <center>🎲 Conceitos Fundamentais da Probabilidade</center>
+
+## Introdução
+
+&emsp;&emsp;&emsp;Para **calcular** probabilidades, precisamos primeiro de saber **descrever** aquilo que estamos a medir. É como aprender a contar antes de fazer contas. Nesta aula, vamos aprender a **linguagem básica** da Probabilidade:
+
+1. **Experimento aleatório** — o processo que produz resultados incertos
+2. **Espaço amostral (Ω)** — o conjunto de todos os resultados possíveis
+3. **Evento** — aquilo cuja probabilidade queremos medir
+4. **Casos favoráveis** — a contagem dos elementos dentro do evento
+
+> 💡 **Regra de Ouro:** Sem saber o que é um experimento aleatório, um espaço amostral e um evento, não consegues calcular nenhuma probabilidade. Estes conceitos são os **blocos de construção** de tudo o que vem a seguir.
+
+## Experimento
+
+&emsp;&emsp;&emsp;Toda probabilidade nasce de uma **ação** — algo que fazemos e cujo resultado queremos medir. Essa ação chama-se **experimento**. É o ponto de partida de tudo: sem experimento, não há resultados possíveis, não há espaço amostral, não há evento, não há probabilidade. Por isso, antes de qualquer cálculo, precisamos compreender **que tipo de experimento** estamos a lidar Existem dois grandes tipos de experimentos:
+
+- **Experimento Aleatório** — um processo que, quando repetido nas mesmas condições, pode dar resultados diferentes. O resultado exato **não pode ser previsto** antes do experimento.
+- **Experimento Determinístico** — um processo em que o resultado pode ser previsto com **certeza**. Não há incerteza.
+
+> **🔍 Foco da Probabilidade:** A Probabilidade ocupa-se **exclusivamente** de **experimentos aleatórios**. Os experimentos determinísticos não têm probabilidade, porque o resultado já é conhecido — não há incerteza a medir.
+
+### Experimento Aleatório
+
+&emsp;&emsp;&emsp;**Um experimento aleatório** é um processo que, quando repetido nas mesmas condições, pode dar resultados diferentes. O resultado exato **não pode ser previsto** antes do experimento. As características dum experimento aleatório é que **Todos os resultados possíveis são conhecidos** — sabemos o que pode acontecer.E  **O resultado exato não pode ser previsto**.
+
+**Exemplos:**
+
+- **Lançar uma moeda** → Cara, Coroa
+- **Lançar um dado** → 1, 2, 3, 4, 5, 6
+- **Tirar uma carta de um baralho** → 52 cartas
+- **Escolher uma bola de uma urna** → Depende das bolas
+- **Medir a altura de uma pessoa** → Qualquer valor positivo
+- **Escolher um número ao acaso entre 1 e 10** → 1, 2, ..., 10
+
+> 💡 **Analogia:** Imagina que lanças uma moeda. Antes de a lançares, não sabes o resultado — pode ser cara ou coroa. Isto é um experimento aleatório.
+
+### Experimento Determinístico
+
+&emsp;&emsp;&emsp;**Um experimento determinístico** é um processo em que o resultado pode ser previsto com **certeza**. Não há incerteza.
+
+**Exemplos:**
+
+- **Aquecer água a 100°C** → Ferve
+- **Somar 2 + 2** → 4
+- **Soltar um objeto** → Cai
+- **Dobrar uma folha de papel** → Fica com o dobro da espessura
+
+> 💡 **Analogia:** Agora imagina que aqueces água a 100°C. Sabes que vai ferver — isto é um experimento determinístico.
+
+> **📌 Conclusão:** A Probabilidade estuda **apenas** experimentos aleatórios. Os determinísticos servem apenas como contraste — para deixar claro o que **não** é objeto de estudo.
+
+## Espaço Amostral (Ω)
+
+### Definição
+
+> **O espaço amostral** é o conjunto de **todos os resultados possíveis** de um experimento aleatório. Representa-se pela letra grega **Ω** (ómega).
+
+### Notação
+
+- **Ω** = espaço amostral
+- **ω** = um resultado individual (elemento de Ω)
+
+### Exemplos
+
+- **Lançar uma moeda** → Ω = {Cara, Coroa}
+- **Lançar um dado** → Ω = {1, 2, 3, 4, 5, 6}
+- **Tirar uma carta** → Ω = {52 cartas}
+- **Escolher uma bola de urna com 3 vermelhas e 2 azuis** → Ω = {Vermelha, Azul}
+- **Escolher uma letra da palavra "PYTHON"** → Ω = {P, Y, T, H, O, N}
+- **Medir a altura de uma pessoa** → Ω = [0, +∞[
+
+### Tipos de Espaço Amostral
+
+- **Finito** — Número finito de resultados. Exemplo: Lançar um dado → Ω = {1, 2, 3, 4, 5, 6}
+- **Infinito numerável** — Número infinito, mas contável. Exemplo: Número de lançamentos até sair cara → Ω = {1, 2, 3, ...}
+- **Infinito não numerável** — Número infinito, não contável. Exemplo: Altura de uma pessoa → Ω = [0, +∞[
+
+### Como Construir o Espaço Amostral
+
+**Passo 1 — Identificar o experimento aleatório.**
+
+**Passo 2 — Listar todos os resultados possíveis.**
+
+**Passo 3 — Verificar se a lista está completa.**
+
+**Exemplo:** Lançar duas moedas.
+
+- Experimento: lançar duas moedas.
+- Resultados possíveis: CC, CK, KC, KK.
+- Ω = {CC, CK, KC, KK}
+
+**Atenção:** CC significa "cara na primeira moeda e cara na segunda". CK significa "cara na primeira e coroa na segunda". São resultados diferentes!
+
+> **🔍 Ideia central:** O espaço amostral é o **universo** do experimento. Tudo o que pode acontecer está lá dentro. E é dentro dele que vamos encontrar os **eventos**.
+
+## Evento
+
+### Definição
+
+> **Um evento** é um **subconjunto do espaço amostral**. É aquilo cuja probabilidade queremos medir.
+
+### Notação
+
+- **A, B, C, ...** = eventos
+- **A ⊆ Ω** = A é um subconjunto de Ω
+
+### Exemplos
+
+**Experimento:** Lançar um dado. Ω = {1, 2, 3, 4, 5, 6}
+
+- **A = "Sair número par"** → A = {2, 4, 6}
+- **B = "Sair número maior que 4"** → B = {5, 6}
+- **C = "Sair número 3"** → C = {3}
+- **D = "Sair número 7"** → D = ∅
+- **E = "Sair número entre 1 e 6"** → E = {1, 2, 3, 4, 5, 6} = Ω
+
+### Evento vs. Resultado
+
+- **Resultado (ω):** um elemento individual do espaço amostral. Exemplo: sair 3.
+- **Evento (A):** um subconjunto do espaço amostral. Exemplo: sair número par = {2, 4, 6}.
+
+Um evento pode conter **um ou mais resultados**. Quando contém apenas um, chama-se **evento elementar**.
+
+### Tipos de Eventos
+
+- **Certo** — O evento que **sempre** ocorre. Exemplo: Sair número entre 1 e 6
+- **Impossível** — O evento que **nunca** ocorre. Exemplo: Sair número 7
+- **Elementar** — Um evento com **um único** resultado. Exemplo: Sair número 3
+- **Composto** — Um evento com **dois ou mais** resultados. Exemplo: Sair número par = {2, 4, 6}
+
+#### Evento Certo
+
+> **O evento certo** é o evento que **sempre ocorre**. Corresponde ao próprio espaço amostral (A = Ω).
+
+**Exemplo:** No lançamento de um dado, o evento "sair um número entre 1 e 6" é certo.
+
+$$P(\Omega) = 1$$
+
+#### Evento Impossível
+
+> **O evento impossível** é o evento que **nunca ocorre**. Corresponde ao conjunto vazio (A = ∅).
+
+**Exemplo:** No lançamento de um dado, o evento "sair o número 7" é impossível.
+
+$$P(\emptyset) = 0$$
+
+#### Evento Elementar
+
+> **O evento elementar** é um evento com **um único resultado**.
+
+**Exemplo:** No lançamento de um dado, o evento "sair o número 3" é elementar.
+
+#### Evento Composto
+
+> **O evento composto** é um evento com **dois ou mais resultados**.
+
+**Exemplo:** No lançamento de um dado, o evento "sair número par" é composto: {2, 4, 6}.
+
+#### Evento Complementar
+
+> **O evento complementar** de $A$, denotado por $A^c$, é o evento que ocorre **quando $A$ não ocorre**. Ele contém **tudo o que está em $\Omega$ mas não está em $A$**.
+
+**Exemplo:** No lançamento de um dado:
+
+- A = "sair par" = {2, 4, 6}
+- Aᶜ = "sair ímpar" = {1, 3, 5}
+- A ∪ Aᶜ = Ω
+- A ∩ Aᶜ = ∅
+
+**Propriedade:**
+
+$$P(A) + P(A^c) = 1$$
+
+> **💡 Ideia-chave:** O evento complementar é o **"resto"** do espaço amostral — tudo o que **não** queremos estudar, mas que **está** dentro de $\Omega$. Quando calcular $P(A)$ diretamente é difícil, calcula-se $P(A^c)$ e usa-se $P(A) = 1 - P(A^c)$.
+
+**Exemplo prático:** Lançar um dado. Qual a probabilidade de **não** sair o número 3?
+
+- $A = \{3\}$, logo $P(A) = \frac{1}{6}$
+- $P(A^c) = 1 - \frac{1}{6} = \frac{5}{6} \approx 83,33\%$
+
+### Diagrama: Espaço Amostral e Eventos
+
+&emsp;&emsp;&emsp;A figura abaixo representa visualmente a relação entre o espaço amostral e os eventos. O círculo maior representa o espaço amostral (Ω). Dentro dele, os círculos menores representam eventos (A, B, C). A região sombreada fora de A mas dentro de Ω representa o **evento complementar de A (Aᶜ)**.
+
+<center>
+<div style="position:relative;width:320px;height:320px;margin:20px auto;font-family:system-ui,sans-serif;">
+  <!-- Espaço amostral -->
+  <div style="position:absolute;width:300px;height:300px;border:3px solid #333;border-radius:50%;background:#f0f4ff;left:10px;top:10px;"></div>
+  <div style="position:absolute;left:20px;top:20px;font-weight:bold;color:#333;">Ω</div>
+  <!-- Evento A -->
+  <div style="position:absolute;width:120px;height:120px;border:2px solid #e74c3c;border-radius:50%;background:rgba(231,76,60,0.25);left:60px;top:60px;"></div>
+  <div style="position:absolute;left:105px;top:110px;font-weight:bold;color:#e74c3c;">A</div>
+  <!-- Evento B -->
+  <div style="position:absolute;width:100px;height:100px;border:2px solid #27ae60;border-radius:50%;background:rgba(39,174,96,0.25);left:170px;top:150px;"></div>
+  <div style="position:absolute;left:210px;top:190px;font-weight:bold;color:#27ae60;">B</div>
+  <!-- Evento C -->
+  <div style="position:absolute;width:80px;height:80px;border:2px solid #2980b9;border-radius:50%;background:rgba(41,128,185,0.25);left:180px;top:60px;"></div>
+  <div style="position:absolute;left:212px;top:92px;font-weight:bold;color:#2980b9;">C</div>
+  <!-- Complementar de A -->
+  <div style="position:absolute;left:20px;bottom:0px;font-size:13px;color:#555;">Aᶜ = Ω − A</div>
+</div>
+</center>
+
+> **🔍 Interpretação:** O evento A está dentro de Ω. O evento complementar Aᶜ é toda a região de Ω que **não** pertence a A. Juntos, A e Aᶜ formam o espaço amostral completo.
+
+## Casos Favoráveis
+
+### Definição
+
+> **Casos favoráveis** são os resultados do espaço amostral que **satisfazem um determinado evento**. É a **contagem dos elementos** que estão dentro do evento.
+
+### Noção
+
+&emsp;&emsp;&emsp;Quando definimos um evento $A$, estamos a selecionar um subconjunto de $\Omega$. Os **casos favoráveis** são precisamente os elementos desse subconjunto — ou seja, **quantos resultados** cumprem a condição do evento.
+
+- **Evento** = o conjunto (ex: $\{2, 4, 6\}$)
+- **Casos favoráveis** = a contagem (ex: $3$)
+
+### Exemplos
+
+**Exemplo 1:** Lançar um dado. Evento A = "sair par" = $\{2, 4, 6\}$
+
+- **Casos favoráveis** = $n(A) = 3$
+
+**Exemplo 2:** Lançar um dado. Evento B = "sair maior que 4" = $\{5, 6\}$
+
+- **Casos favoráveis** = $n(B) = 2$
+
+**Exemplo 3:** Lançar um dado. Evento C = "sair 3" = $\{3\}$
+
+- **Casos favoráveis** = $n(C) = 1$
+
+**Exemplo 4:** Lançar um dado. Evento D = "sair 7" = $\emptyset$
+
+- **Casos favoráveis** = $n(D) = 0$
+
+> **🔍 Ideia central:** Os casos favoráveis estão **dentro do evento**. São a contagem que, na próxima aula, vai ocupar o **numerador** da probabilidade. Por agora, basta saber identificá-los e contá-los.
+
+> **📌 Ligação com a próxima aula:** Na próxima aula, veremos como usar os casos favoráveis e os casos possíveis para calcular a probabilidade de um evento. Por agora, o essencial é saber **identificar o evento** e **contar os seus elementos**.
+
+## Exercícios
+
+<details>
+<summary>📗 Exercício 1 — Identificar o espaço amostral</summary>
+
+**Enunciado:** Para cada experimento, identifica o espaço amostral:
+
+a) Lançar duas moedas
+
+b) Lançar um dado e uma moeda
+
+c) Escolher uma letra da palavra "PYTHON"
+
+d) Medir a altura de uma pessoa
+
+<details>
+<summary>💡 Ver resposta</summary>
+
+a) Ω = {CC, CK, KC, KK} (C = cara, K = coroa)
+
+b) Ω = {(1,C), (1,K), (2,C), (2,K), ..., (6,C), (6,K)} — 12 resultados
+
+c) Ω = {P, Y, T, H, O, N}
+
+d) Ω = [0, +∞[ (qualquer altura positiva)
+
+</details>
+</details>
+
+<details>
+<summary>📗 Exercício 2 — Classificar eventos</summary>
+
+**Enunciado:** No lançamento de um dado, classifica cada evento como certo, impossível, elementar ou composto:
+
+a) Sair um número maior que 0
+
+b) Sair o número 8
+
+c) Sair o número 5
+
+d) Sair um número ímpar
+
+<details>
+<summary>💡 Ver resposta</summary>
+
+a) **Certo** — todos os números do dado são maiores que 0
+
+b) **Impossível** — o dado só tem números de 1 a 6
+
+c) **Elementar** — um único resultado
+
+d) **Composto** — {1, 3, 5}
+
+</details>
+</details>
+
+<details>
+<summary>📗 Exercício 3 — Identificar eventos complementares</summary>
+
+**Enunciado:** No lançamento de um dado, considera os eventos:
+
+- A = "sair número par"
+- B = "sair número ímpar"
+
+a) A e B são complementares? Justifica.
+
+b) A e B são mutuamente exclusivos? Justifica.
+
+c) Qual é a relação entre P(A) e P(B)?
+
+<details>
+<summary>💡 Ver resposta</summary>
+
+a) **Sim, são complementares.** A = {2, 4, 6}, B = {1, 3, 5}. A ∪ B = {1, 2, 3, 4, 5, 6} = Ω e A ∩ B = ∅.
+
+b) **Sim, são mutuamente exclusivos.** Não podem ocorrer ao mesmo tempo (um número não pode ser par e ímpar simultaneamente).
+
+c) P(A) + P(B) = 1. Como P(A) = 3/6 = 0,5 e P(B) = 3/6 = 0,5, então 0,5 + 0,5 = 1. ✅
+
+</details>
+</details>
+
+<details>
+<summary>📗 Exercício 4 — Construir o espaço amostral</summary>
+
+**Enunciado:** Lança-se uma moeda e um dado ao mesmo tempo. Constrói o espaço amostral e identifica o evento "sair cara e número par".
+
+<details>
+<summary>💡 Ver resposta</summary>
+
+**Espaço amostral:**
+
+Ω = {(C,1), (C,2), (C,3), (C,4), (C,5), (C,6), (K,1), (K,2), (K,3), (K,4), (K,5), (K,6)}
+
+**Evento "sair cara e número par":**
+
+A = {(C,2), (C,4), (C,6)}
+
+</details>
+</details>
+
+<details>
+<summary>📗 Exercício 5 — Aplicação real</summary>
+
+**Enunciado:** Numa urna há 5 bolas vermelhas, 3 azuis e 2 verdes. Tira-se uma bola ao acaso.
+
+a) Qual é o espaço amostral?
+
+b) Qual é o evento "tirar uma bola que não seja verde"?
+
+c) Qual é o evento "tirar uma bola vermelha ou azul"?
+
+<details>
+<summary>💡 Ver resposta</summary>
+
+a) Ω = {Vermelha, Azul, Verde}
+
+b) A = {Vermelha, Azul}
+
+c) B = {Vermelha, Azul}
+
+**Nota:** Os eventos b) e c) são iguais — "não verde" é o mesmo que "vermelha ou azul".
+
+</details>
+</details>
+
+<details>
+<summary>📗 Exercício 6 — Casos favoráveis</summary>
+
+**Enunciado:** No lançamento de um dado, determina o número de casos favoráveis para cada evento:
+
+a) Sair número par
+
+b) Sair número maior que 4
+
+c) Sair número 3
+
+d) Sair número 7
+
+<details>
+<summary>💡 Ver resposta</summary>
+
+a) A = {2, 4, 6} → **3 casos favoráveis**
+
+b) B = {5, 6} → **2 casos favoráveis**
+
+c) C = {3} → **1 caso favorável**
+
+d) D = ∅ → **0 casos favoráveis**
+
+</details>
+</details>
+
+<details>
+<summary>📗 Exercício 7 — Evento complementar</summary>
+
+**Enunciado:** Numa urna há 10 bolas numeradas de 1 a 10. Tira-se uma bola ao acaso. Considera o evento A = "sair número par".
+
+a) Qual é o evento A?
+
+b) Qual é o evento complementar Aᶜ?
+
+c) Qual é a relação entre P(A) e P(Aᶜ)?
+
+<details>
+<summary>💡 Ver resposta</summary>
+
+a) A = {2, 4, 6, 8, 10}
+
+b) Aᶜ = {1, 3, 5, 7, 9}
+
+c) P(A) + P(Aᶜ) = 1. Como P(A) = 5/10 = 0,5 e P(Aᶜ) = 5/10 = 0,5, então 0,5 + 0,5 = 1. ✅
+
+</details>
+</details>
+
+> **Em resumo:** nesta aula, aprendeste os blocos de construção da Probabilidade. Um **experimento** é o ponto de partida — e a Probabilidade foca **apenas** nos experimentos **aleatórios**, cujo resultado é imprevisível. O **espaço amostral (Ω)** é o conjunto de todos os resultados possíveis. Um **evento** é um subconjunto do espaço amostral, e os **casos favoráveis** são a contagem dos elementos desse evento. Os eventos classificam-se em **certos**, **impossíveis**, **elementares** e **compostos**, e podem ser **complementares** — sendo que $P(A) + P(A^c) = 1$. Na próxima aula, vamos aprender as **Definições de Probabilidade** — clássica, frequentista e axiomática — e a **classificação da Probabilidade**. **Estes conceitos são a base de tudo o que vem a seguir.**

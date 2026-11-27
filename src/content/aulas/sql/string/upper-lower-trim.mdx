@@ -1,0 +1,304 @@
+---
+title: "UPPER, LOWER, TRIM — O carimbo e o pano do fiscal"
+subtitle: "Padronizar a etiqueta e limpar o pó da caixa"
+tags: [MySQL, SQL Server, PostgreSQL, SQL, Funções, String]
+refs:
+  - https://dev.mysql.com/doc/refman/8.0/en/string-functions.html
+  - https://learn.microsoft.com/en-us/sql/t-sql/functions/upper-transact-sql
+  - https://www.postgresql.org/docs/current/functions-string.html
+---
+
+# <center>UPPER, LOWER, TRIM</center>
+
+&emsp;&emsp;&emsp;Depois dos comandos — a frota que move caixas e a prancheta que lê — o curso entra nas **ferramentas**: funções que não movem, não apagam nem gravam nada — elas **preparam a caixa**. O fiscal do armazém tem dois itens no cinto: o **carimbo** (padroniza a etiqueta) e o **pano de limpeza** (tira o pó das bordas).
+
+&emsp;&emsp;&emsp;O **carimbo** é o par UPPER/LOWER: mesma etiqueta, letras padronizadas. O **pano** é o trio TRIM/LTRIM/RTRIM: espaço sujo nas bordas, pó das duas pontas, pó só da esquerda, pó só da direita. O texto interno — o miolo da etiqueta — o pano **não toca**.
+
+&emsp;&emsp;&emsp;Por que isso importa: o `'joão silva'`, o `'JOÃO SILVA'` e o `'  joão silva '` são **três caixas diferentes** para o banco. O JOIN não casa, o GROUP BY separa, o DISTINCT conta duplicado. Padronizar não é vaidade tipográfica — é a condição para as outras ferramentas funcionarem.
+
+| Função | O que faz | Metáfora |
+|---|---|---|
+| `***UPPER***(texto)` | tudo maiúsculo | carimbo em caixa alta |
+| `***LOWER***(texto)` | tudo minúsculo | carimbo em caixa baixa |
+| `***TRIM***(texto)` | remove espaços das **duas bordas** | pano nas duas pontas |
+| `***LTRIM***(texto)` | remove espaços só da **esquerda** | pano na ponta inicial |
+| `***RTRIM***(texto)` | remove espaços só da **direita** | pano na ponta final |
+
+&emsp;&emsp;&emsp;A regra de ouro da aula: **as funções não alteram a tabela — devolvem um texto novo**. Elas vivem no `***SELECT***` (transformam a leitura), no `***WHERE***` (comparam padronizado) e no `***UPDATE***` (gravam o texto limpo). A prancheta não reescreve a etiqueta: ela mostra a etiqueta como seria reescrita.
+
+---
+
+## MySQL
+
+&emsp;&emsp;&emsp;O MySQL tem o estoque completo: `***UPPER***`/`***LOWER***` (com os apelidos `UCASE`/`LCASE`), o `***TRIM***` mais rico dos três — com `***BOTH***`, `***LEADING***` e `***TRAILING***` para escolher a ponta — e os panos de mão única, `***LTRIM***` e `***RTRIM***`.
+
+### Exemplo 1: o carimbo — UPPER e LOWER
+
+```sql
+-- Tabela de exemplo: etiquetas inconsistentes
+***SELECT*** * ***FROM*** Clientes;
+-- ('  joão silva ', 'MARIA SANTOS', 'Ana Souza')
+
+-- O carimbo em caixa alta
+***SELECT*** ***UPPER***(Nome) ***AS*** NomeMaiusculo
+***FROM*** Clientes;
+
+-- O carimbo em caixa baixa
+***SELECT*** ***LOWER***(Nome) ***AS*** NomeMinusculo
+***FROM*** Clientes;
+```
+
+<details>
+<summary>📋 Saída simulada (mysql CLI)</summary>
+
+```text
+mysql> SELECT UPPER(Nome) AS NomeMaiusculo FROM Clientes;
++-------------------+
+| NomeMaiusculo     |
++-------------------+
+|   JOÃO SILVA      |
+| MARIA SANTOS      |
+| ANA SOUZA         |
++-------------------+
+3 rows in set (0.00 sec)
+
+Repare: o UPPER padroniza as LETRAS — mas os espaços
+sujos continuam ali. O carimbo não é pano: cada
+ferramenta cuida do seu problema.
+```
+
+</details>
+
+### Exemplo 2: o pano — TRIM, LTRIM, RTRIM
+
+```sql
+-- Pano nas duas bordas: '  joão silva ' vira 'joão silva'
+***SELECT*** ***TRIM***(Nome) ***AS*** NomeLimpo
+***FROM*** Clientes;
+
+-- As pontas escolhidas
+***SELECT*** ***LTRIM***(Nome) ***AS*** SemEspacoEsq,
+       ***RTRIM***(Nome) ***AS*** SemEspacoDir
+***FROM*** Clientes;
+```
+
+&emsp;&emsp;&emsp;O MySQL aceita o `***TRIM***` com a ponta e o caractere declarados — o mais expressivo dos três:
+
+```sql
+-- Só a esquerda, só a direita, ambos — escritos por extenso
+***SELECT*** ***TRIM***(***/***LEADING*** ***FROM***/ Nome)   ***AS*** daEsquerda,
+       ***TRIM***(***/***TRAILING*** ***FROM***/ Nome)  ***AS*** daDireita,
+       ***TRIM***(***/***BOTH*** ***FROM***/ Nome)      ***AS*** dosDoisLados
+***FROM*** Clientes;
+```
+
+### Exemplo 3: o par na prática — carimbo + pano juntos
+
+```sql
+-- Comparação case-insensitive: antes do =
+***SELECT*** * ***FROM*** Clientes
+***WHERE*** ***UPPER***(***TRIM***(Cidade)) = 'SÃO PAULO';
+
+-- Gravar o texto padronizado: a prancheta manda o operário reescrever
+***UPDATE*** Clientes
+***SET*** Nome = ***UPPER***(***TRIM***(Nome))
+***WHERE*** IdCliente = 1;
+```
+
+&emsp;&emsp;&emsp;**O que a aula ensinou para o MySQL:** a caixa da comparação depende do **collation** — no padrão `*_ci` (case-insensitive), `'JOÃO' = 'joão'` é verdade sem UPPER nenhum; o `*_cs` é case-sensitive. E o apelido: `UCASE`/`LCASE` existem, mas `***UPPER***/***LOWER***` viajam entre os três — padrão SQL vence apelido local.
+
+---
+
+## SQL Server
+
+&emsp;&emsp;&emsp;O SQL Server tem o carimbo completo, mas o pano tem **história**: o `***TRIM***` de um argumento só chegou na versão 2017 — antes, o padrão era o sanduíche `LTRIM(RTRIM(...))`. E não existe `TRIM(LEADING/TRAILING FROM)`: a ponta é escolhida pela função, não pela cláusula.
+
+### Exemplo 4: o carimbo e o pano da versão
+
+```sql
+-- O carimbo
+***SELECT*** ***UPPER***(Nome) ***AS*** NomeMaiusculo,
+       ***LOWER***(Nome) ***AS*** NomeMinusculo
+***FROM*** dbo.Clientes;
+
+-- O pano moderno (SQL Server 2017+)
+***SELECT*** ***TRIM***(Nome) ***AS*** NomeLimpo
+***FROM*** dbo.Clientes;
+
+-- O pano clássico: o sanduíche que roda em qualquer versão
+***SELECT*** ***LTRIM***(***RTRIM***(Nome)) ***AS*** NomeLimpoClassico
+***FROM*** dbo.Clientes;
+```
+
+<details>
+<summary>📋 Saída simulada (SSMS)</summary>
+
+```text
+NomeLimpo              NomeLimpoClassico
+---------------------- ----------------------
+joão silva             joão silva
+MARIA SANTOS           MARIA SANTOS
+Ana Souza              Ana Souza
+
+(3 rows affected)
+
+As duas formas devolvem o mesmo resultado — mas o
+sanduíche LTRIM(RTRIM()) é o que garante portabilidade
+para versões antigas. Em código novo, TRIM direto.
+```
+
+</details>
+
+### Exemplo 5: no UPDATE e no WHERE
+
+```sql
+-- Gravar o padrão
+***UPDATE*** dbo.Clientes
+***SET*** Nome = ***UPPER***(***TRIM***(Nome))
+***WHERE*** IdCliente = 1;
+
+-- Comparar sem medo do espaço fantasma
+***SELECT*** * ***FROM*** dbo.Clientes
+***WHERE*** ***UPPER***(***TRIM***(Cidade)) = 'SÃO PAULO';
+```
+
+&emsp;&emsp;&emsp;**O que a aula ensinou para o SQL Server:** a caixa aqui **não depende de collation por padrão** — o padrão do SQL Server é case-insensitive, `'JOÃO' = 'joão'` é verdade; para diferenciar, o collation da coluna precisa declarar `_CS`. E o detalhe da versão: `***TRIM***` com um argumento só remove **espaço** — para outros caracteres, a sintaxe é `TRIM (caracteres FROM texto)`, chegada na versão 2022.
+
+---
+
+## PostgreSQL
+
+&emsp;&emsp;&emsp;O PostgreSQL segue o padrão SQL no carimbo e no pano — `***UPPER***`, `***LOWER***`, `***TRIM***` com `***BOTH***/***LEADING***/***TRAILING***` — e ainda tem o trio em função pura: `btrim`, `ltrim` e `rtrim`, que aceitam **qualquer conjunto de caracteres**, não só espaço.
+
+### Exemplo 6: o padrão SQL completo
+
+```sql
+-- O carimbo
+***SELECT*** ***UPPER***(nome) ***AS*** maiusculo,
+       ***LOWER***(nome) ***AS*** minusculo
+***FROM*** clientes;
+
+-- O pano padrão SQL, com ponta declarada
+***SELECT*** ***TRIM***(nome)                        ***AS*** dosDoisLados,
+       ***TRIM***(***/***LEADING*** ***FROM***/ nome)      ***AS*** daEsquerda,
+       ***TRIM***(***/***TRAILING*** ***FROM***/ nome)     ***AS*** daDireita
+***FROM*** clientes;
+```
+
+<details>
+<summary>📋 Saída simulada (psql)</summary>
+
+```text
+   maiusculo    |   minusculo
+----------------+----------------
+  JOÃO SILVA    |   joão silva
+ MARIA SANTOS   | MARIA SANTOS
+ ANA SOUZA      | ANA SOUZA
+(3 rows)
+
+O padrão do TRIM sem cláusula é BOTH — igual ao MySQL.
+E o UPPER preservou os espaços: pano e carimbo, de novo,
+são ferramentas diferentes.
+```
+
+</details>
+
+### Exemplo 7: as funções puras — btrim, ltrim, rtrim
+
+```sql
+-- O trio em função: aceita QUALQUER caractere como segundo argumento
+***SELECT*** ***btrim***(nome)          ***AS*** dosDoisLados,
+       ***ltrim***(nome)          ***AS*** daEsquerda,
+       ***rtrim***(nome)          ***AS*** daDireita,
+       ***btrim***(nome, 'x')     ***AS*** semXsDosLados
+***FROM*** clientes;
+```
+
+&emsp;&emsp;&emsp;**O que a aula ensinou para o PostgreSQL:** a caixa aqui depende do **locale** do banco (lc_ctype) — no padrão C, `UPPER('joão')` **não converte o ç nem o ã**; com locale pt_BR ou ICU, converte. E o tempero da doca: `***ILIKE***` no lugar do UPPER na comparação, e o `initcap()` — o carimbo que só existe aqui, que deixa cada palavra com inicial maiúscula: `initcap('joão silva')` vira `João Silva`.
+
+
+## Comparativo dos três
+
+| Aspecto | MySQL | SQL Server | PostgreSQL |
+|---------|---------|---------|---------|
+| `***UPPER***` / `***LOWER***` | Sim (+ UCASE/LCASE) | Sim | Sim |
+| `***TRIM***(x)` — duas bordas | Sim | Sim (2017+; antes LTRIM(RTRIM())) | Sim |
+| `***LTRIM***` / `***RTRIM***` | Sim | Sim | Sim (+ btrim/ltrim/rtrim) |
+| Ponta declarada (LEADING/TRAILING/BOTH) | Sim — na cláusula | **Não** — ponta é a função | Sim — na cláusula |
+| TRIM de outros caracteres | `TRIM(BOTH 'x' FROM ...)` | `TRIM(x FROM ...)` (2022+) | `btrim(x, 'caracteres')` |
+| Caixa da comparação | collation (`_ci`/`_cs`) | collation (padrão `_CI`) | locale / collation |
+| Funciona em coluna INDEXADA? | **Não** — função sobre coluna ignora o índice | **Não** | **Não** |
+| Tempero exclusivo | collation ci por padrão | `***TRIM***` recente | `***ILIKE***`, `initcap()`, `btrim` |
+
+&emsp;&emsp;&emsp;A linha que as três docas compartilham: **função sobre coluna desliga o índice**. `WHERE UPPER(Nome) = 'JOÃO'` percorre a prateleira inteira. A resposta madura é padronizar na gravação e comparar cru — ou criar um índice funcional, que vem em aula futura.
+
+## Exercícios
+
+<details><summary>Você precisa comparar o e-mail digitado pelo usuário com o gravado na tabela, sem se enganar por espaço fantasma ou caixa. Qual é a comparação mais robusta?</summary>
+
+A) `WHERE email = 'usuario@email.com';`<br>
+B) `WHERE UPPER(email) = 'USUARIO@EMAIL.COM';`<br>
+C) `WHERE UPPER(TRIM(email)) = UPPER(TRIM(' usuario@email.com '));`<br>
+D) `WHERE TRIM(email) = TRIM('usuario@email.com');`<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**C** — padronize **os dois lados** da comparação: pano nas duas etiquetas, carimbo nas duas. A opção A morre com espaço fantasma ou caixa trocada; a B morre com espaço; a D morre com a caixa. E nos três bancos, sempre.
+</details></details>
+
+<details><summary>TRIM('  Rua das Flores  ') devolve 'Rua das Flores'. O que TRIM('Rua A  B') devolve?</summary>
+
+A) 'Rua AB' — o TRIM tira todos os espaços<br>
+B) 'Rua A B' — o TRIM tira só um espaço de cada borda<br>
+C) 'Rua A  B' — o TRIM não toca o miolo do texto<br>
+D) Erro — o TRIM não aceita texto sem espaços nas bordas<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**C** — o pano limpa as **bordas**: espaço no início e no fim. O miolo — os espaços internos — não é borda, e o TRIM não o alcança. Para o miolo, a ferramenta é `REPLACE(coluna, '  ', ' ')` ou `TRANSLATE`.
+</details></details>
+
+<details><summary>No SQL Server 2016 (versão anterior ao TRIM), qual consulta limpa os espaços das duas bordas?</summary>
+
+A) `SELECT TRIM(Nome) FROM Clientes;`<br>
+B) `SELECT LTRIM(RTRIM(Nome)) FROM Clientes;`<br>
+C) `SELECT RTRIM(LTRIM(Nome)) FROM Clientes;`<br>
+D) `SELECT BTRIM(Nome) FROM Clientes;`<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**B** — o sanduíche LTRIM(RTRIM()) é o padrão das versões antigas do T-SQL. (A opção C funciona igual — a ordem dos dois não muda o resultado.) A opção A só existe na 2017+; a D é função do PostgreSQL. Moral: em doca com versões mistas, o sanduíche nunca falha.
+</details></details>
+
+<details><summary>No PostgreSQL, o usuário digitou '***xxx***Joãoxxx' — com 'x' grudado nas duas pontas. Qual comando devolve 'João'?</summary>
+
+A) `SELECT TRIM('xxxJoãoxxx');`<br>
+B) `SELECT btrim('xxxJoãoxxx', 'x');`<br>
+C) `SELECT LTRIM('xxxJoãoxxx', 'x');`<br>
+D) `SELECT UPPER('xxxJoãoxxx');`<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**B** — o `btrim` aceita o caractere como segundo argumento e limpa as duas pontas. A opção A remove só **espaço** — e 'x' não é espaço. A opção C limpa só a esquerda. A D é o carimbo: não é pano.
+</details></details>
+
+<details><summary>WHERE UPPER(Nome) = 'JOÃO' compila e roda — mas lentifica a consulta numa tabela grande. Por quê?</summary>
+
+A) O UPPER é uma função cara que trava o banco<br>
+B) A função sobre a coluna impede o uso do índice — o banco percorre a tabela inteira<br>
+C) O UPPER não funciona no WHERE, só no SELECT<br>
+D) Não há lentificação — o problema é outro<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**B** — o índice foi criado sobre o valor cru da coluna; o banco não sabe procurar 'JOÃO' dentro de um índice de valores em caixa mista. A resposta estrutural: padronizar na gravação (a prática nº 1) — aí o WHERE compara cru e usa o índice. O índice funcional existe, mas é tópico de outra aula.
+</details></details>
+
+---
+
+> &emsp;&emsp;&emsp;Nesta aula vimos as **ferramentas de padronização**: o carimbo (`***UPPER***` e `***LOWER***`) e o pano (`***TRIM***`, `***LTRIM***`, `***RTRIM***`). Aprendemos que as funções **não alteram a tabela** — devolvem texto novo para o SELECT, o WHERE e o UPDATE; que o pano limpa só as **bordas** — o miolo é território do REPLACE; que a ponta do TRIM pode ser declarada (`***BOTH***`, `***LEADING***`, `***TRAILING***`) no MySQL e no PostgreSQL, enquanto o SQL Server escolhe a ponta pela função — e que a caixa depende de collation e locale em cada doca. A prática-mor: **padronize na gravação** — o texto limpo de hoje é o JOIN que casa amanhã.

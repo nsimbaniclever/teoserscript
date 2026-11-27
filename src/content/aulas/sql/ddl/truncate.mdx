@@ -1,0 +1,410 @@
+---
+title: "Esvaziando a Prateleira: TRUNCATE no MySQL, SQL Server e PostgreSQL"
+description: "Aula sobre TRUNCATE nos três principais SGBDs: como esvaziar uma tabela de forma rápida e permanente, a diferença entre DELETE, TRUNCATE e DROP, e os detalhes de AUTO_INCREMENT, IDENTITY e transações em cada SGBD."
+
+references:
+  - author: "Oracle / MySQL Documentation"
+    title: "TRUNCATE TABLE Statement — MySQL 8.0 Reference Manual"
+    url: "https://dev.mysql.com/doc/refman/8.0/en/truncate-table.html"
+  - author: "Microsoft Documentation"
+    title: "TRUNCATE TABLE (Transact-SQL) — SQL Server"
+    url: "https://learn.microsoft.com/en-us/sql/t-sql/statements/truncate-table-transact-sql"
+  - author: "PostgreSQL Documentation"
+    title: "TRUNCATE — PostgreSQL 17 Documentation"
+    url: "https://www.postgresql.org/docs/current/sql-truncate.html"
+---
+
+# <center>TRUNCATE</center>
+
+## O Que É TRUNCATE?
+
+&emsp;&emsp;&emsp;`TRUNCATE` é uma declaração **DDL** (*Data Definition Language*) que
+**remove TODAS as linhas de uma tabela de uma só vez**, mantendo a estrutura da
+tabela intacta — colunas, tipos, índices e constraints continuam lá. No nosso
+armazém: o `DELETE` **esvazia as caixas** uma a uma (e pode escolher quais), o
+`TRUNCATE` **esvazia a prateleira inteira de uma vez** (sem escolher nada) e o
+`DROP` **demole a prateleira** junto com as caixas.
+
+&emsp;&emsp;&emsp;Por ser DDL, o `TRUNCATE` é **muito mais rápido** que um `DELETE` sem
+`WHERE`: em vez de registrar cada linha removida no log, ele trabalha na
+camada física — o MySQL derruba e recria a tabela por baixo dos panos, o SQL
+Server e o PostgreSQL desalocam as páginas de dados inteiras. O resultado
+aparece em tabelas grandes: onde o `DELETE` leva minutos, o `TRUNCATE` leva
+milésimos de segundo.
+
+&emsp;&emsp;&emsp;E é irreversível na prática: **não há lixeira, não há desfazer, não há
+recuperação sem backup**. Como o material repete desde a aula de `DROP`,
+quando se trata de remover dados em massa, o backup é a única rede.
+
+## DELETE vs TRUNCATE vs DROP: a tríade
+
+| Aspecto | `DELETE` | `TRUNCATE` | `DROP` |
+|---|---|---|---|
+| O que faz | Remove linhas (com ou sem `WHERE`) | Remove **todas** as linhas | Remove a tabela inteira |
+| Categoria | DML | DDL | DDL |
+| Aceita `WHERE`? | ✅ Sim | ❌ Não | ❌ Não |
+| Aciona triggers de DML? | ✅ Sim | ❌ Não | ❌ Não |
+| Zera o contador (`AUTO_INCREMENT`/`IDENTITY`/`SEQUENCE`)? | ❌ Não | ✅ Sim | — (a tabela deixa de existir) |
+| Velocidade em tabela grande | Lenta (linha a linha) | **Instantânea** | Instantânea |
+| A estrutura sobrevive? | ✅ Sim | ✅ Sim | ❌ Não |
+| Pode ser desfeito com `ROLLBACK`? | ✅ Sim (transacional) | Depende do SGBD | Depende do SGBD |
+
+## O comando nos três SGBDs
+
+| SGBD | Sintaxe básica | O que tem de exclusivo |
+|---|---|---|
+| **MySQL** | `TRUNCATE TABLE tabela` | Equivalente a `DROP` + `CREATE`; **commit implícito** |
+| **SQL Server** | `TRUNCATE TABLE schema.tabela` | **Transacional** (aceita `ROLLBACK`); exigência de `ALTER` |
+| **PostgreSQL** | `TRUNCATE TABLE tabela` | **Várias tabelas num comando** + `RESTART IDENTITY` + `CASCADE` |
+
+Vamos detalhar cada um.
+
+---
+
+## TRUNCATE no MySQL
+
+### Sintaxe
+
+```sql
+***TRUNCATE TABLE*** nome_da_tabela;
+```
+
+&emsp;&emsp;&emsp;A palavra `TABLE` é **opcional** no MySQL — `TRUNCATE tabela` funciona
+do mesmo jeito. E não existe `WHERE`: o comando é tudo ou nada.
+
+### Exemplo completo
+
+&emsp;&emsp;&emsp;Vamos usar o cenário que acompanha o curso: o banco `livraria`.
+
+```sql
+***USE*** livraria;
+
+***INSERT INTO*** Livros (Livro, Autor, Paginas, Valor)
+***VALUES***
+    ('Dom Casmurro', 'Machado de Assis', 200, 39.90),
+    ('O Cortiço', 'Aluísio Azevedo', 180, 29.90);
+
+***SELECT COUNT***(*) ***AS*** total ***FROM*** Livros;
+-- total: 2
+
+***TRUNCATE TABLE*** Livros;
+
+***SELECT COUNT***(*) ***AS*** total ***FROM*** Livros;
+-- total: 0
+
+***DESC*** Livros;
+-- a estrutura continua lá: colunas, tipos, tudo intacto
+```
+
+<details>
+  <summary>Ver o resultado</summary>
+
+```text
++-------+
+| total |
++-------+
+|     2 |
++-------+
+-- após o TRUNCATE
++-------+
+| total |
++-------+
+|     0 |
++-------+
+```
+</details>
+
+### Como o MySQL executa por dentro
+
+&emsp;&emsp;&emsp;No InnoDB, o `TRUNCATE` é implementado como um **`DROP` + `CREATE` da
+mesma tabela**: a tabela é derrubada e recriada vazia, com a mesma estrutura.
+É por isso que:
+
+- **O contador `AUTO_INCREMENT` volta para 1** — a tabela nova não sabe que
+  já teve 500 livros cadastrados;
+- **O `TRUNCATE` exige privilégio de `DROP`** (e não de `DELETE`) — ele é
+  DDL, o comando demole e reconstrói a prateleira;
+- **Há commit implícito** — como vimos na aula de `DROP`, qualquer DDL no
+  MySQL comita a transação corrente. "Se você errar um `TRUNCATE`, não há
+  `ROLLBACK` que salve — só o backup.";
+- **Em transações, o InnoDB falha**: não é possível usar `TRUNCATE` dentro
+  de `START TRANSACTION` esperando desfazer — a transação é commitada antes.
+
+### TRUNCATE e FOREIGN KEY
+
+&emsp;&emsp;&emsp;Se a tabela é **referenciada por uma chave estrangeira** de outra
+tabela (mesmo com a referida vazia), o InnoDB **recusa** o `TRUNCATE`:
+
+```sql
+-- Pedidos referencia Clientes
+***TRUNCATE TABLE*** Clientes;
+-- ERROR 1701 (42000): Cannot truncate a table referenced in a
+-- foreign key constraint
+```
+
+&emsp;&emsp;&emsp;O caminho prático: desativar temporariamente a checagem de FKs —
+cuidado, porque isso desliga **toda** a proteção referencial da sessão:
+
+```sql
+***SET FOREIGN_KEY_CHECKS*** = 0;
+***TRUNCATE TABLE*** Clientes;
+***SET FOREIGN_KEY_CHECKS*** = 1;
+```
+
+### DELETE ou TRUNCATE? O MySQL em resumo
+
+| Cenário | Comando |
+|---|---|
+| Zerar uma tabela de testes entre rodadas | `TRUNCATE TABLE` |
+| Resetar o `AUTO_INCREMENT` junto | `TRUNCATE TABLE` |
+| Remover apenas parte dos registros | `DELETE WHERE` |
+| Precisar de `ROLLBACK` | `DELETE` (o `TRUNCATE` comita) |
+| Tabela referenciada por FK | `DELETE` sem `WHERE` (ou desligar a checagem) |
+
+---
+
+## TRUNCATE no SQL Server
+
+### Sintaxe
+
+```sql
+***TRUNCATE TABLE*** nome_do_schema.nome_da_tabela;
+```
+
+&emsp;&emsp;&emsp;No SQL Server, o nome do schema é opcional (sem ele, o schema padrão
+`dbo` é assumido). Assim como no MySQL, **não existe `WHERE`**.
+
+### Exemplo completo
+
+```sql
+***TRUNCATE TABLE*** dbo.Livros;
+
+-- Verificar: zero linhas, estrutura intacta
+***SELECT COUNT***(*) ***AS*** total ***FROM*** dbo.Livros;
+
+***EXEC*** sp_help 'dbo.Livros';
+-- a estrutura continua lá: colunas, tipos, constraints
+```
+
+### Como o SQL Server executa por dentro
+
+&emsp;&emsp;&emsp;Aqui a mecânica é diferente do MySQL: o SQL Server **não derruba nem
+recria a tabela** — ele **desaloca as páginas de dados** que sustentam as
+linhas, registrando apenas essa operação no log (log **mínimo**, e não de
+linha em linha). Por isso:
+
+- **O `TRUNCATE` exige privilégio de `ALTER`** na tabela (e não de
+  `DELETE`);
+- **É transacional**: dentro de uma transação explícita, o `TRUNCATE` pode
+  ser desfeito com `ROLLBACK` — um contraste direto com o MySQL;
+- **O contador `IDENTITY` volta para a semente** (o valor inicial) — mesmo
+  efeito do `AUTO_INCREMENT` do MySQL;
+- **Usa poucos locks** (a tabela e o esquema) — por isso é tão rápido.
+
+### TRUNCATE e FOREIGN KEY
+
+&emsp;&emsp;&emsp;A regra é mais generosa que a do InnoDB: o SQL Server **recusa** o
+`TRUNCATE` se outra tabela referencia a sua por FK **apenas quando a tabela
+que referencia tiver linhas**. Se a tabela filha está vazia, o `TRUNCATE`
+funciona:
+
+```sql
+-- Pedidos referencia Clientes
+***TRUNCATE TABLE*** dbo.Clientes;
+-- Msg 4712: Cannot truncate table 'Clientes' because it is being
+-- referenced by a FOREIGN KEY constraint
+-- (mas se dbo.Pedidos estiver vazia, o TRUNCATE funciona)
+```
+
+&emsp;&emsp;&emsp;E na contramão: uma tabela pode **ser** truncada mesmo que ela mesma
+tenha FKs apontando para outras — o que importa são as referências que
+**chegam** até ela.
+
+### Triggers não disparam
+
+&emsp;&emsp;&emsp;Tanto no SQL Server quanto no MySQL, o `TRUNCATE` **não aciona triggers
+de DML** (`INSERT`/`DELETE` triggers). Se o seu sistema depende de um trigger
+para auditar exclusões, o `TRUNCATE` passa por ele em silêncio — as auditorias
+de exclusão devem considerar isso (no SQL Server, existem triggers de DDL para
+capturar o evento).
+
+---
+
+## TRUNCATE no PostgreSQL
+
+### Sintaxe
+
+&emsp;&emsp;&emsp;A estrutura segue o padrão SQL — e adiciona recursos que nenhum dos
+outros dois tem:
+
+```sql
+-- Uma tabela
+***TRUNCATE TABLE*** livros;
+
+-- Várias tabelas num único comando (exclusivo do PostgreSQL)
+***TRUNCATE TABLE*** livros, autores, editoras;
+
+-- Com recursos adicionais
+***TRUNCATE TABLE*** livros
+    ***RESTART IDENTITY***
+    ***CASCADE***;
+```
+
+### As cláusulas exclusivas
+
+| Cláusula | O que faz |
+|---|---|
+| `RESTART IDENTITY` | Zera as **sequences** ligadas às colunas (o `AUTO_INCREMENT` do PostgreSQL) |
+| `CONTINUE IDENTITY` | Comportamento padrão: mantém o contador de onde parou |
+| `CASCADE` | Trunca também as tabelas que **referenciam** a sua via FK — automaticamente |
+| `RESTRICT` | Comportamento padrão: recusa se houver FKs que referenciam |
+
+### Exemplo completo
+
+&emsp;&emsp;&emsp;Repare na nomenclatura: em PostgreSQL, o padrão da comunidade é
+`snake_case`, como vimos nas aulas anteriores.
+
+```sql
+***TRUNCATE TABLE*** livros ***RESTART IDENTITY***;
+
+***SELECT COUNT***(*) ***AS*** total ***FROM*** livros;
+-- total: 0
+
+-- Próximo id inserido volta a ser 1 (por causa do RESTART IDENTITY)
+***INSERT INTO*** livros (livro, autor) ***VALUES*** ('Dom Casmurro', 'Machado de Assis');
+```
+
+### Transacional de verdade
+
+&emsp;&emsp;&emsp;Como o SQL Server, o PostgreSQL também trata o `TRUNCATE` como uma
+operação **transacional**: dentro de `BEGIN`/`COMMIT`, ele pode ser desfeito
+com `ROLLBACK` — o contraste direto com o commit implícito do MySQL:
+
+```sql
+***BEGIN***;
+
+***TRUNCATE TABLE*** livros;
+
+***ROLLBACK***;  -- as linhas voltam! só no PostgreSQL e no SQL Server
+```
+
+### O lock pesado
+
+&emsp;&emsp;&emsp;O `TRUNCATE` no PostgreSQL adquire um lock **`ACCESS EXCLUSIVE`** na
+tabela — o mesmo dos `ALTER TABLE` e `DROP TABLE`. Ou seja: enquanto o
+`TRUNCATE` roda (e ele é rápido, mas não instantâneo em tabelas gigantes com
+muitos índices), **nenhuma outra sessão lê ou escreve** na tabela. Em
+produção, escolha a janela: o comando é rápido, mas o lock é total.
+
+---
+
+## Regras e boas práticas (vale para os três)
+
+- **`TRUNCATE` é DDL, não DML** — não confie no instinto de "apagar dados";
+  é a camada de estrutura trabalhando, com tudo que isso implica (privilégios
+  diferentes, triggers silenciosos, contadores zerados).
+- **Só use quando a intenção for "zerar tudo"** — sem `WHERE`, sem exceção.
+  Qualquer seleção é trabalho do `DELETE`.
+- **Confira a FK antes** — cada SGBD reage diferente: o MySQL recusa sempre,
+  o SQL Server recusa se a tabela filha tem linhas, o PostgreSQL recusa sem
+  `CASCADE` e trunca em cascata com ele.
+- **Em produção, backup antes** — "não há lixeira, não há desfazer". No
+  MySQL, nem o `ROLLBACK` salva; nos outros dois, só dentro de transação.
+- **Atenção ao contador zerado** — `TRUNCATE` reinicia `AUTO_INCREMENT`/
+  `IDENTITY`/`SEQUENCE`: IDs que antes eram únicos podem reaparecer em
+  integrações que não esperam isso.
+- **Teste em ambiente de desenvolvimento primeiro** — o checklist de sempre
+  do material vale aqui dobrado.
+
+## Comparativo final: o mesmo TRUNCATE, três realidades
+
+| Aspecto | MySQL (InnoDB) | SQL Server | PostgreSQL |
+|---|---|---|---|
+| Sintaxe | `TRUNCATE TABLE t` | `TRUNCATE TABLE schema.t` | `TRUNCATE TABLE t` |
+| Mecânica interna | `DROP` + `CREATE` da tabela | Desaloca páginas de dados | Desaloca linhas do arquivo |
+| Privilégio exigido | `DROP` | `ALTER` | `TRUNCATE` (donos e superusuários) |
+| `ROLLBACK` | ❌ Não (commit implícito) | ✅ Sim | ✅ Sim |
+| Zera o contador? | ✅ Sempre | ✅ Sempre (IDENTITY → semente) | ✅ Só com `RESTART IDENTITY` |
+| Tabela referenciada por FK | Recusa sempre | Recusa se a filha tem linhas | Recusa (use `CASCADE`) |
+| Várias tabelas num comando | ❌ (uma por vez) | ❌ | ✅ `TRUNCATE t1, t2, t3` |
+| Triggers de DML | ❌ Não disparam | ❌ Não disparam | ❌ Não disparam |
+
+Repare: o **conceito é o mesmo nos três** — esvaziar a prateleira inteira,
+rápido e sem escolher linhas — mas **cada SGBD tem sua própria gramática**: o
+MySQL reconstrói a prateleira e comita na hora; o SQL Server desaloca páginas
+e ainda aceita `ROLLBACK`; o PostgreSQL adiciona `RESTART IDENTITY`, `CASCADE`
+e o multi-truncate num comando só. Saber mapear um conceito entre os três é o
+que distingue quem decora comandos de quem entende performance.
+
+## Exercícios
+
+<details><summary>Qual comando esvazia TODAS as linhas de uma tabela e ainda zera o
+**AUTO_INCREMENT** no MySQL?</summary>
+
+A) DELETE FROM Livros;<br>
+B) TRUNCATE TABLE Livros;<br>
+C) DROP TABLE Livros;<br>
+D) ALTER TABLE Livros RESET;<br>
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**B** — TRUNCATE TABLE Livros remove todas as linhas e, por ser executado como DROP + CREATE no InnoDB, o contador AUTO_INCREMENT volta para 1. O DELETE não zera o contador e o DROP elimina a tabela.
+</details></details>
+
+<details><summary>No MySQL, o TRUNCATE dentro de uma transação...</summary>
+
+A) Pode ser desfeito com ROLLBACK<br>
+B) É ignorado até o COMMIT<br>
+C) Gera commit implícito — não pode ser desfeito<br>
+D) Falha com erro de sintaxe<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**C** — TRUNCATE é DDL e, como todo DDL no MySQL, causa commit implícito. A transação é commitada antes do comando; não há ROLLBACK que salve — só o backup.
+</details></details>
+
+<details><summary>No SQL Server, uma tabela é referenciada por FK de outra tabela
+**vazia**. O TRUNCATE nela...</summary>
+
+A) Falha sempre, como no MySQL<br>
+B) Funciona — a recusa só ocorre se a tabela que referencia tiver linhas<br>
+C) Trunca as duas tabelas<br>
+D) Precisa de CASCADE<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**B** — o SQL Server só recusa o TRUNCATE quando a tabela que referencia tem linhas. Se a tabela filha está vazia, o TRUNCATE funciona — regra mais generosa que a do InnoDB, que recusa sempre.
+</details></details>
+
+<details><summary>No PostgreSQL, qual cláusula trunca **também as tabelas que referenciam**
+a tabela alvo via FK?</summary>
+
+A) RESTART IDENTITY<br>
+B) CASCADE<br>
+C) RESTRICT<br>
+D) CONTINUE IDENTITY<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**B** — CASCADE trunca em cascata as tabelas que referenciam. RESTRICT (o padrão) recusa o comando; RESTART IDENTITY zera as sequences, e CONTINUE IDENTITY as mantém.
+</details></details>
+
+<details><summary>Qual SGBD permite truncar **várias tabelas num único comando**?</summary>
+
+A) MySQL (InnoDB)<br>
+B) SQL Server<br>
+C) PostgreSQL<br>
+D) Nenhum — sempre uma tabela por comando<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**C** — no PostgreSQL, TRUNCATE TABLE aceita uma lista: TRUNCATE TABLE livros, autores, editoras; — truncando todas de uma vez, dentro da mesma transação.
+</details></details>
+
+---
+
+> "`TRUNCATE` é virar a prateleira de uma vez em vez de esvaziar caixa por caixa: instantâneo, irrevogável e fiel à estrutura que já existe. O conceito é um só nos três SGBDs — zero linhas, estrutura intacta — mas cada um tem sua gramática: o MySQL que demole e reconstrói sem chance de arrependimento, o SQL Server que desaloca páginas e ainda aceita o `ROLLBACK`, e o PostgreSQL que trunca em cascata e reinicia o contador quando você pede."

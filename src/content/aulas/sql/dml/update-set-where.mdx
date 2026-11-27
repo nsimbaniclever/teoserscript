@@ -1,0 +1,597 @@
+---
+title: "Reabrindo as Caixas: UPDATE no MySQL, SQL Server e PostgreSQL"
+description: "Aula sobre UPDATE nos três principais SGBDs: o WHERE como proteção, expressões e CASE, ORDER BY + LIMIT, UPDATE com JOIN e subquery, o protocolo de segurança e transação."
+
+references:
+  - author: "Oracle / MySQL Documentation"
+    title: "UPDATE Statement — MySQL 8.0 Reference Manual"
+    url: "https://dev.mysql.com/doc/refman/8.0/en/update.html"
+  - author: "Microsoft Documentation"
+    title: "UPDATE (Transact-SQL) — SQL Server"
+    url: "https://learn.microsoft.com/en-us/sql/t-sql/queries/update-transact-sql"
+  - author: "PostgreSQL Documentation"
+    title: "UPDATE — PostgreSQL 17 Documentation"
+    url: "https://www.postgresql.org/docs/current/sql-update.html"
+---
+
+# <center>UPDATE</center>
+
+## O Que É UPDATE?
+
+&emsp;&emsp;&emsp;`UPDATE` é uma declaração **DML** (*Data Manipulation Language*) que **altera
+dados de linhas existentes**. É o "U" do CRUD. Ele não cria nem apaga
+linhas: só modifica valores — as caixas continuam na prateleira, mas as
+etiquetas podem ser reescritas.
+
+&emsp;&emsp;&emsp;No armazém: o `INSERT` entregou as caixas (aula anterior); agora o
+**operário reabre cada caixa e corrige o conteúdo**. E há uma regra de
+ouro que a metáfora traduz bem: **sem endereço (`WHERE`), o operário reabre
+TODAS as caixas do armazém** — mesmo as que não devia.
+
+&emsp;&emsp;&emsp;O `UPDATE` é o comando mais perigoso do DML, e o material repete o
+motivo: é um erro **silencioso** — se você esquecer o `WHERE`, ele obedece
+e altera tudo, sem reclamar; é **irreversível sem transação** (no MySQL,
+você viu no protocolo de segurança que o ROLLBACK só existe dentro de
+`START TRANSACTION`); pode **cascatear** através de FOREIGN KEYs com
+`ON UPDATE CASCADE`; e é **difícil de auditar** — depois da alteração, o
+valor antigo só existe no backup ou no log.
+
+&emsp;&emsp;&emsp;Por isso o material do curso institui um **protocolo de segurança** que
+vale para os três SGBDs:
+
+1. `SELECT COUNT(*)` com a MESMA condição do UPDATE;
+2. `SELECT *` para ver as linhas que serão afetadas;
+3. Backup (`CREATE TABLE ... AS SELECT`);
+4. Transação (`START TRANSACTION` / `BEGIN TRANSACTION`);
+5. Conferir, e só então `COMMIT` — ou `ROLLBACK` se algo deu errado.
+
+---
+
+## UPDATE no MySQL
+
+### Sintaxe
+
+```sql
+-- Forma básica
+***UPDATE*** nome_da_tabela
+***SET*** coluna1 = valor1,
+    coluna2 = valor2
+***WHERE*** condicao;
+
+-- Sem WHERE: altera TODAS as linhas (PERIGO!)
+-- ***UPDATE*** Livros ***SET*** Valor = 0;
+```
+
+&emsp;&emsp;&emsp;O `SET` aceita valor literal, expressão com o próprio valor
+(`Valor * 1.10`), função (`UPPER`, `CONCAT`), `NULL`, `DEFAULT` — tudo que
+o `VALUES` do INSERT aceita, o `SET` aceita também.
+
+### O protocolo de segurança em ação
+
+```sql
+-- PASSO 1: contar as linhas que serão afetadas
+***SELECT COUNT***(*) ***AS*** 'Vou atualizar'
+***FROM*** Livros
+***WHERE*** Editora = 'Atlas';
+
+-- PASSO 2: ver as linhas
+***SELECT*** * ***FROM*** Livros ***WHERE*** Editora = 'Atlas';
+
+-- PASSO 3: backup
+***CREATE TABLE*** Livros_backup_20250115 ***AS***
+***SELECT*** * ***FROM*** Livros ***WHERE*** Editora = 'Atlas';
+
+-- PASSO 4: transação + UPDATE
+***START TRANSACTION***;
+
+***UPDATE*** Livros
+***SET*** Valor = Valor * 0.90
+***WHERE*** Editora = 'Atlas';
+
+-- PASSO 5: conferir e decidir
+***COMMIT***;   -- ou ***ROLLBACK***;
+```
+
+### Exemplo completo: expressões, NULL e DEFAULT
+
+```sql
+-- Aumento de 10% nos livros da Beta
+***UPDATE*** Livros
+***SET*** Valor = Valor * 1.10
+***WHERE*** Editora = 'Beta';
+
+-- Autor em maiúsculas na Atlas
+***UPDATE*** Livros
+***SET*** Autor = ***UPPER***(Autor)
+***WHERE*** Editora = 'Atlas';
+
+-- Seta NULL explicitamente
+***UPDATE*** Livros
+***SET*** Editora = ***NULL***
+***WHERE*** Livro = 'Cavaleiro';
+
+-- Volta ao valor padrão da coluna
+***UPDATE*** Clientes
+***SET*** saldo = ***DEFAULT***
+***WHERE*** id = 1;
+```
+
+<details>
+  <summary>Ver o código</summary>
+
+```text
+Query OK, 2 rows affected (0.01 sec)
+Rows matched: 2  Changed: 2  Warnings: 0
+
+mysql> SELECT Livro, Valor FROM Livros WHERE Editora = 'Beta';
++-------------------+--------+
+| Livro             | Valor  |
++-------------------+--------+
+| Pessoas Efetivas  | 85.80  |
+| Hábitos Saudáveis | 165.00 |
++-------------------+--------+
+2 rows in set (0.00 sec)
+```
+</details>
+
+### O exclusivo: ORDER BY + LIMIT
+
+&emsp;&emsp;&emsp;O MySQL é o único dos três que aceita `ORDER BY` e `LIMIT` no próprio
+`UPDATE` — perfeito para atualizar em lotes:
+
+```sql
+-- 10% de aumento só nos 2 livros mais baratos
+***UPDATE*** Livros
+***SET*** Valor = Valor * 1.10
+***ORDER BY*** Valor ***ASC***
+***LIMIT*** 2;
+```
+
+### UPDATE com JOIN e subquery
+
+&emsp;&emsp;&emsp;O MySQL tem sintaxe própria de UPDATE com JOIN — e o **alias é
+obrigatório**:
+
+```sql
+-- Aumento salarial baseado no departamento
+***UPDATE*** Funcionarios ***AS*** f
+***INNER JOIN*** Departamentos ***AS*** d
+    ***ON*** f.idDepartamento = d.idDepartamento
+***SET*** f.salario = f.salario * 1.10
+***WHERE*** d.nome = 'TI';
+```
+
+&emsp;&emsp;&emsp;Já a subquery sobre a **mesma tabela** é proibida sem tabela derivada —
+o famoso `ERROR 1093`:
+
+```sql
+-- ERRO 1093: não pode consultar e alterar a mesma tabela
+-- ***UPDATE*** Funcionarios ***SET*** Salario = (***SELECT AVG***(Salario) ***FROM*** Funcionarios);
+
+-- Solução: tabela derivada com alias
+***UPDATE*** Funcionarios
+***SET*** Salario = (
+    ***SELECT AVG***(Salario)
+    ***FROM*** (***SELECT*** Salario ***FROM*** Funcionarios ***WHERE*** Departamento = 'TI') ***AS*** temp
+)
+***WHERE*** idFuncionario = 1;
+```
+
+### CASE WHEN e IFNULL
+
+```sql
+-- Aumentos diferentes por editora
+***UPDATE*** Livros
+***SET*** Valor = ***CASE***
+    ***WHEN*** Editora = 'Atlas' ***THEN*** Valor * 1.15
+    ***WHEN*** Editora = 'Beta'  ***THEN*** Valor * 1.10
+    ***WHEN*** Editora = 'Bubba' ***THEN*** Valor * 1.05
+    ***ELSE*** Valor * 1.02
+***END***
+***WHERE*** Valor < 200;
+
+-- Preenche NULLs em massa
+***UPDATE*** Livros
+***SET*** Editora = ***IFNULL***(Editora, 'Sem editora')
+***WHERE*** Editora ***IS NULL***;
+```
+
+### Erros comuns no MySQL
+
+| Erro | Causa | Solução |
+|---|---|---|
+| `ERROR 1093` | Subquery sobre a mesma tabela do UPDATE | Tabela derivada com alias |
+| `ERROR 1054` | Nome de coluna errado | `DESC` para conferir |
+| `ERROR 1146` | Tabela inexistente | `SHOW TABLES` para conferir |
+| `ERROR 1062` | Viola UNIQUE/PK | Conferir o valor duplicado |
+| `ERROR 1406` | Valor maior que a coluna | Truncar ou ampliar a coluna |
+| `ERROR 1264` | Valor fora do range do tipo | Conferir o range |
+| Erro lógico | `WHERE coluna = NULL` (sempre falso) | `WHERE coluna IS NULL` |
+| Erro lógico | UPDATE sem WHERE | Protocolo de segurança |
+
+> **Atenção:** `WHERE coluna = NULL` nunca funciona — `NULL = NULL` é
+> falso. Para testar nulo, use `IS NULL`.
+
+---
+
+## UPDATE no SQL Server
+
+### Sintaxe
+
+```sql
+-- Forma básica
+***UPDATE*** nome_da_tabela
+***SET*** coluna1 = valor1
+***WHERE*** condicao;
+```
+
+&emsp;&emsp;&emsp;Detalhe que engana o iniciante: no T-SQL, o **`SET` vem antes do
+`FROM`** — a ordem é o inverso visual do MySQL. O `SET` é a única cláusula
+obrigatória; o `FROM` é opcional e entra quando há JOIN.
+
+### Exemplo completo
+
+```sql
+***UPDATE*** dbo.Livros
+***SET*** Valor = Valor * 1.10
+***WHERE*** Editora = 'Beta';
+***GO***
+```
+
+<details>
+  <summary>Ver o código</summary>
+
+```text
+(2 rows affected)
+
+id          Livro                    Valor
+----------- ------------------------ ---------
+4           Pessoas Efetivas         85.80
+5           Hábitos Saudáveis        165.00
+
+(2 rows affected)
+
+Commands completed successfully.
+```
+</details>
+
+### O TOP: o LIMIT do T-SQL
+
+&emsp;&emsp;&emsp;O SQL Server não tem `LIMIT` no UPDATE — o equivalente é o `TOP`,
+combinado com `ORDER BY` em uma subquery:
+
+```sql
+-- 10% de aumento nos 2 livros mais baratos
+***UPDATE*** dbo.Livros
+***SET*** Valor = Valor * 1.10
+***WHERE*** id ***IN*** (
+    ***SELECT TOP***(2) id
+    ***FROM*** dbo.Livros
+    ***ORDER BY*** Valor ***ASC***
+);
+***GO***
+```
+
+### UPDATE com JOIN: a sintaxe invertida
+
+&emsp;&emsp;&emsp;Aqui está a diferença mais notável da aula: no T-SQL, o **`SET` vem
+antes do `FROM ... JOIN`**:
+
+```sql
+-- Aumento salarial baseado no departamento
+***UPDATE*** f
+***SET*** f.salario = f.salario * 1.10
+***FROM*** dbo.Funcionarios ***AS*** f
+***INNER JOIN*** dbo.Departamentos ***AS*** d
+    ***ON*** f.idDepartamento = d.idDepartamento
+***WHERE*** d.nome = 'TI';
+***GO***
+
+-- Produtos da categoria Laticínios
+***UPDATE*** p
+***SET*** p.PRECO = p.PRECO * 1.05
+***FROM*** loja.produto ***AS*** p
+***INNER JOIN*** loja.categoria ***AS*** c
+    ***ON*** c.IDCATEG = p.IDCATEG
+***WHERE*** c.NOMECATEG = 'Laticínios';
+***GO***
+```
+
+### CASE WHEN e ISNULL
+
+```sql
+***UPDATE*** dbo.Livros
+***SET*** Valor = ***CASE***
+    ***WHEN*** Editora = 'Atlas' ***THEN*** Valor * 1.15
+    ***WHEN*** Editora = 'Beta'  ***THEN*** Valor * 1.10
+    ***WHEN*** Editora = 'Bubba' ***THEN*** Valor * 1.05
+    ***ELSE*** Valor * 1.02
+***END***
+***WHERE*** Valor < 200;
+***GO***
+
+-- Preenche NULLs (o IFNULL do MySQL é ISNULL aqui)
+***UPDATE*** dbo.Livros
+***SET*** Editora = ***ISNULL***(Editora, 'Sem editora')
+***WHERE*** Editora ***IS NULL***;
+***GO***
+```
+
+### Transação com GO e o OUTPUT como recibo
+
+```sql
+***BEGIN TRANSACTION***;
+***GO***
+
+***UPDATE*** dbo.Livros ***SET*** Valor = 0 ***WHERE*** Editora = 'Atlas';
+***GO***
+
+***SELECT*** Livro, Valor ***FROM*** dbo.Livros ***WHERE*** Editora = 'Atlas';  -- 0.00
+***GO***
+
+***ROLLBACK***;   -- ou ***COMMIT***;
+***GO***
+```
+
+&emsp;&emsp;&emsp;E o recibo da entrega: o `OUTPUT` devolve as linhas alteradas, com o
+valor **novo** em `inserted` e o **antigo** em `deleted`:
+
+```sql
+***UPDATE*** dbo.Livros
+***SET*** Valor = Valor * 1.10
+***OUTPUT*** inserted.id, deleted.Valor ***AS*** valor_antigo, inserted.Valor ***AS*** valor_novo
+***WHERE*** Editora = 'Beta';
+***GO***
+```
+
+> **Erro clássico (Msg 8152):** "String or binary data would be truncated"
+> — o valor passa do tamanho da coluna. E o **Msg 547** quando o UPDATE
+> viola uma FOREIGN KEY.
+
+---
+
+## UPDATE no PostgreSQL
+
+### Sintaxe
+
+```sql
+-- Forma básica (padrão SQL, em snake_case)
+***UPDATE*** livros
+***SET*** valor = valor * 1.10
+***WHERE*** editora = 'beta';
+```
+
+### O UPDATE ... FROM: o JOIN daqui
+
+&emsp;&emsp;&emsp;O PostgreSQL segue o padrão SQL: o JOIN entra em uma cláusula
+**`FROM`** — mais próximo do T-SQL que do MySQL:
+
+```sql
+-- Aumento salarial baseado no departamento
+***UPDATE*** funcionarios ***AS*** f
+***SET*** salario = f.salario * 1.10
+***FROM*** departamentos ***AS*** d
+***WHERE*** f.id_departamento = d.id_departamento
+  ***AND*** d.nome = 'TI';
+```
+
+### RETURNING: o recibo nativo
+
+&emsp;&emsp;&emsp;Lembra do `OUTPUT` do SQL Server? No PostgreSQL o recibo é o
+**`RETURNING`** — devolve as linhas alteradas direto no comando:
+
+```sql
+***UPDATE*** livros
+***SET*** valor = valor * 1.10
+***WHERE*** editora = 'beta'
+***RETURNING*** id, titulo, valor;
+```
+
+<details>
+  <summary>Ver o código</summary>
+
+```text
+ id |       titulo       |  valor
+----+--------------------+----------
+  4 | pessoas efetivas   |    85.80
+  5 | habitos saudaveis  |   165.00
+(2 rows)
+
+UPDATE 2
+Time: 4.128 ms
+```
+</details>
+
+### COALESCE e CASE
+
+```sql
+-- O IFNULL do MySQL é COALESCE aqui (o padrão SQL)
+***UPDATE*** livros
+***SET*** editora = ***COALESCE***(editora, 'Sem editora')
+***WHERE*** editora ***IS NULL***;
+
+-- CASE no SET, igual aos outros
+***UPDATE*** livros
+***SET*** valor = ***CASE***
+    ***WHEN*** editora = 'atlas' ***THEN*** valor * 1.15
+    ***WHEN*** editora = 'beta'  ***THEN*** valor * 1.10
+    ***ELSE*** valor * 1.02
+***END***
+***WHERE*** valor < 200;
+```
+
+### Subquery livre: nada de erro 1093
+
+&emsp;&emsp;&emsp;Aqui o PostgreSQL é mais generoso que o MySQL: pode consultar e
+alterar a mesma tabela na mesma sentença, sem tabela derivada:
+
+```sql
+-- A média salarial do próprio departamento, sem tabela derivada
+***UPDATE*** funcionarios
+***SET*** salario = (***SELECT AVG***(salario) ***FROM*** funcionarios f2 ***WHERE*** f2.departamento = 'TI')
+***WHERE*** id_funcionario = 1;
+```
+
+### Lotes sem LIMIT
+
+&emsp;&emsp;&emsp;O UPDATE do PostgreSQL não aceita `LIMIT` nem `TOP`. O contorno
+profissional é limitar pela chave, via subquery com `ctid` (a posição
+física da linha):
+
+```sql
+-- Atualizar os 2 mais baratos, estilo PostgreSQL
+***UPDATE*** livros
+***SET*** valor = valor * 1.10
+***WHERE*** ctid ***IN*** (
+    ***SELECT*** ctid ***FROM*** livros ***ORDER BY*** valor ***ASC*** ***LIMIT*** 2
+);
+```
+
+### O lock na mesa
+
+&emsp;&emsp;&emsp;O `UPDATE` no PostgreSQL adquire lock **`ROW EXCLUSIVE`** — muito mais
+leve que o `ACCESS EXCLUSIVE` do TRUNCATE da aula passada: outras sessões
+continuam lendo e alterando **outras linhas** normalmente. Só as linhas
+afetadas ficam bloqueadas até o fim da transação.
+
+### Transacional de verdade
+
+```sql
+***BEGIN***;
+
+***UPDATE*** livros ***SET*** valor = 0 ***WHERE*** editora = 'atlas';
+
+***ROLLBACK***;  -- as etiquetas voltam ao que eram
+```
+
+## Regras e boas práticas (vale para os três)
+
+- **O WHERE é a única proteção.** Sem ele, o UPDATE altera todas as linhas
+  — é o acidente de produção mais comum e o material chama isso pelo nome.
+- **Rode o protocolo de segurança sempre:** `SELECT COUNT(*)` com a mesma
+  condição, `SELECT *` para ver, backup, transação, conferir, COMMIT.
+- **Transação antes de UPDATE grande.** Nos três SGBDs o UPDATE é DML e
+  pode ser desfeito — no MySQL só dentro de `START TRANSACTION`.
+- **Cuidado com o WHERE = NULL** — sempre falso. Use `IS NULL`.
+- **Ao atualizar com base em outra tabela:** JOIN com alias no MySQL e no
+  SQL Server; `UPDATE ... FROM` no PostgreSQL.
+- **Nomes das funções mudam:** `IFNULL` (MySQL) / `ISNULL` (T-SQL) /
+  `COALESCE` (padrão SQL — aceito nos três).
+- **Em produção, atualize em lotes** para tabelas grandes: `LIMIT` no
+  MySQL, `TOP` no SQL Server, `ctid` no PostgreSQL.
+- **Peça o recibo:** `OUTPUT` no SQL Server, `RETURNING` no PostgreSQL —
+  você vê o que foi alterado sem um segundo SELECT.
+
+## Comparativo final: a mesma reforma, três oficinas
+
+| Aspecto | MySQL | SQL Server | PostgreSQL |
+|---|---|---|---|
+| Sintaxe básica | `UPDATE t SET ... WHERE` | `UPDATE t SET ... WHERE` | `UPDATE t SET ... WHERE` |
+| Ordem das cláusulas com JOIN | `UPDATE a JOIN b SET a.c = ...` | `UPDATE f SET f.c = ... FROM a JOIN b` | `UPDATE a SET ... FROM b` |
+| Limitar N linhas | `ORDER BY ... LIMIT n` (nativo) | `TOP (n)` com subquery | `ctid IN (... LIMIT n)` |
+| COALESCE da aula | `IFNULL` | `ISNULL` | `COALESCE` |
+| Subquery na própria tabela | Proibida sem tabela derivada (erro 1093) | Livre | **Livre** |
+| Recibo da alteração | `LAST_INSERT_ID` (só p/ auto_increment) | `OUTPUT inserted/deleted` | **`RETURNING`** |
+| Transação | `START TRANSACTION` (InnoDB) | `BEGIN TRANSACTION` + `GO` | `BEGIN` |
+| Lock | Linha a linha (InnoDB) | Linha a linha + locks de página | `ROW EXCLUSIVE` |
+| Diferencia maiúsculas? | Conforme collation | Conforme collation | Sim (identificadores minúsculos) |
+| Zerado acidental: recuperação | ROLLBACK (em transação) ou backup | ROLLBACK (em transação) | ROLLBACK (em transação) |
+
+Repare: o **conceito é o mesmo nos três** — reabrir as caixas e corrigir o
+conteúdo — mas **cada oficina tem seu gibão**: o MySQL deixa você cortar o
+lote no meio (`ORDER BY + LIMIT`), mas proíbe pensar na própria mesa
+(erro 1093); o SQL Server inverte a sala (SET antes do FROM) e entrega
+recibo com o valor antigo e novo (`OUTPUT`); o PostgreSQL aceita pensar
+na própria mesa sem cerimônia e entrega o recibo mais limpo dos três
+(`RETURNING`). Saber mapear um conceito entre os três é o que distingue
+quem decora comandos de quem entende performance.
+
+## Exercícios
+
+<details><summary>No MySQL, você quer dar 10% de aumento **apenas aos 2 livros mais
+baratos**. Qual comando é o nativo?</summary>
+
+A) UPDATE Livros SET Valor = Valor * 1.10 LIMIT 2;<br>
+B) UPDATE Livros SET Valor = Valor * 1.10 ORDER BY Valor ASC LIMIT 2;<br>
+C) SELECT TOP(2) do UPDATE<br>
+D) UPDATE Livros SET Valor = Valor * 1.10 WHERE id IN (SELECT id FROM Livros ORDER BY Valor ASC LIMIT 2);<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**B** — UPDATE Livros SET Valor = Valor * 1.10 ORDER BY Valor ASC LIMIT 2; — o MySQL é o único dos três que aceita ORDER BY e LIMIT diretamente no UPDATE, e o ORDER BY define QUAIS 2 linhas serão alteradas.
+</details></details>
+
+<details><summary>No SQL Server, qual é a ordem correta das cláusulas em um UPDATE
+com JOIN?</summary>
+
+A) UPDATE ... FROM ... JOIN ... SET ...<br>
+B) UPDATE ... SET ... FROM ... JOIN ...<br>
+C) UPDATE ... JOIN ... SET ... FROM ...<br>
+D) UPDATE ... SET ... JOIN ... FROM ...<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**B** — no T-SQL, o SET vem antes do FROM: UPDATE f SET f.salario = f.salario * 1.10 FROM dbo.Funcionarios AS f INNER JOIN dbo.Departamentos AS d ON ... — a ordem visual é o inverso do MySQL, que coloca o SET depois do JOIN.
+</details></details>
+
+<details><summary>No MySQL, este comando falha com ERROR 1093:
+
+```sql
+UPDATE Funcionarios
+SET Salario = (SELECT AVG(Salario) FROM Funcionarios WHERE Departamento = 'TI');
+```
+
+Por quê, e qual a solução?</summary>
+
+A) Falta WHERE — adicionar WHERE idFuncionario = 1 resolve<br>
+B) O MySQL não permite consultar a mesma tabela do UPDATE; a solução é tabela derivada com alias<br>
+C) A função AVG não pode estar dentro de subquery<br>
+D) O erro ocorre apenas em MyISAM<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**B** — o ERROR 1093 ("You can't specify target table for update in FROM clause") impede consultar e alterar a mesma tabela. A solução é envolver a subquery em uma tabela derivada: FROM (SELECT Salario FROM Funcionarios WHERE Departamento = 'TI') AS temp. No PostgreSQL essa restrição não existe.
+</details></details>
+
+<details><summary>No PostgreSQL, você precisa atualizar um registro **e ver o valor
+novo na mesma execução do comando**. Qual recurso faz isso?</summary>
+
+A) SELECT SCOPE_IDENTITY(); após o UPDATE<br>
+B) UPDATE ... OUTPUT inserted.Valor;<br>
+C) UPDATE ... RETURNING id, valor;<br>
+D) Não é possível — só com um SELECT depois<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**C** — o RETURNING devolve as linhas atualizadas na própria execução do UPDATE. A opção B é sintaxe do SQL Server (OUTPUT), não do PostgreSQL.
+</details></details>
+
+<details><summary>Você executa UPDATE Livros SET Valor = 0; (sem WHERE) em produção,
+no MySQL, fora de transação. O que acontece?</summary>
+
+A) O servidor recusa o comando e pede o WHERE<br>
+B) Só a primeira linha é alterada<br>
+C) Todas as linhas são alteradas — e, sem transação, só o backup recupera<br>
+D) O MySQL cria automaticamente uma transação para desfazer<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**C** — sem WHERE, o UPDATE altera TODAS as linhas, e o servidor obedece sem aviso. Fora de transação não há ROLLBACK — o UPDATE é DML, transacional, mas só dentro de START TRANSACTION. É exatamente por isso que o protocolo de segurança começa com o SELECT COUNT(*) com a mesma condição.
+</details></details>
+
+---
+
+> "`UPDATE` é o operário que reabre as caixas: um comando só, muitas
+> etiquetas reescritas. Mas diferente do caminhão do INSERT, este
+> operário obedece cegamente — esqueceu o endereço, ele reforma o
+> armazém inteiro. Cada oficina tem seu gibão: o MySQL corta o lote no
+> meio com seu `ORDER BY + LIMIT` mas proíbe pensar na própria mesa; o
+> SQL Server inverte a sala — `SET` antes do `FROM` — e entrega o recibo
+> com o antes e o depois; o PostgreSQL deixa pensar na própria mesa e
+> entrega a nota mais limpa dos três. Quem domina as diferenças domina
+> os três."

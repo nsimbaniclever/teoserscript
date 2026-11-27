@@ -1,0 +1,490 @@
+---
+title: "Desmanche Controlado: DELETE no MySQL, SQL Server e PostgreSQL"
+description: "Aula sobre DELETE com WHERE nos três principais SGBDs: o protocolo de segurança antes de apagar, DELETE com LIMIT, DELETE com JOIN, o recibo do desmanche (OUTPUT/RETURNING), DELETE vs TRUNCATE e os erros que protegem seus dados."
+
+references:
+  - author: "Oracle / MySQL Documentation"
+    title: "DELETE Statement — MySQL 8.0 Reference Manual"
+    url: "https://dev.mysql.com/doc/refman/8.0/en/delete.html"
+  - author: "Microsoft Documentation"
+    title: "DELETE (Transact-SQL) — SQL Server"
+    url: "https://learn.microsoft.com/en-us/sql/t-sql/statements/delete-transact-sql"
+  - author: "PostgreSQL Documentation"
+    title: "DELETE — PostgreSQL 17 Documentation"
+    url: "https://www.postgresql.org/docs/current/sql-delete.html"
+---
+
+# <center>DELETE</center>
+
+## O Que É DELETE?
+
+&emsp;&emsp;&emsp;`DELETE` é o "D" do CRUD: ele **remove linhas existentes de uma
+tabela**. O `INSERT` da Parte 1 encheu as prateleiras com o caminhão de
+entrega; o `UPDATE` da aula passada reabriu as caixas com o operário de
+duas pranchetas. Agora chega o terceiro veículo da frota: o **caminhão de
+coleta**. Ele não altera nada — leva as caixas embora, e as prateleiras
+ficam vazias no lugar.
+
+&emsp;&emsp;&emsp;E aqui está a frase mais importante da aula: **o `WHERE` é o endereço
+da coleta**. Com `WHERE`, o caminhão busca as caixas do lote certo. Sem
+`WHERE`, ele leva **o armazém inteiro** — todas as linhas da tabela, sem
+pergunta, sem recibo, sem segunda chance. O `UPDATE` sem `WHERE` estraga
+dados; o `DELETE` sem `WHERE` **desaparece com eles**.
+
+&emsp;&emsp;&emsp;Como todo DML, o `DELETE` **é transacional nos três SGBDs** — pode ser
+desfeito com `ROLLBACK` dentro de uma transação. E, como o `UPDATE`, ele
+dispara gatilhos, acorda constraints de FOREIGN KEY e deixa rastro no log.
+Diferente do `TRUNCATE` — que não é DELETE disfarçado, como veremos na
+comparação do final.
+
+&emsp;&emsp;&emsp;Os quatro riscos do DELETE:
+
+- **Irreversível fora de transação** — COMMIT executado, dado apagado.
+- **Cascata invisível** — apagar o pai pode apagar os filhos (FK
+  CASCADE) ou simplesmente falhar (FK RESTRICT).
+- **WHERE esquecido** — o acidente de produção clássico.
+- **Lote gigante de uma vez** — trava a tabela e infla o log.
+
+## O Protocolo de Segurança (o mesmo do UPDATE, agora obrigatório)
+
+&emsp;&emsp;&emsp;O protocolo que a aula de `UPDATE` ensinou vale dobrado aqui — no
+DELETE não existe "atualizei errado e corrijo depois":
+
+```sql
+-- PASSO 1: quantas linhas vão sair?
+***SELECT COUNT***(*) ***AS*** vou_apagar
+***FROM*** Livros
+***WHERE*** Editora = 'Atlas';
+
+-- PASSO 2: ver exatamente quais linhas são
+***SELECT*** Livro, Autor, Editora ***FROM*** Livros
+***WHERE*** Editora = 'Atlas';
+
+-- PASSO 3: backup do lote
+***CREATE TABLE*** Livros_removidos ***AS***
+***SELECT*** * ***FROM*** Livros ***WHERE*** Editora = 'Atlas';
+
+-- PASSO 4: transação em volta do DELETE
+***START TRANSACTION***;
+
+***DELETE FROM*** Livros ***WHERE*** Editora = 'Atlas';
+
+-- PASSO 5: conferir dentro da transação
+***SELECT*** ***COUNT***(*) ***AS*** restantes ***FROM*** Livros ***WHERE*** Editora = 'Atlas';
+
+-- PASSO 6: COMMIT confirma; ROLLBACK desfaz
+***COMMIT***;   -- ou ***ROLLBACK***;
+```
+
+<details>
+  <summary>Ver o código</summary>
+
+```text
+mysql> SELECT COUNT(*) AS vou_apagar FROM Livros WHERE Editora = 'Atlas';
++------------+
+| vou_apagar |
++------------+
+|          2 |
++------------+
+1 row in set (0.00 sec)
+
+mysql> DELETE FROM Livros WHERE Editora = 'Atlas';
+Query OK, 2 rows affected (0.01 sec)
+```
+</details>
+
+## DELETE no MySQL
+
+### Sintaxe
+
+```sql
+-- DELETE de linhas que casam com a condição
+***DELETE FROM*** Livros
+***WHERE*** Editora = 'Atlas';
+
+-- DELETE de uma linha específica
+***DELETE FROM*** Livros
+***WHERE*** Livro = 'Cavaleiro';
+
+-- DELETE com várias condições
+***DELETE FROM*** Livros
+***WHERE*** Valor > 100 ***AND*** Ano < 2015;
+```
+
+&emsp;&emsp;&emsp;**Sem WHERE, o MySQL apaga TODAS as linhas** — e diferente do
+`TRUNCATE`, o `DELETE FROM tabela` sem condição ainda é DML: dispara
+gatilhos linha a linha e pode ser desfeito em transação. Mas continua
+sendo o acidente mais caro da profissão.
+
+### ORDER BY + LIMIT: apagar em lotes
+
+&emsp;&emsp;&emsp;O mesmo recurso exclusivo do MySQL que o UPDATE tem, o DELETE também:
+
+```sql
+-- Apagar os 2 livros mais baratos
+***DELETE FROM*** Livros
+***ORDER BY*** Valor ***ASC***
+***LIMIT*** 2;
+```
+
+<details>
+  <summary>Ver o código</summary>
+
+```text
+mysql> DELETE FROM Livros ORDER BY Valor ASC LIMIT 2;
+Query OK, 2 rows affected (0.01 sec)
+
+mysql> SELECT Livro, Valor FROM Livros ORDER BY Valor ASC LIMIT 5;
++------------------+--------+
+| Livro            | Valor  |
++------------------+--------+
+| O Poder da Mente | 56.00  |
+| ...              | ...    |
++------------------+--------+
+```
+</details>
+
+&emsp;&emsp;&emsp;O `ORDER BY` define **quais** N linhas saem; o `LIMIT` define **quantas**.
+Sem `ORDER BY`, a escolha fica indefinida. Em tabelas grandes, `LIMIT` em
+lotes evita travar tudo de uma vez.
+
+### DELETE com JOIN
+
+&emsp;&emsp;&emsp;O MySQL é o único dos três que apaga de **duas tabelas num comando só**:
+
+```sql
+-- Apagar pedidos cujo cliente foi removido (órfãos)
+***DELETE*** p
+***FROM*** Pedidos ***AS*** p
+***LEFT JOIN*** Clientes ***AS*** c ***ON*** p.id_cliente = c.id
+***WHERE*** c.id ***IS NULL***;
+```
+
+&emsp;&emsp;&emsp;A sintaxe inverte o UPDATE JOIN: aqui o **alvo vem logo após o DELETE**
+(`DELETE p`), e o `FROM ... JOIN` lista as tabelas de apoio. Para apagar
+das duas de uma vez, liste os aliases: `DELETE p, c FROM ...`.
+
+### A FK resiste: ERROR 1451 e o TRUNCATE travado
+
+&emsp;&emsp;&emsp;Tentar apagar um pai com filhos (sem CASCADE) falha — e a falha é
+proteção, não defeito:
+
+```sql
+-- Clientes.id é pai de Pedidos.id_cliente (sem ON DELETE CASCADE)
+***DELETE FROM*** Clientes ***WHERE*** id = 1;
+-- ERROR 1451: Cannot delete or update a parent row:
+-- a foreign key constraint fails (`livraria`.`Pedidos`...)
+```
+
+&emsp;&emsp;&emsp;E o `TRUNCATE TABLE` — que seria o atalho para esvaziar a tabela —
+**nem roda** se existir FK apontando para ela:
+
+```sql
+***TRUNCATE TABLE*** Clientes;
+-- ERROR 1701: Cannot truncate a table referenced in a
+-- foreign key constraint
+```
+
+### DELETE vs TRUNCATE no MySQL
+
+| Aspecto | DELETE | TRUNCATE TABLE |
+|---|---|---|
+| Clasificação | DML | DDL |
+| WHERE | ✅ Apaga só o que casa | ❌ Apaga tudo, sempre |
+| Transação (InnoDB) | ✅ ROLLBACK possível | ❌ COMMIT implícito |
+| AUTO_INCREMENT | Mantém o contador | **Reseta para 1** |
+| FOREIGN KEY | Verifica linha a linha (1451) | Bloqueia (1701) |
+| Gatilhos | ✅ Dispara | ❌ Não dispara |
+| Velocidade | Linha a linha (log por linha) | Rápido (desaloca páginas) |
+
+> **Regra de bolso:** `TRUNCATE` para esvaziar tabela de teste; `DELETE
+> WHERE` para qualquer coisa que precise de critério, gatilho ou volta.
+
+## DELETE no SQL Server
+
+### O protocolo de 3 passos do material
+
+&emsp;&emsp;&emsp;O SQL Server herda o ritual das aulas anteriores: descobrir, provar,
+remover.
+
+```sql
+-- A. Ver o que vai sair
+***SELECT*** * ***FROM*** dbo.Produto ***WHERE*** Estoque = 0;
+***GO***
+
+-- B. Contar (o DELETE devolve a contagem — compare depois)
+***SELECT*** ***COUNT***(*) ***AS*** alvo ***FROM*** dbo.Produto ***WHERE*** Estoque = 0;
+***GO***
+
+-- C. Backup + transação + DELETE
+***SELECT*** * ***INTO*** dbo.Produto_removidos ***FROM*** dbo.Produto ***WHERE*** Estoque = 0;
+***GO***
+***BEGIN TRANSACTION***;
+***DELETE FROM*** dbo.Produto ***WHERE*** Estoque = 0;
+***GO***
+-- Conferiu? COMMIT. Desconfiou? ROLLBACK.
+```
+
+### TOP: apagar amostras
+
+&emsp;&emsp;&emsp;O `TOP (n)` do SQL Server é o primo do `LIMIT` — com a pegadinha de
+sempre: para escolher **quais** N linhas, precisa de subquery com ORDER BY:
+
+```sql
+-- Apagar os 10 pedidos mais antigos
+***DELETE FROM*** dbo.Pedido
+***WHERE*** Id ***IN*** (
+    ***SELECT TOP*** (10) Id
+    ***FROM*** dbo.Pedido
+    ***ORDER BY*** DataPedido ***ASC***
+);
+```
+
+### DELETE com JOIN: o FROM que vem depois
+
+&emsp;&emsp;&emsp;A mesma sintaxe invertida do UPDATE JOIN da aula passada — aqui o
+`FROM` adicional lista as tabelas de apoio:
+
+```sql
+-- Apagar produtos sem nenhuma venda
+***DELETE*** p
+***FROM*** dbo.Produto ***AS*** p
+***LEFT JOIN*** dbo.Venda ***AS*** v ***ON*** v.IdProduto = p.Id
+***WHERE*** v.Id ***IS NULL***;
+```
+
+### OUTPUT: o recibo do desmanche
+
+&emsp;&emsp;&emsp;No DELETE, a tabela virtual **DELETED** mostra o que estava lá **antes**
+de sumir — o `OUTPUT` devolve o inventário dos caixas que o caminhão levou:
+
+```sql
+***DELETE FROM*** dbo.Produto
+***OUTPUT*** deleted.Id, deleted.Nome, deleted.Preco
+***WHERE*** Estoque = 0;
+```
+
+<details>
+  <summary>Ver o código</summary>
+
+```text
+Id          Nome                      Preco
+----------- ------------------------- ---------------------
+3           Produto C                 15.00
+5           Produto E                 42.90
+
+(2 rows affected)
+```
+</details>
+
+### Msg 547: a FK resiste
+
+&emsp;&emsp;&emsp;O mesmo padrão do MySQL com outro código: **Msg 547** — "The DELETE
+statement conflicted with the REFERENCE constraint". Apagar o pai com
+filhos ativos falha; a FK é a última linha de defesa.
+
+### DELETE vs TRUNCATE no SQL Server
+
+| Aspecto | DELETE | TRUNCATE TABLE |
+|---|---|---|
+| WHERE | ✅ | ❌ |
+| Transação | ✅ | ✅ (mas sem WHERE) |
+| IDENTITY | Mantém o contador | **Reseta** |
+| FOREIGN KEY | Msg 547 se houver filhos | **Falha se houver qualquer FK** |
+| Gatilhos | ✅ | ❌ |
+| Permissão | DELETE na tabela | ALTER na tabela (mais poder, mais risco) |
+
+## DELETE no PostgreSQL
+
+### Sintaxe e o USING (o JOIN daqui)
+
+&emsp;&emsp;&emsp;O PostgreSQL não usa `FROM ... JOIN` como os outros: usa a cláusula
+**`USING`** para trazer tabelas de apoio ao critério:
+
+```sql
+-- Apagar produtos sem nenhuma venda
+***DELETE FROM*** produtos ***AS*** p
+***USING*** vendas ***AS*** v
+***WHERE*** p.id = v.produto_id;   -- o USING casa; o WHERE decide
+
+-- Órfãos: com NOT EXISTS (o padrão preferido daqui)
+***DELETE FROM*** pedidos ***AS*** p
+***WHERE NOT EXISTS*** (
+    ***SELECT*** 1 ***FROM*** clientes c ***WHERE*** c.id = p.cliente_id
+);
+
+-- RETURNING: o recibo nativo — quem saiu, na hora
+***DELETE FROM*** livros
+***WHERE*** valor > 100
+***RETURNING*** id, titulo, valor;
+```
+
+<details>
+  <summary>Ver o código</summary>
+
+```text
+ id |       titulo        | valor
+----+---------------------+--------
+  8 | Copas Inesquecíveis | 130.00
+(1 row)
+
+DELETE 1
+Time: 2.917 ms
+```
+</details>
+
+&emsp;&emsp;&emsp;O `RETURNING` é o mesmo recurso do INSERT e do UPDATE: **o recibo vem
+grátis, na própria execução**. E o `Time:` do psql mostra o custo real de
+cada remoção.
+
+### TRUNCATE ... RESTART IDENTITY CASCADE
+
+&emsp;&emsp;&emsp;O PostgreSQL tem o TRUNCATE mais honesto dos três: ele assume o risco
+na cara —
+
+```sql
+***TRUNCATE TABLE*** clientes
+***RESTART IDENTITY CASCADE***;
+```
+
+&emsp;&emsp;&emsp;`RESTART IDENTITY` reseta as sequences (como o TRUNCATE do MySQL);
+`CASCADE` derruba **automaticamente** as tabelas filhas que referenciam —
+o contrário do MySQL, que **trava** (1701), e do SQL Server, que **falha**
+(Msg 4712). Aqui o CASCADE é a arma: use com consciência de que os filhos
+também vão embora.
+
+### MVCC: apagar não é apagar
+
+&emsp;&emsp;&emsp;Detalhe fino do PostgreSQL: o `DELETE` marca as linhas como **mortas** —
+o espaço só é reaproveitado depois do `VACUUM`. Por isso, em tabelas com
+milhões de remoções, o índice parece inflar: não é bug, é o mecanismo de
+controle de concorrência (MVCC) trabalhando.
+
+## Regras e boas práticas (vale para os três)
+
+- **O protocolo de segurança é inegociável:** `SELECT COUNT(*)` → `SELECT
+  *` → backup → transação → DELETE → conferir → COMMIT/ROLLBACK.
+- **Nunca DELETE sem WHERE** — exceto quando o esvaziamento total é
+  deliberado; nesse caso, TRUNCATE é a escolha honesta (e mais rápida).
+- **Em lote, sempre transação** — o DELETE é transacional nos três; use
+  esse poder para ensaiar.
+- **Backup antes do lote grande** — `CREATE TABLE ... AS SELECT`
+  (MySQL), `SELECT INTO` (SQL Server) ou `CREATE TABLE (LIKE ...)` +
+  `INSERT ... SELECT` (PostgreSQL).
+- **Delete em lotes com LIMIT/TOP** em tabelas grandes — o log e os locks
+  agradecem.
+- **Confie no erro da FK** — 1451/1701 (MySQL), 547/4712 (SQL Server),
+  23503 (PostgreSQL): eles estão protegendo a integridade referencial.
+- **Guardem o recibo:** `OUTPUT deleted.*` (SQL Server) ou `RETURNING *`
+  (PostgreSQL) — um DELETE sem recibo é remoção sem testemunha.
+- **Cuidado com CASCADE:** apagar o pai pode apagar filhos (ou a tabela
+  inteira, no CASCADE do TRUNCATE do PostgreSQL). Saiba a regra da FK
+  antes de apertar o gatilho.
+
+## Comparativo final: o mesmo caminhão, três rotas de coleta
+
+| Aspecto | MySQL | SQL Server | PostgreSQL |
+|---|---|---|---|
+| Apagar só o que casa | ✅ `WHERE` | ✅ `WHERE` | ✅ `WHERE` |
+| Lote limitado | `ORDER BY + LIMIT` (exclusivo) | `TOP (n)` + subquery | `ctid` em subquery |
+| Apagar com JOIN | `DELETE a FROM a JOIN b` (multi-table) | `DELETE a FROM a JOIN b` | `DELETE ... USING` |
+| Órfãos | `LEFT JOIN ... IS NULL` | `LEFT JOIN ... IS NULL` | `NOT EXISTS` |
+| Recibo do DELETE | ❌ (feedback só de contagem) | `OUTPUT deleted.*` | **`RETURNING`** |
+| Transacional | ✅ (InnoDB) | ✅ | ✅ (MVCC) |
+| FK bloqueia o pai | 1451 | 547 | 23503 |
+| TRUNCATE com FK | Trava (1701) | Falha (4712) | **CASCADE opcional** |
+| TRUNCATE reseta contador | ✅ | ✅ | ✅ com `RESTART IDENTITY` |
+| Gatilhos no TRUNCATE | ❌ | ❌ | ❌ (trigger de TRUNCATE à parte) |
+
+Repare no padrão das três aulas da frota: o **caminhão é o mesmo** —
+coleta com endereço no `WHERE` — mas **cada doca tem sua burocracia**. O
+MySQL mantém seu hábito de doméstico organizado: LIMIT, ORDER BY e a
+capacidade única de apagar de duas tabelas num comando. O SQL Server
+continua burocrático e documentado: o OUTPUT entrega o inventário completo
+do desmanche. E o PostgreSQL segue o seu jeito elegante: o `RETURNING` é o
+recibo nativo — e o TRUNCATE, honesto até no perigo, pede o CASCADE na
+cara quando pretende arrastar os filhos junto. **Quem domina as diferenças
+domina os três.**
+
+## Exercícios
+
+<details><summary>No MySQL, você quer apagar **os 3 livros mais caros** da tabela Livros.
+Qual comando faz isso de forma correta?</summary>
+
+A) DELETE FROM Livros LIMIT 3;<br>
+B) DELETE FROM Livros WHERE Valor > 100;<br>
+C) DELETE FROM Livros ORDER BY Valor DESC LIMIT 3;<br>
+D) DELETE TOP (3) FROM Livros;<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**C** — o DELETE do MySQL aceita ORDER BY + LIMIT: o ORDER BY Valor DESC ordena do mais caro para o mais barato e o LIMIT 3 apaga os três primeiros. A opção A apaga 3 linhas indefinidas, a B apaga um critério (pode ser mais ou menos de 3) e a D é sintaxe do SQL Server.
+</details></details>
+
+<details><summary>No SQL Server, qual comando devolve o **inventário das linhas
+removidas** na própria execução do DELETE?</summary>
+
+A) SELECT SCOPE_IDENTITY();<br>
+B) DELETE ... OUTPUT deleted.*;<br>
+C) DELETE ... RETURNING *;<br>
+D) OUTPUT INSERTED.*;<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**B** — no DELETE, a tabela virtual DELETED contém o estado anterior das linhas, e o OUTPUT deleted.* devolve o inventário completo. A opção C é sintaxe do PostgreSQL, e a D não existe: no DELETE só existe DELETED (INSERTED é do INSERT/UPDATE).
+</details></details>
+
+<details><summary>No SQL Server, um DELETE dispara **Msg 547**. O que aconteceu?</summary>
+
+A) A coluna apontada não existe<br>
+B) O DELETE violou uma FOREIGN KEY — há linhas filhas referenciando o pai<br>
+C) A tabela está vazia<br>
+D) Falta o WHERE no comando<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**B** — a Msg 547 é o conflito de REFERENCE constraint: o DELETE tentou remover um pai que ainda tem filhos (ex.: apagar um Cliente com Pedidos ativos). A FK está protegendo a integridade referencial — resolva removendo/atualizando os filhos primeiro, ou avaliando um ON DELETE CASCADE na FK.
+</details></details>
+
+<details><summary>No PostgreSQL, você quer apagar todos os pedidos cujo cliente
+**não existe mais**. Qual padrão é o preferido daqui?</summary>
+
+A) DELETE FROM pedidos USING pedidos;<br>
+B) DELETE FROM pedidos WHERE cliente_id NOT IN (SELECT id FROM clientes);<br>
+C) DELETE FROM pedidos p WHERE NOT EXISTS (SELECT 1 FROM clientes c WHERE c.id = p.cliente_id);<br>
+D) DELETE FROM pedidos LEFT JOIN clientes;<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**C** — o padrão NOT EXISTS é o preferido: é seguro com NULL (diferente do NOT IN da opção B, que retorna vazio se houver NULL na lista) e não precisa de USING porque só remove da tabela alvo. A opção D não é sintaxe válida no DELETE do PostgreSQL.
+</details></details>
+
+<details><summary>No PostgreSQL, qual comando esvazia a tabela clientes **e**
+reinicia o contador das sequences?</summary>
+
+A) DELETE FROM clientes RESTART;<br>
+B) TRUNCATE TABLE clientes RESTART IDENTITY;<br>
+C) DROP TABLE clientes;<br>
+D) TRUNCATE clientes CASCADE;<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**B** — TRUNCATE TABLE clientes RESTART IDENTITY esvazia a tabela e zera as sequences (o próximo id volta para 1). A opção D reseta o contador? Não: CASCADE arrasta as tabelas filhas junto — perigoso. A C apaga a estrutura inteira, muito além do pedido.
+</details></details>
+
+---
+
+> "`DELETE` é o caminhão de coleta da frota: o INSERT entregou, o UPDATE
+> reabriu — e agora o WHERE vira o endereço de retirada, linha a linha. O
+> caminhão é o mesmo nos três SGBDs, mas cada doca tem sua regra de
+> desmanche: o MySQL deixa limitar o lote e apagar de duas prateleiras de
+> uma vez; o SQL Server entrega o inventário do desmanche no OUTPUT; e o
+> PostgreSQL devolve o recibo no RETURNING — e pergunta, na cara, se o
+> CASCADE pode arrastar os filhos. Apagar com endereço é manutenção; apagar
+> sem WHERE é demolição. E demolição de armazém alheio não se desfaz com
+> pedido de desculpas."

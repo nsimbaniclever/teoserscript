@@ -1,0 +1,296 @@
+---
+title: "PIVOT e UNPIVOT — Girar a estante"
+subtitle: "A estante deitada levanta — e as categorias viram colunas"
+tags: [MySQL, SQL Server, PostgreSQL, SQL, PIVOT, UNPIVOT, Relatórios]
+refs:
+  - https://dev.mysql.com/doc/refman/8.0/en/aggregate-functions.html
+  - https://learn.microsoft.com/en-us/sql/t-sql/queries/from-using-pivot-and-unpivot
+  - https://www.postgresql.org/docs/current/tablefunc.html
+---
+
+# <center>PIVOT e UNPIVOT</center>
+
+&emsp;&emsp;&emsp;O armazém guarda no **formato longo** — uma linha por fato: cada venda com sua categoria, seu mês, seu valor. É o formato da entrada, o mais fácil de gravar e o mais difícil de ler. O relatório pede o **formato largo**: uma linha por mês, uma coluna por categoria, o total em cada cruzamento.
+
+&emsp;&emsp;&emsp;Girar a estante resolve: o `***PIVOT***` **levanta** a estante deitada — os valores de uma coluna viram cabeçalho de coluna. O `***UNPIVOT***` **deita** a estante de pé — as colunas voltam a ser linhas. E aqui o capítulo ganha uma distinção de doca: o operador `***PIVOT***` é **nativo só do SQL Server** — as outras duas giram a estante com as ferramentas que já temos.
+
+| Operação | O que faz | Metáfora |
+|---|---|---|
+| `***PIVOT***` | valores de uma coluna **viram colunas** | levantar a estante deitada |
+| `***UNPIVOT***` | colunas **viram linhas** | deitar a estante de pé |
+| Formato longo | uma linha por fato | a estante como o caminhão entregou |
+| Formato largo | uma linha por grupo | a estante como o relatório pede |
+
+&emsp;&emsp;&emsp;O projeto do plano entra direto: o **relatório de vendas por categoria e mês** — o cruzamento que todo armazém imprime.
+
+***
+
+## SQL Server
+
+&emsp;&emsp;&emsp;A doca burocrática tem o operador nativo — e a regra mais rígida das três: as colunas do giro precisam ser **listadas literalmente**.
+
+### Exemplo 1: o PIVOT — o relatório do projeto
+
+```sql
+***SELECT*** mes,
+       ***COALESCE***([Livros], 0) ***AS*** Livros,
+       ***COALESCE***([Canetas], 0) ***AS*** Canetas,
+       ***COALESCE***([Cadernos], 0) ***AS*** Cadernos
+***FROM*** (
+    ***SELECT*** Categoria,
+           ***MONTH***(DataVenda) ***AS*** mes,
+           Valor
+    ***FROM*** dbo.Vendas
+) ***AS*** src
+***PIVOT*** (
+    ***SUM***(Valor) ***FOR*** Categoria ***IN*** ([Livros], [Canetas], [Cadernos])
+) ***AS*** pvt;
+```
+
+<details>
+<summary>📋 Saída simulada (SSMS)</summary>
+
+```text
+mes  Livros   Canetas  Cadernos
+---- -------- -------- ---------
+   1  420.00   150.00    220.00
+   2  380.00       0     180.00
+   3  510.00    95.00        0
+
+(3 rows affected)
+
+O formato longo (uma linha por venda) virou largo:
+uma linha por mês, uma coluna por categoria. Os meses
+sem venda da categoria saem NULL — o COALESCE cobre
+com zero antes de entregar ao relatório.
+```
+
+</details>
+
+&emsp;&emsp;&emsp;**O que a aula ensinou para o SQL Server:** o `***PIVOT***` exige três peças — a **fonte** (a subquery com alias, que só pode trazer as colunas necessárias), o **agregado** (`***SUM***(Valor)`) e o **FOR** com a lista literal das colunas novas. A lista é **estática**: categoria nova no estoque não aparece no relatório sem editar o comando — o giro dinâmico é SQL dinâmico (outra aula).
+
+### Exemplo 2: o UNPIVOT — o reverso
+
+```sql
+***SELECT*** mes, categoria, valor
+***FROM*** (
+    ***SELECT*** mes, [Livros], [Canetas], [Cadernos]
+    ***FROM*** dbo.RelatorioMensal
+) ***AS*** src
+***UNPIVOT*** (
+    valor ***FOR*** categoria ***IN*** ([Livros], [Canetas], [Cadernos])
+) ***AS*** unp
+***WHERE*** valor ***IS NOT NULL***;
+```
+
+&emsp;&emsp;&emsp;**O que a aula ensinou para o SQL Server:** o `***UNPIVOT***` é a volta ao formato longo — e **descarta** as células `***NULL***` por padrão (o `WHERE` explícito documenta, não muda). Quem recebe planilha larga e precisa gravar no armazém deita a estante.
+
+***
+
+## MySQL
+
+&emsp;&emsp;&emsp;A doca caseira não tem operador `***PIVOT***` — mas tem a régua da aula do CASE: a tabela dinâmica caseira, que é o próprio giro escrito à mão.
+
+### Exemplo 3: o giro caseiro — SUM(CASE)
+
+```sql
+***SELECT***
+    ***MONTH***(DataVenda) ***AS*** mes,
+    ***SUM***(***CASE WHEN*** Categoria = 'Livros'   ***THEN*** Valor ***END***) ***AS*** Livros,
+    ***SUM***(***CASE WHEN*** Categoria = 'Canetas'  ***THEN*** Valor ***END***) ***AS*** Canetas,
+    ***SUM***(***CASE WHEN*** Categoria = 'Cadernos' ***THEN*** Valor ***END***) ***AS*** Cadernos
+***FROM*** Vendas
+***GROUP BY*** ***MONTH***(DataVenda)
+***ORDER BY*** mes;
+```
+
+<details>
+<summary>📋 Saída simulada (mysql CLI)</summary>
+
+```text
++------+---------+---------+----------+
+| mes  | Livros  | Canetas | Cadernos |
++------+---------+---------+----------+
+|    1 |  420.00 |  150.00 |   220.00 |
+|    2 |  380.00 |    NULL |   180.00 |
+|    3 |  510.00 |   95.00 |     NULL |
++------+---------+---------+----------+
+3 rows in set (0.00 sec)
+
+O ELSE omitido deixa NULL — e o SUM ignora NULL:
+a célula vazia representa a verdade (nenhuma venda),
+não um zero disfarçado. Para o relatório que pede
+0, o IFNULL/COALESCE cobre por fora.
+```
+
+</details>
+
+&emsp;&emsp;&emsp;**O que a aula ensinou para o MySQL:** o `***SUM***(***CASE***...)` é o padrão universal — e tem a vantagem sutil sobre o operador: cada coluna declara **sua própria régua**, então categoria extra não quebra o comando, só não aparece. Para o giro dinâmico, o SQL dinâmico (prepared statement que monta as colunas) é a rota.
+
+### Exemplo 4: o reverso caseiro — UNION ALL
+
+```sql
+***SELECT*** mes, 'Livros' ***AS*** categoria, Livros ***AS*** valor
+***FROM*** RelatorioMensal ***WHERE*** Livros ***IS NOT NULL***
+***UNION ALL***
+***SELECT*** mes, 'Canetas', Canetas
+***FROM*** RelatorioMensal ***WHERE*** Canetas ***IS NOT NULL***
+***UNION ALL***
+***SELECT*** mes, 'Cadernos', Cadernos
+***FROM*** RelatorioMensal ***WHERE*** Cadernos ***IS NOT NULL***;
+```
+
+&emsp;&emsp;&emsp;**O que a aula ensinou para o MySQL:** deitar a estante é **empilhar as colunas**: cada coluna vira uma cópia da tabela com a etiqueta fixa. O `***WHERE IS NOT NULL***` reproduz o descarte do UNPIVOT burocrático.
+
+***
+
+## PostgreSQL
+
+&emsp;&emsp;&emsp;A doca elegante também não tem o operador — mas tem o tempero mais limpo do giro: o `***FILTER***`, e a extensão `***crosstab***` para o giro pesado.
+
+### Exemplo 5: o FILTER — o tempero elegante
+
+```sql
+***SELECT***
+    ***EXTRACT***(***MONTH*** ***FROM*** data_venda) ***AS*** mes,
+    ***SUM***(valor) ***FILTER*** (***WHERE*** categoria = 'Livros')   ***AS*** livros,
+    ***SUM***(valor) ***FILTER*** (***WHERE*** categoria = 'Canetas')  ***AS*** canetas,
+    ***SUM***(valor) ***FILTER*** (***WHERE*** categoria = 'Cadernos') ***AS*** cadernos
+***FROM*** vendas
+***GROUP BY*** mes
+***ORDER BY*** mes;
+```
+
+<details>
+<summary>📋 Saída simulada (psql)</summary>
+
+```text
+ mes | livros  | canetas | cadernos
+-----+---------+---------+----------
+   1 |  420.00 |  150.00 |   220.00
+   2 |  380.00 |         |   180.00
+   3 |  510.00 |   95.00 |
+(3 rows)
+
+O FILTER (WHERE ...) é o SUM(CASE) com gramática
+nativa: a régua mora fora do agregado, o CASE não
+aparece. A célula vazia sai NULL — mesma verdade
+do giro caseiro.
+```
+
+</details>
+
+### Exemplo 6: o crosstab — a extensão do giro pesado
+
+```sql
+-- A extensão (uma vez, por banco)
+***CREATE EXTENSION IF NOT EXISTS*** tablefunc;
+
+-- O giro com fonte e categorias declaradas
+***SELECT*** * ***FROM*** crosstab(
+    'SELECT EXTRACT(MONTH FROM data_venda)::int AS mes,
+            categoria, valor
+     FROM vendas
+     ORDER BY 1, 2',
+    'SELECT DISTINCT categoria FROM vendas ORDER BY 1'
+) ***AS*** ct(mes ***int***, "Livros" ***numeric***,
+          "Canetas" ***numeric***, "Cadernos" ***numeric***);
+```
+
+&emsp;&emsp;&emsp;**O que a aula ensinou para o PostgreSQL:** o `***crosstab***` faz o giro de verdade — e a regra de ouro é o `***ORDER BY 1, 2***` na fonte: sem a ordem declarada, as linhas chegam fora de sequência e **os valores trocam de coluna** — o bug silencioso do giro pesado. E o reverso idiomático: a doca já guarda no formato longo — deitar a estante só é preciso quando alguém entrega a planilha larga; então, `***UNION ALL***` (portável) ou `***unnest***` com `***LATERAL***` (o tempero).
+
+***
+
+## Boas práticas do giro
+
+1. **Longo no armazém, largo no relatório** — grave no formato longo (o natural do INSERT); gire só na consulta. Guardar no formato largo congela o número de colunas — categoria nova exige ALTER TABLE, que é remodelagem.
+2. **A lista de colunas é literal** — no `***PIVOT***` burocrático e no SUM(CASE): categoria nova não aparece sozinha. O giro dinâmico é SQL dinâmico ou `***crosstab***` — outro nível de complexidade, outro lugar no curso.
+3. **A célula vazia é NULL, não zero** — o SUM ignora NULL e o giro preserva a verdade; o `***COALESCE***` cobre com zero **por fora**, na camada de exibição. Zero disfarçado esconde "não houve venda" atrás de "houve venda de 0,00".
+4. **O UNPIVOT descarta NULL** — o reverso perde as células vazias; se o vazio é informação, o descarte precisa de coluna marcadora.
+5. **O SUM(CASE) e o FILTER viajam melhor que o operador** — o operador `***PIVOT***` é exclusivo da doca burocrática; o giro caseiro roda nos três. Prefira a forma portável a menos que o projeto esteja ancorado na doca.
+6. **No crosstab, a fonte ordena — sempre** — `***ORDER BY 1, 2***` na consulta-fonte: sem ela, o giro troca valores de coluna silenciosamente. É a pegadinha-mor da extensão.
+
+## Comparativo dos três
+
+| Aspecto | MySQL | SQL Server | PostgreSQL |
+|---------|---------|---------|---------|
+| Operador `***PIVOT***` nativo | **não** | **sim** — o único das três | **não** |
+| Giro caseiro | `***SUM***(***CASE***)` | `***SUM***(***CASE***)` | `***SUM***(***CASE***)` ou `***FILTER***` |
+| Tempero do giro | `***IFNULL***(..., 0)` | `***COALESCE***(..., 0)` | `***FILTER*** (WHERE ...)` |
+| Giro pesado (dinâmico) | SQL dinâmico (prepared stmt) | SQL dinâmico (`***PIVOT***` dinâmico) | `***crosstab***` (extensão tablefunc) |
+| Operador `***UNPIVOT***` nativo | **não** — `***UNION ALL***` | **sim** | **não** — `***UNION ALL***` ou `***unnest***` |
+| Célula vazia sai | `***NULL***` | `***NULL***` (COALESCE cobre) | `***NULL***` |
+| Pegadinha-mor | ELSE omitido = NULL | lista literal de colunas | `***ORDER BY 1, 2***` na fonte do crosstab |
+
+&emsp;&emsp;&emsp;A linha que fecha a aula: **o giro é uma operação de exibição, não de gravação** — o armazém guarda deitado e o relatório lê de pé. O operador `***PIVOT***` é o tempero da doca burocrática; o giro caseiro (`***SUM***(***CASE***)` e o `***FILTER***`) roda nos três e é o padrão portável; o giro pesado pede SQL dinâmico ou a extensão elegante. E o reverso existe por uma razão só: **alguém entregou a planilha de pé** — e o armazém grava deitado.
+
+## Exercícios
+
+<details><summary>Em qual doca o operador <code>PIVOT</code> é sintaxe NATIVA?</summary>
+
+A) MySQL<br>
+B) SQL Server<br>
+C) PostgreSQL<br>
+D) Nas três — é padrão SQL<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**B** — o `***PIVOT***` é operador da doca burocrática (e do Oracle — fora do curso). MySQL e PostgreSQL giram com `***SUM***(***CASE***)`/`***FILTER***` ou SQL dinâmico/crosstab. A opção D é a pegadinha: "parece padrão SQL, mas não é" — o giro caseiro é o que viaja nos três.
+</details></details>
+
+<details><summary>No MySQL, o relatório por categoria e mês sai como? </summary>
+
+A) <code>PIVOT (SUM(Valor) FOR Categoria IN (...))</code><br>
+B) <code>SUM(CASE WHEN Categoria = 'Livros' THEN Valor END) AS Livros</code> no GROUP BY do mês<br>
+C) <code>GROUP BY Categoria, MONTH(DataVenda)</code> — o mesmo formato largo<br>
+D) <code>TRANSFORM SUM(Valor) ...</code><br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**B** — o giro caseiro: a régua do CASE dentro do agregado, uma coluna por categoria. A opção A é sintaxe da doca burocrática (não existe no MySQL); a C devolve o formato **longo** — uma linha por categoria **e** mês, não o cruzamento; a D é dialeto de outro banco, fora do curso.
+</details></details>
+
+<details><summary>No PIVOT, um mês sem vendas de Cadernos aparece como o quê na coluna?</summary>
+
+A) 0 — o agregado devolve zero<br>
+B) NULL — e o COALESCE cobre com zero por fora<br>
+C) Erro — o PIVOT recusa grupo vazio<br>
+D) O valor do mês anterior<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**B** — sem venda, o agregado não tem o que somar: a célula sai `***NULL***`. O `***COALESCE***` cobre com zero **na camada de exibição** — e é por fora que a prática-mor pede: dentro, o NULL representa a verdade ("não houve venda"); o zero disfarçado esconde informação.
+</details></details>
+
+<details><summary>Um UNPIVOT recebe uma tabela com células NULL em [Canetas]. O que acontece com essas linhas?</summary>
+
+A) Saem com valor NULL no formato longo<br>
+B) Saem com valor 0<br>
+C) São descartadas — o UNPIVOT não devolve células NULL<br>
+D) Erro — o UNPIVOT recusa NULL<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**C** — o `***UNPIVOT***` **descarta** as células NULL: deitar a estante remove as gavetas vazias. É o comportamento padrão do operador burocrático — e o `***WHERE valor IS NOT NULL***` explícito só documenta (não muda). Se o vazio é informação, o UNPIVOT não é a ferramenta — ou a coluna marcadora entra antes do giro.
+</details></details>
+
+<details><summary>Na doca PostgreSQL, o crosstab devolveu os valores TROCADOS de coluna — livros na coluna de canetas. A causa mais provável:</summary>
+
+A) A extensão tablefunc não foi criada<br>
+B) Faltou o ORDER BY 1, 2 na consulta-fonte<br>
+C) O crosstab não aceita mais de 3 colunas<br>
+D) Faltou o COALESCE nas colunas<br>
+
+<details>
+  <summary>💡 Resposta correta — clique para ver</summary>
+
+**B** — a pegadinha-mor do giro pesado: sem o `***ORDER BY 1, 2***` na fonte, as linhas chegam fora de sequência e o crosstab deposita o valor **da linha errada** na coluna errada — silenciosamente. A opção A daria erro (não o resultado trocado); a C e a D não existem.
+</details></details>
+
+---
+
+> &emsp;&emsp;&emsp;Nesta aula vimos o giro da estante: o `***PIVOT***` **levanta** — valores de uma coluna viram colunas do relatório — e o `***UNPIVOT***` **deita** — colunas voltam ao formato longo. Aprendemos que o operador é **exclusivo da doca burocrática** e exige a lista literal de colunas; que o giro caseiro (`***SUM***(***CASE***)` e o `***FILTER***` do PostgreSQL) roda nos três e é o padrão portável; que a célula vazia sai `***NULL***` — e o `***COALESCE***` cobre por fora, na exibição; e que o giro pesado pede SQL dinâmico ou a extensão `***crosstab***`, com o `***ORDER BY 1, 2***` como pegadinha-mor. A prática-mor: **grave no formato longo, leia no largo — e gire só na consulta**.
